@@ -65,7 +65,7 @@ K8.Game = (function () {
     const cls = classes[selClassIdx] || classes[0];
     const ch = cls.characters[0];
 
-    world = new K8.World();
+    world = new K8.World(cls.id);
     player = new K8.Player(cls, ch);
 
     world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X - 24));

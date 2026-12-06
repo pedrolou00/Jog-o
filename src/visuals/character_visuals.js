@@ -1,5 +1,5 @@
 // ============================================================
-// VISUAL [NICOLAS]: DESIGN VISUAL, PALETAS E EFEITOS DOS HERÓIS
+// VISUAL [NICOLAS]: DESIGN VISUAL, PALETAS E TEMAS DE REINO
 // ============================================================
 window.K8 = window.K8 || {};
 
@@ -8,6 +8,7 @@ K8.CharacterVisuals = {
     id: 'ignis',
     classId: 'mago',
     classColor: '#a855f7',
+    themeLabel: 'Reino da Magia & Dragões',
     spriteKeyPrefix: 'hero_ignis',
     uiScale: 5,
     capeEnabled: true,
@@ -26,6 +27,7 @@ K8.CharacterVisuals = {
     id: 'kael',
     classId: 'arqueiro',
     classColor: '#22c55e',
+    themeLabel: 'Reino da Floresta Densa',
     spriteKeyPrefix: 'hero_kael',
     uiScale: 5,
     capeEnabled: true,
@@ -44,6 +46,7 @@ K8.CharacterVisuals = {
     id: 'theron',
     classId: 'guerreiro',
     classColor: '#ef4444',
+    themeLabel: 'Reino do Ferro & Forja',
     spriteKeyPrefix: 'hero_theron',
     uiScale: 5,
     capeEnabled: true,
@@ -62,6 +65,7 @@ K8.CharacterVisuals = {
     id: 'bram',
     classId: 'tank',
     classColor: '#38bdf8',
+    themeLabel: 'Reino dos Gigantes',
     spriteKeyPrefix: 'hero_bram',
     uiScale: 5,
     capeEnabled: true,
@@ -75,5 +79,69 @@ K8.CharacterVisuals = {
       staff: '#94a3b8',
       gem: '#0ea5e9',
     },
+  },
+};
+
+// Temas visuais do reino aplicados no mundo de acordo com a classe escolhida
+K8.KingdomThemes = {
+  arqueiro: {
+    id: 'arqueiro',
+    grassTop: '#408f52',
+    grassBody: '#2f7041',
+    treeDensityStep: 28,
+    leafColors: ['#14532d', '#166534', '#22c55e', '#4ade80'],
+    trunkColor: '#4a2e1b',
+    baseWall: '#78350f',
+    baseWallDark: '#5c280b',
+    roofColor: '#15803d',
+    bannerColor: '#22c55e',
+    bannerTrim: '#fef08a',
+    ambientColor: 'rgba(190, 242, 100, 0.55)',
+    glowColor: 'rgba(251, 146, 60, 0.14)',
+  },
+  guerreiro: {
+    id: 'guerreiro',
+    grassTop: '#52734d',
+    grassBody: '#385236',
+    treeDensityStep: 42,
+    leafColors: ['#3f3f46', '#52525b', '#78350f', '#b45309'],
+    trunkColor: '#3b2f2f',
+    baseWall: '#475569',
+    baseWallDark: '#334155',
+    roofColor: '#991b1b',
+    bannerColor: '#dc2626',
+    bannerTrim: '#e2e8f0',
+    ambientColor: 'rgba(251, 146, 60, 0.65)',
+    glowColor: 'rgba(239, 68, 68, 0.16)',
+  },
+  tank: {
+    id: 'tank',
+    grassTop: '#4b7a6b',
+    grassBody: '#33594e',
+    treeDensityStep: 46,
+    leafColors: ['#1e3a3a', '#2c5252', '#475569', '#94a3b8'],
+    trunkColor: '#475569',
+    baseWall: '#334155',
+    baseWallDark: '#1e293b',
+    roofColor: '#0369a1',
+    bannerColor: '#0284c7',
+    bannerTrim: '#bae6fd',
+    ambientColor: 'rgba(186, 230, 253, 0.55)',
+    glowColor: 'rgba(56, 189, 248, 0.16)',
+  },
+  mago: {
+    id: 'mago',
+    grassTop: '#3b6e78',
+    grassBody: '#284d57',
+    treeDensityStep: 38,
+    leafColors: ['#3b0764', '#581c87', '#7e22ce', '#c084fc'],
+    trunkColor: '#312e81',
+    baseWall: '#312e81',
+    baseWallDark: '#1e1b4b',
+    roofColor: '#6d28d9',
+    bannerColor: '#9333ea',
+    bannerTrim: '#fde047',
+    ambientColor: 'rgba(192, 132, 252, 0.68)',
+    glowColor: 'rgba(168, 85, 247, 0.20)',
   },
 };

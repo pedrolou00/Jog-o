@@ -425,27 +425,59 @@ K8.Sprites = (function () {
       registerSprite('hero_' + ch.id + '_walk2', frames.walk2, pal, true);
     });
 
-    // Aldeoes detalhados com contorno e animacao de caminhada
-    const registerNpc = (role, grid, pal) => {
+    // Aldeoes detalhados com contorno, animacao de caminhada e variantes por tema de reino
+    const registerNpc = (prefix, role, grid, pal) => {
       const f1 = grid.slice();
       const h = f1.length;
       f1[h - 2] = grid[h - 2].slice(1) + '.';
       f1[h - 1] = grid[h - 1].slice(1) + '.';
-      registerSprite('villager_' + role + '_idle', grid, pal, true);
-      registerSprite('villager_' + role + '_walk1', f1, pal, true);
+      registerSprite(prefix + role + '_idle', grid, pal, true);
+      registerSprite(prefix + role + '_walk1', f1, pal, true);
     };
 
-    registerNpc('idle', VILLAGER_GRIDS.idle, {
-      H: '#ca8a04', S: '#f3c6a5', s: '#d6a482', E: '#1e1b4b', T: '#a8a29e', t: '#78716c', C: '#78350f', B: '#44403c',
+    const baseNpcPals = {
+      idle: { H: '#ca8a04', S: '#f3c6a5', s: '#d6a482', E: '#1e1b4b', T: '#a8a29e', t: '#78716c', C: '#78350f', B: '#44403c' },
+      archer: { G: '#16a34a', g: '#14532d', S: '#f3c6a5', s: '#d6a482', E: '#1e1b4b', T: '#166534', t: '#14532d', C: '#92400e', w: '#d97706', B: '#44403c' },
+      builder: { Y: '#eab308', S: '#f3c6a5', s: '#d6a482', E: '#1e1b4b', T: '#b45309', t: '#78350f', C: '#713f12', G: '#cbd5e1', w: '#92400e', B: '#44403c' },
+      knight: { R: '#dc2626', r: '#7f1d1d', M: '#cbd5e1', m: '#64748b', S: '#f3c6a5', E: '#1e1b4b', T: '#facc15', t: '#991b1b', G: '#facc15', W: '#f1f5f9', w: '#78350f', B: '#334155' },
+    };
+
+    Object.keys(baseNpcPals).forEach((role) => {
+      registerNpc('villager_', role, VILLAGER_GRIDS[role], baseNpcPals[role]);
     });
-    registerNpc('archer', VILLAGER_GRIDS.archer, {
-      G: '#16a34a', g: '#14532d', S: '#f3c6a5', s: '#d6a482', E: '#1e1b4b', T: '#166534', t: '#14532d', C: '#92400e', w: '#d97706', B: '#44403c',
-    });
-    registerNpc('builder', VILLAGER_GRIDS.builder, {
-      Y: '#eab308', S: '#f3c6a5', s: '#d6a482', E: '#1e1b4b', T: '#b45309', t: '#78350f', C: '#713f12', G: '#cbd5e1', w: '#92400e', B: '#44403c',
-    });
-    registerNpc('knight', VILLAGER_GRIDS.knight, {
-      R: '#dc2626', r: '#7f1d1d', M: '#cbd5e1', m: '#64748b', S: '#f3c6a5', E: '#1e1b4b', T: '#facc15', t: '#991b1b', G: '#facc15', W: '#f1f5f9', w: '#78350f', B: '#334155',
+
+    const THEME_NPC_OVERRIDES = {
+      arqueiro: {
+        idle: { H: '#15803d', T: '#65a30d', t: '#3f6212' },
+        archer: { G: '#22c55e', g: '#14532d' },
+        builder: { Y: '#65a30d', T: '#78350f' },
+        knight: { R: '#16a34a', r: '#14532d', T: '#fde047' },
+      },
+      guerreiro: {
+        idle: { H: '#64748b', T: '#94a3b8', t: '#475569' },
+        archer: { G: '#991b1b', g: '#7f1d1d', w: '#cbd5e1' },
+        builder: { Y: '#dc2626', T: '#475569', C: '#94a3b8' },
+        knight: { R: '#b91c1c', r: '#7f1d1d', M: '#e2e8f0', T: '#f97316' },
+      },
+      tank: {
+        idle: { H: '#475569', T: '#64748b', t: '#334155' },
+        archer: { G: '#0284c7', g: '#075985' },
+        builder: { Y: '#38bdf8', T: '#334155' },
+        knight: { R: '#0369a1', r: '#0c4a6e', M: '#94a3b8', T: '#bae6fd' },
+      },
+      mago: {
+        idle: { H: '#7e22ce', T: '#a855f7', t: '#581c87' },
+        archer: { G: '#9333ea', g: '#4c1d95', w: '#fde047' },
+        builder: { Y: '#c084fc', T: '#4c1d95' },
+        knight: { R: '#7e22ce', r: '#3b0764', M: '#fde047', T: '#38bdf8' },
+      },
+    };
+
+    Object.keys(THEME_NPC_OVERRIDES).forEach((themeId) => {
+      Object.keys(baseNpcPals).forEach((role) => {
+        const pal = Object.assign({}, baseNpcPals[role], THEME_NPC_OVERRIDES[themeId][role]);
+        registerNpc('villager_' + themeId + '_', role, VILLAGER_GRIDS[role], pal);
+      });
     });
 
     // Ganancia detalhada com contorno
@@ -464,12 +496,75 @@ K8.Sprites = (function () {
     registerSprite('horse_idle', HORSE_IDLE, horsePal, true);
     registerSprite('horse_gallop', HORSE_GALLOP, horsePal, true);
 
-    registerSprite('rabbit', RABBIT_ROWS, {
-      W: '#f5f5f4', w: '#d6d3d1', E: '#ef4444',
-    }, true);
-    registerSprite('deer', DEER_ROWS, {
-      H: '#b45309', h: '#78350f', w: '#fde68a', T: '#d6d3d1', W: '#1c1917', B: '#451a03',
-    }, true);
+    const rabbitPal = { W: '#f5f5f4', w: '#d6d3d1', E: '#ef4444' };
+    const deerPal = { H: '#b45309', h: '#78350f', w: '#fde68a', T: '#d6d3d1', W: '#1c1917', B: '#451a03' };
+    registerSprite('rabbit', RABBIT_ROWS, rabbitPal, true);
+    registerSprite('deer', DEER_ROWS, deerPal, true);
+
+    // Animais tematicos por reino
+    const WOLF_ROWS = [
+      '......W.W..',
+      '.....WWWWW.',
+      '....WWWEWWW',
+      '.WWWWWWWWw.',
+      'WWWWWWWW...',
+      '.WW...WW...',
+      '.BB...BB...',
+    ];
+    const BOAR_ROWS = [
+      '....HHHHH....',
+      '..HHHHHHHH...',
+      '.HHHHHHHHHT..',
+      'HHHHHHHHWWWT.',
+      '.HHHHHHHHHH..',
+      '..HH....HH...',
+      '..BB....BB...',
+    ];
+    const RAM_ROWS = [
+      '.....TT.TT.',
+      '....TWWWWWT',
+      '...WWWEWWWW',
+      '.WWWWWWWWW.',
+      '.WWWWWWWW..',
+      '..WW...WW..',
+      '..BB...BB..',
+    ];
+    const BEAR_ROWS = [
+      '..HH...HH....',
+      '.HHHHHHHHH...',
+      'HHHHHHHHHHH..',
+      'HHHEHHHHHHH..',
+      '.HHHHHHHHHH..',
+      '.HHH...HHH...',
+      '.BBB...BBB...',
+    ];
+    const PHOENIX_ROWS = [
+      '..TT...TT.',
+      '.TTRR.RRTT',
+      '..RRRRRRR.',
+      '..RRERYRR.',
+      '...RRRRR..',
+      '..TT.R.TT.',
+    ];
+    const DRAGON_ROWS = [
+      '..WW......WW..',
+      '.WWWW....WWWW.',
+      '..WWGGGGGGWW..',
+      '...GGGGGGGGGG.',
+      '..GGGGGEGGGGT.',
+      '..GGGGGGGGGG..',
+      '...GG....GG...',
+      '..BB......BB..',
+    ];
+
+    registerSprite('animal_arqueiro_small', RABBIT_ROWS, rabbitPal, true);
+    registerSprite('animal_arqueiro_large', DEER_ROWS, deerPal, true);
+    registerSprite('animal_guerreiro_small', WOLF_ROWS, { W: '#94a3b8', w: '#64748b', E: '#facc15', B: '#334155' }, true);
+    registerSprite('animal_guerreiro_large', BOAR_ROWS, { H: '#57534e', W: '#fef3c7', T: '#ef4444', B: '#1c1917' }, true);
+    registerSprite('animal_tank_small', RAM_ROWS, { W: '#e2e8f0', T: '#facc15', E: '#1e293b', B: '#475569' }, true);
+    registerSprite('animal_tank_large', BEAR_ROWS, { H: '#475569', E: '#38bdf8', B: '#1e293b' }, true);
+    registerSprite('animal_mago_small', PHOENIX_ROWS, { R: '#ef4444', T: '#fde047', E: '#ffffff', Y: '#fb923c' }, true);
+    registerSprite('animal_mago_large', DRAGON_ROWS, { G: '#9333ea', W: '#c084fc', E: '#fde047', T: '#fb923c', B: '#4c1d95' }, true);
 
     // BOSS TESTE: Personagem careca com farda verde militar
     const BOSS_IDLE = [

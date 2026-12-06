@@ -169,8 +169,9 @@ K8.UI.Menu = (function () {
       K8.Sprites.draw(uiCtx, 'hero_' + ch.id + '_' + frame, cxMid, pedY + 2, 1, scale, 0);
       uiCtx.restore();
 
-      T.text(uiCtx, ch.name.split(',')[0], cxMid, cy + 230, 20, active ? '#fef08a' : '#e2e8f0', 'center', '900');
-      T.text(uiCtx, ch.title, cxMid, cy + 250, 13, cls.color, 'center', '700');
+      T.text(uiCtx, ch.name.split(',')[0], cxMid, cy + 228, 20, active ? '#fef08a' : '#e2e8f0', 'center', '900');
+      const themeTxt = (ch.visual && ch.visual.themeLabel) || ch.title;
+      T.text(uiCtx, themeTxt, cxMid, cy + 248, 12, cls.color, 'center', '700');
 
       const stats = [
         ['VIDA', ch.hp / 240, '#ef4444', ch.hp],
