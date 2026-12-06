@@ -11,6 +11,8 @@ K8.Sprites = (function () {
   commanderArt.src = 'src/visuals/art/commander-and-greed.png';
   const beastArt = new Image();
   beastArt.src = 'src/visuals/art/knight-and-beasts.png';
+  const approvedArt = new Image();
+  approvedArt.src = 'src/visuals/art/theron-and-wildlife.png';
   // Source rectangle and standing height in world pixels.
   const illustratedSprites = {
     idle: [0, 0, 112, 130, 21],
@@ -52,6 +54,17 @@ K8.Sprites = (function () {
     animal_tank_small: [918,538,372,278,15],
     animal_tank_large: [1334,538,432,278,19],
   };
+  // The two rows within each group are separate drawn poses, aligned at the feet.
+  const approvedFrames = {
+    hero_theron: [0, 0],
+    animal_mago_large: [1, 0],
+    animal_mago_small: [2, 0],
+    bird: [3, 0],
+    animal_guerreiro_small: [0, 2],
+    animal_guerreiro_large: [1, 2],
+    animal_tank_small: [2, 2],
+    animal_tank_large: [3, 2],
+  };
 
   function drawArt(ctx, image, art, x, y, facing, scale, bob, stride, flap = 0) {
     if (!image.naturalWidth) return false;
@@ -87,6 +100,14 @@ K8.Sprites = (function () {
   function drawIllustratedSprite(ctx, key, x, y, facing, scale, bob) {
     const stride = key.endsWith('_walk1') || key.endsWith('_gallop') ? 1 : key.endsWith('_walk2') ? -1 : 0;
     const base = key.replace(/_walk[12]$/, '');
+    const approvedKey = key === 'bird1' || key === 'bird2' ? 'bird' : base.replace(/_idle$/, '');
+    const approved = approvedFrames[approvedKey];
+    if (approved && approvedArt.naturalWidth) {
+      const [column, row] = approved;
+      const alternate = Boolean(stride) || key === 'bird2';
+      const art = [column * 96, (row + Number(alternate)) * 56, 96, 56, 28];
+      return drawArt(ctx, approvedArt, art, x, y, facing, scale, bob, 0);
+    }
     const villager = /^villager_(?:(?:mago|arqueiro|guerreiro|tank)_)?(idle|builder|archer|knight)_(?:idle|walk[12])$/.exec(key);
     if (villager?.[1] === 'knight') return drawArt(ctx, beastArt, beastFrames.knight, x, y, facing, scale, bob, stride);
     if (villager) return drawArt(ctx, wildlifeArt, illustratedSprites[villager[1]], x, y, facing, scale, bob, stride);
