@@ -252,6 +252,9 @@ K8.World.prototype.damagePortal = function (pt, dmg) {
   K8.Audio.play('portalHit');
   this.spawnParticles(pt.x, GY - 20, '#e879f9', 6, 80);
   this.addText(pt.x, GY - 48, '-' + Math.round(dmg), '#f0abfc');
+  if (K8.Events) {
+    K8.Events.emit('portal:damaged', { portalId: pt.id, hp: pt.hp, maxHp: pt.maxHp });
+  }
 
   if (pt.hp <= 0) return;
 

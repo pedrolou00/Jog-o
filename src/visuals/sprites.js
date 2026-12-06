@@ -394,31 +394,35 @@ K8.Sprites = (function () {
   function init() {
     if (Object.keys(cache).length > 0) return;
 
-    K8.CLASSES.forEach((cls) => {
-      cls.characters.forEach((ch) => {
-        const base = HERO_GRIDS[ch.id];
-        const pal = {
-          S: ch.palette.skin,
-          s: shadeColor(ch.palette.skin, -28),
-          E: '#0f172a',
-          H: ch.palette.hat,
-          h: shadeColor(ch.palette.hat, -28),
-          L: shadeColor(ch.palette.hat, 54),
-          R: ch.palette.robe,
-          r: shadeColor(ch.palette.robe, -32),
-          T: ch.palette.trim,
-          t: shadeColor(ch.palette.robe, -42),
-          W: ch.palette.staff,
-          w: '#78350f',
-          G: ch.palette.gem,
-          C: ch.palette.hair,
-          B: '#1e293b',
-        };
-        const frames = makeWalkFrames(base);
-        registerSprite('hero_' + ch.id + '_idle', frames.idle, pal, true);
-        registerSprite('hero_' + ch.id + '_walk1', frames.walk1, pal, true);
-        registerSprite('hero_' + ch.id + '_walk2', frames.walk2, pal, true);
-      });
+    // Herois: le diretamente das definicoes visuais do Nicolas (K8.CharacterVisuals)
+    const visList = K8.CharacterVisuals
+      ? Object.values(K8.CharacterVisuals)
+      : (K8.CLASSES || []).reduce((acc, c) => acc.concat(c.characters), []);
+
+    visList.forEach((ch) => {
+      const base = HERO_GRIDS[ch.id];
+      if (!base) return;
+      const pal = {
+        S: ch.palette.skin,
+        s: shadeColor(ch.palette.skin, -28),
+        E: '#0f172a',
+        H: ch.palette.hat,
+        h: shadeColor(ch.palette.hat, -28),
+        L: shadeColor(ch.palette.hat, 54),
+        R: ch.palette.robe,
+        r: shadeColor(ch.palette.robe, -32),
+        T: ch.palette.trim,
+        t: shadeColor(ch.palette.robe, -42),
+        W: ch.palette.staff,
+        w: '#78350f',
+        G: ch.palette.gem,
+        C: ch.palette.hair,
+        B: '#1e293b',
+      };
+      const frames = makeWalkFrames(base);
+      registerSprite('hero_' + ch.id + '_idle', frames.idle, pal, true);
+      registerSprite('hero_' + ch.id + '_walk1', frames.walk1, pal, true);
+      registerSprite('hero_' + ch.id + '_walk2', frames.walk2, pal, true);
     });
 
     // Aldeoes detalhados com contorno e animacao de caminhada

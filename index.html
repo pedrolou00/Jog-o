@@ -91,29 +91,50 @@
   <div class="toolbar">
     <button class="btn" id="btnFullscreen">TELA CHEIA [F11]</button>
     <button class="btn" id="btnMute">SOM: LIGADO [M]</button>
+    <button class="btn" id="btnSettings">CONFIGS [O]</button>
     <button class="btn btn-boss" id="btnBoss">INVOCAR BOSS TESTE [B]</button>
-    <span>Controles: A/D Mover • Shift Correr • E/S Construir • Espaço/J Atacar • K Especial</span>
+    <span>A/D Mover • Shift Correr • E/S Construir • Espaço/J Atacar • K Especial • F Diálogo</span>
   </div>
 
-  <script src="src/data.js"></script>
-  <script src="src/audio.js"></script>
-  <script src="src/sprites.js"></script>
-  <script src="src/world.js"></script>
-  <script src="src/entities.js"></script>
-  <script src="src/game.js"></script>
+  <!-- Core Base & Eventos -->
+  <script src="src/core/config.js"></script>
+  <script src="src/core/events.js"></script>
+
+  <!-- Dados Separados dos Personagens (Visual: Nicolas | Lore: Pedro) -->
+  <script src="src/visuals/character_visuals.js"></script>
+  <script src="src/narrative/character_lore.js"></script>
+  <script src="src/core/character_registry.js"></script>
+
+  <!-- Engine & Recursos Visuais -->
+  <script src="src/engine/audio.js"></script>
+  <script src="src/visuals/sprites.js"></script>
+  <script src="src/visuals/player_renderer.js"></script>
+  <script src="src/engine/world.js"></script>
+  <script src="src/engine/entities.js"></script>
+
+  <!-- Módulos de História, Diálogos & Missões (Pedro) -->
+  <script src="src/narrative/dialogues.js"></script>
+  <script src="src/narrative/quests.js"></script>
+  <script src="src/narrative/story.js"></script>
+
+  <!-- Módulos de Interface & Menu (Nicolas) -->
+  <script src="src/ui/theme.js"></script>
+  <script src="src/ui/settings.js"></script>
+  <script src="src/ui/menu.js"></script>
+  <script src="src/ui/hud.js"></script>
+
+  <!-- Orquestrador Principal -->
+  <script src="src/core/main.js"></script>
   <script>
     document.getElementById('btnFullscreen').addEventListener('click', () => {
-      const el = document.getElementById('gameFrame');
-      if (!document.fullscreenElement) {
-        el.requestFullscreen().catch(() => {});
-      } else {
-        document.exitFullscreen().catch(() => {});
-      }
+      if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleFullscreen();
     });
-    const muteBtn = document.getElementById('btnMute');
-    muteBtn.addEventListener('click', () => {
-      const muted = K8.Audio.toggleMute();
-      muteBtn.textContent = 'SOM: ' + (muted ? 'DESLIGADO' : 'LIGADO') + ' [M]';
+    document.getElementById('btnMute').addEventListener('click', () => {
+      K8.Audio.toggleMute();
+      if (K8.UI && K8.UI.Settings) K8.UI.Settings.syncButtons();
+    });
+    document.getElementById('btnSettings').addEventListener('click', () => {
+      if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleOpen();
     });
     document.getElementById('btnBoss').addEventListener('click', () => {
       if (K8.Game && K8.Game.spawnTestBoss) K8.Game.spawnTestBoss();
@@ -121,7 +142,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyM') {
         setTimeout(() => {
-          muteBtn.textContent = 'SOM: ' + (K8.Audio.isMuted() ? 'DESLIGADO' : 'LIGADO') + ' [M]';
+          if (K8.UI && K8.UI.Settings) K8.UI.Settings.syncButtons();
         }, 10);
       }
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
