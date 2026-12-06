@@ -76,10 +76,10 @@ K8.World = function () {
   this.stable = { x: CX - 340, unlocked: false, cost: 4 };
   this.shrine = { x: CX + 340, cost: 5, cooldown: 0 };
 
-  // Portais da Ganancia
+  // Portais da Ganancia (bem resistentes e defendidos por guardioes!)
   this.portals = [
-    { id: 'p_west', side: -1, x: 260, hp: 320, maxHp: 320, destroyed: false, hitFlash: 0, spawnTimer: 0 },
-    { id: 'p_east', side: 1,  x: 3140, hp: 320, maxHp: 320, destroyed: false, hitFlash: 0, spawnTimer: 0 },
+    { id: 'p_west', side: -1, x: 260, hp: 950, maxHp: 950, destroyed: false, hitFlash: 0, spawnTimer: 0, defendCd: 0, defenseStage: 0 },
+    { id: 'p_east', side: 1,  x: 3140, hp: 950, maxHp: 950, destroyed: false, hitFlash: 0, spawnTimer: 0, defendCd: 0, defenseStage: 0 },
   ];
 
   // Arvores da floresta
@@ -92,14 +92,18 @@ K8.World = function () {
   ];
   treeZones.forEach(([minX, maxX]) => {
     for (let tx = minX; tx <= maxX; tx += 36 + Math.floor(Math.random() * 26)) {
-      // Evitar sobrepor acampamentos e portais
       if (this.camps.some((c) => Math.abs(c.x - tx) < 38)) continue;
       this.trees.push({
         x: tx,
-        h: 34 + Math.floor(Math.random() * 20),
+        h: 36 + Math.floor(Math.random() * 22),
         kind: Math.random() < 0.5 ? 'pine' : 'oak',
         marked: false,
         chopProgress: 0,
+        falling: false,
+        fallAngle: 0,
+        fallDir: 1,
+        fallVel: 0,
+        stump: false,
         alive: true,
       });
     }
@@ -240,47 +244,121 @@ K8.World.prototype.getActiveDefenseLine = function (side) {
   return K8.CONFIG.CENTER_X + side * 85;
 };
 
+K8.World.prototype.damagePortal = function (pt, dmg) {
+  if (!pt || pt.destroyed) return;
+  const GY = K8.CONFIG.GROUND_Y;
+  pt.hp -= dmg;
+  pt.hitFlash = 0.12;
+  K8.Audio.play('portalHit');
+  this.spawnParticles(pt.x, GY - 20, '#e879f9', 6, 80);
+  this.addText(pt.x, GY - 48, '-' + Math.round(dmg), '#f0abfc');
+
+  if (pt.hp <= 0) return;
+
+  // Contra-ataque regular: invoca um guardiao do portal se cooldown pronto
+  if (pt.defendCd <= 0 && this.enemies.length < 36) {
+    pt.defendCd = 4.2;
+    const gKind = this.day >= 2 || Math.random() < 0.35 ? 'masked' : 'greedling';
+    this.enemies.push(new K8.Enemy(gKind, pt.x + (Math.random() - 0.5) * 14, pt.side, this.day, true));
+    this.spawnParticles(pt.x, GY - 24, '#c084fc', 10, 90);
+  }
+
+  // Ondas defensivas por marcos de vida do Portal (75%, 50%, 25%)
+  const pct = pt.hp / pt.maxHp;
+  if (pct < 0.75 && pt.defenseStage < 1) {
+    pt.defenseStage = 1;
+    this.enemies.push(new K8.Enemy('greedling', pt.x - 10, pt.side, this.day, true));
+    this.enemies.push(new K8.Enemy('greedling', pt.x + 10, pt.side, this.day, true));
+    this.enemies.push(new K8.Enemy('masked', pt.x, pt.side, this.day, true));
+    this.addText(pt.x, GY - 60, 'GUARDIÕES DO PORTAL!', '#f43f5e');
+    this.shake = Math.max(this.shake, 0.22);
+  } else if (pct < 0.5 && pt.defenseStage < 2) {
+    pt.defenseStage = 2;
+    this.enemies.push(new K8.Enemy('masked', pt.x - 12, pt.side, this.day, true));
+    this.enemies.push(new K8.Enemy('masked', pt.x + 12, pt.side, this.day, true));
+    this.enemies.push(new K8.Enemy('breeder', pt.x, pt.side, this.day, true));
+    this.addText(pt.x, GY - 60, 'HORDA DEFENSORA!', '#f43f5e');
+    this.shake = Math.max(this.shake, 0.28);
+  } else if (pct < 0.25 && pt.defenseStage < 3) {
+    pt.defenseStage = 3;
+    this.enemies.push(new K8.Enemy('greedling', pt.x - 16, pt.side, this.day, true));
+    this.enemies.push(new K8.Enemy('greedling', pt.x + 16, pt.side, this.day, true));
+    this.enemies.push(new K8.Enemy('masked', pt.x - 6, pt.side, this.day, true));
+    this.enemies.push(new K8.Enemy('masked', pt.x + 6, pt.side, this.day, true));
+    this.enemies.push(new K8.Enemy('breeder', pt.x, pt.side, this.day, true));
+    this.addText(pt.x, GY - 60, 'FÚRIA FINAL DO PORTAL!', '#ef4444');
+    this.shake = Math.max(this.shake, 0.35);
+  }
+};
+
 K8.World.prototype.renderBackground = function (ctx, tick) {
   const W = K8.CONFIG.WIDTH;
   const GY = K8.CONFIG.GROUND_Y;
   const pal = this.getSkyPalette();
 
-  // Ceu em faixas 8-bit (efeito banding retro)
+  // Ceu 8-bit em faixas escalonadas + estrela cadente noturna
+  const bandH = Math.ceil(GY / 7);
   const grad = ctx.createLinearGradient(0, 0, 0, GY);
   grad.addColorStop(0, pal.top);
   grad.addColorStop(1, pal.bot);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, GY);
 
-  // Estrelas a noite
-  if (pal.darkness > 0.2) {
-    const alpha = Math.min(1, (pal.darkness - 0.2) * 1.8);
-    this.stars.forEach((s) => {
-      const tw = 0.5 + 0.5 * Math.sin(tick * 3 + s.phase);
+  // Dithering 8-bit suave no horizonte
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let dx = 0; dx < W; dx += 4) {
+    ctx.fillRect(dx, GY - bandH, 2, 1);
+    ctx.fillRect(dx + 2, GY - bandH + 2, 2, 1);
+  }
+
+  // Estrelas cintilantes (1x1 e cruzes 3x3) a noite
+  if (pal.darkness > 0.18) {
+    const alpha = Math.min(1, (pal.darkness - 0.18) * 1.9);
+    this.stars.forEach((s, idx) => {
+      const tw = 0.45 + 0.55 * Math.sin(tick * 3 + s.phase);
       ctx.fillStyle = `rgba(255,255,230,${(alpha * tw).toFixed(2)})`;
       ctx.fillRect(s.x, s.y, 1, 1);
+      if (idx % 9 === 0 && tw > 0.8) {
+        ctx.fillRect(s.x - 1, s.y, 3, 1);
+        ctx.fillRect(s.x, s.y - 1, 1, 3);
+      }
     });
+    // Estrela cadente periodica
+    const shootT = tick % 9;
+    if (shootT < 0.7) {
+      const sx = Math.round(520 - shootT * 260);
+      const sy = Math.round(24 + shootT * 95);
+      ctx.fillStyle = 'rgba(254,240,138,0.85)';
+      ctx.fillRect(sx, sy, 4, 2);
+      ctx.fillStyle = 'rgba(254,240,138,0.35)';
+      ctx.fillRect(sx + 4, sy - 2, 8, 1);
+    }
   }
 
-  // Nuvens em pixel art deslizando no ceu
-  const cloudColor = this.isNight ? 'rgba(148,163,184,0.12)' : (pal.darkness > 0.15 ? 'rgba(253,186,116,0.35)' : 'rgba(255,255,255,0.45)');
-  ctx.fillStyle = cloudColor;
-  for (let i = 0; i < 6; i++) {
-    const cx = Math.round(((i * 110 + tick * (3 + (i % 2)) - this.cameraX * 0.08) % (W + 80) + (W + 80)) % (W + 80) - 40);
-    const cy = 22 + (i * 17) % 58;
-    ctx.fillRect(cx, cy, 28, 6);
-    ctx.fillRect(cx + 5, cy - 4, 18, 4);
-    ctx.fillRect(cx + 10, cy - 7, 8, 3);
+  // Nuvens em pixel art sombreadas em 2 tons
+  const cloudTop = this.isNight ? 'rgba(148,163,184,0.16)' : (pal.darkness > 0.15 ? 'rgba(254,215,170,0.48)' : 'rgba(255,255,255,0.62)');
+  const cloudBot = this.isNight ? 'rgba(71,85,105,0.14)' : (pal.darkness > 0.15 ? 'rgba(251,146,60,0.28)' : 'rgba(186,230,253,0.45)');
+  for (let i = 0; i < 7; i++) {
+    const cx = Math.round(((i * 118 + tick * (3 + (i % 2)) - this.cameraX * 0.08) % (W + 90) + (W + 90)) % (W + 90) - 45);
+    const cy = 22 + (i * 19) % 62;
+    ctx.fillStyle = cloudBot;
+    ctx.fillRect(cx + 2, cy + 4, 32, 4);
+    ctx.fillStyle = cloudTop;
+    ctx.fillRect(cx, cy, 30, 5);
+    ctx.fillRect(cx + 5, cy - 4, 20, 4);
+    ctx.fillRect(cx + 11, cy - 7, 9, 3);
   }
 
-  // Sol e Lua com halo atmosferico
+  // Sol e Lua com halo atmosferico em camadas
   const t = this.timeOfDay;
   if (t < K8.CONFIG.DAY_RATIO) {
     const p = t / K8.CONFIG.DAY_RATIO;
     const sx = Math.round(40 + p * (W - 80));
-    const sy = Math.round(115 - Math.sin(p * Math.PI) * 88);
-    ctx.fillStyle = 'rgba(254,240,138,0.18)';
-    ctx.fillRect(sx - 12, sy - 12, 24, 24);
+    const sy = Math.round(120 - Math.sin(p * Math.PI) * 90);
+    ctx.fillStyle = 'rgba(254,240,138,0.12)';
+    ctx.fillRect(sx - 16, sy - 16, 32, 32);
+    ctx.fillStyle = 'rgba(254,240,138,0.22)';
+    ctx.fillRect(sx - 11, sy - 11, 22, 22);
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(sx - 7, sy - 7, 14, 14);
     ctx.fillStyle = '#fde047';
@@ -288,16 +366,19 @@ K8.World.prototype.renderBackground = function (ctx, tick) {
   } else {
     const p = (t - K8.CONFIG.DAY_RATIO) / (1 - K8.CONFIG.DAY_RATIO);
     const mx = Math.round(40 + p * (W - 80));
-    const my = Math.round(115 - Math.sin(p * Math.PI) * 85);
-    ctx.fillStyle = this.isBloodMoon ? 'rgba(244,63,94,0.22)' : 'rgba(226,232,240,0.16)';
-    ctx.fillRect(mx - 11, my - 11, 22, 22);
-    ctx.fillStyle = this.isBloodMoon ? '#f43f5e' : '#e2e8f0';
-    ctx.fillRect(mx - 6, my - 6, 12, 12);
+    const my = Math.round(120 - Math.sin(p * Math.PI) * 88);
+    ctx.fillStyle = this.isBloodMoon ? 'rgba(244,63,94,0.16)' : 'rgba(226,232,240,0.12)';
+    ctx.fillRect(mx - 15, my - 15, 30, 30);
+    ctx.fillStyle = this.isBloodMoon ? '#f43f5e' : '#f1f5f9';
+    ctx.fillRect(mx - 7, my - 7, 14, 14);
     ctx.fillStyle = this.isBloodMoon ? '#be123c' : '#cbd5e1';
     ctx.fillRect(mx - 4, my - 4, 8, 8);
+    ctx.fillStyle = this.isBloodMoon ? '#881337' : '#94a3b8';
+    ctx.fillRect(mx + 1, my - 3, 2, 2);
+    ctx.fillRect(mx - 3, my + 1, 2, 2);
   }
 
-  // Montanhas Parallax (Camada distante com cumes nevados)
+  // Montanhas Parallax (Camada distante com sombra e cumes nevados)
   const cam = this.cameraX;
   const p1 = -(cam * 0.14) % 160;
   for (let i = -1; i < 6; i++) {
@@ -305,25 +386,34 @@ K8.World.prototype.renderBackground = function (ctx, tick) {
     ctx.fillStyle = this.isNight ? '#171f3b' : '#4a6b8a';
     ctx.beginPath();
     ctx.moveTo(bx, GY);
-    ctx.lineTo(bx + 50, GY - 82);
-    ctx.lineTo(bx + 100, GY - 44);
-    ctx.lineTo(bx + 135, GY - 92);
+    ctx.lineTo(bx + 50, GY - 86);
+    ctx.lineTo(bx + 100, GY - 46);
+    ctx.lineTo(bx + 135, GY - 96);
     ctx.lineTo(bx + 165, GY);
     ctx.closePath();
     ctx.fill();
 
-    // Picos nevados / iluminados
-    ctx.fillStyle = this.isNight ? '#334155' : '#e2e8f0';
+    // Face sombreada da montanha
+    ctx.fillStyle = this.isNight ? '#10162c' : '#385470';
     ctx.beginPath();
-    ctx.moveTo(bx + 50, GY - 82);
-    ctx.lineTo(bx + 37, GY - 63);
-    ctx.lineTo(bx + 63, GY - 63);
+    ctx.moveTo(bx + 50, GY - 86);
+    ctx.lineTo(bx + 76, GY - 46);
+    ctx.lineTo(bx + 54, GY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Picos nevados / iluminados
+    ctx.fillStyle = this.isNight ? '#475569' : '#f1f5f9';
+    ctx.beginPath();
+    ctx.moveTo(bx + 50, GY - 86);
+    ctx.lineTo(bx + 36, GY - 65);
+    ctx.lineTo(bx + 64, GY - 65);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(bx + 135, GY - 92);
-    ctx.lineTo(bx + 121, GY - 71);
-    ctx.lineTo(bx + 148, GY - 71);
+    ctx.moveTo(bx + 135, GY - 96);
+    ctx.lineTo(bx + 120, GY - 73);
+    ctx.lineTo(bx + 149, GY - 73);
     ctx.closePath();
     ctx.fill();
   }
@@ -336,24 +426,43 @@ K8.World.prototype.renderBackground = function (ctx, tick) {
     K8.Sprites.draw(ctx, frame, bx, by, 1, 1, 0);
   });
 
-  // Colinas e silhueta da floresta (Parallax medio)
-  const p2 = -(cam * 0.34) % 90;
-  ctx.fillStyle = this.isNight ? '#112229' : '#234942';
-  for (let i = -1; i < 9; i++) {
-    const bx = Math.round(p2 + i * 90);
-    ctx.fillRect(bx, GY - 28, 92, 28);
-    ctx.fillRect(bx + 6, GY - 42, 18, 14);
-    ctx.fillRect(bx + 10, GY - 48, 10, 6);
-    ctx.fillRect(bx + 36, GY - 48, 22, 20);
-    ctx.fillRect(bx + 42, GY - 54, 10, 6);
-    ctx.fillRect(bx + 66, GY - 38, 18, 10);
+  // Colinas médias com ruinas e silhueta da floresta
+  const p2 = -(cam * 0.34) % 120;
+  for (let i = -1; i < 8; i++) {
+    const bx = Math.round(p2 + i * 120);
+    ctx.fillStyle = this.isNight ? '#0e1e24' : '#1d3f39';
+    ctx.fillRect(bx, GY - 30, 122, 30);
+    ctx.fillRect(bx + 8, GY - 46, 20, 16);
+    ctx.fillRect(bx + 13, GY - 53, 10, 7);
+    ctx.fillRect(bx + 48, GY - 52, 24, 22);
+    ctx.fillRect(bx + 54, GY - 60, 12, 8);
+    ctx.fillRect(bx + 88, GY - 40, 22, 10);
+    // Silhueta distante mais clara na borda
+    ctx.fillStyle = this.isNight ? '#142c33' : '#26534b';
+    ctx.fillRect(bx + 26, GY - 36, 16, 12);
+    ctx.fillRect(bx + 76, GY - 34, 12, 10);
   }
 
-  // Bruma suave ao amanhecer e a noite
-  if (pal.darkness > 0.12) {
-    ctx.fillStyle = this.isNight ? 'rgba(30,58,138,0.16)' : 'rgba(255,237,213,0.16)';
-    ctx.fillRect(0, GY - 22, W, 22);
+  // Terceira camada de parallax: silhueta de pinheiros profundos da floresta
+  const p3 = -(cam * 0.52) % 64;
+  for (let i = -1; i < 12; i++) {
+    const tx = Math.round(p3 + i * 64);
+    ctx.fillStyle = this.isNight ? '#091519' : '#142e27';
+    ctx.fillRect(tx + 8, GY - 22, 16, 22);
+    ctx.fillRect(tx + 12, GY - 31, 8, 9);
+    ctx.fillRect(tx + 15, GY - 36, 2, 5);
+    ctx.fillRect(tx + 36, GY - 18, 20, 18);
+    ctx.fillRect(tx + 41, GY - 26, 10, 8);
+    ctx.fillRect(tx + 45, GY - 30, 2, 4);
   }
+
+  // Bruma suave na linha das arvores (dia e noite)
+  ctx.fillStyle = this.isNight
+    ? 'rgba(30,58,138,0.22)'
+    : pal.darkness > 0.12
+      ? 'rgba(255,237,213,0.18)'
+      : 'rgba(224,242,254,0.12)';
+  ctx.fillRect(0, GY - 20, W, 20);
 };
 
 K8.World.prototype.renderStructures = function (ctx, tick) {
@@ -361,376 +470,531 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
   const GY = K8.CONFIG.GROUND_Y;
   const W = K8.CONFIG.WIDTH;
 
-  // Chao em camadas 2.5D (grama de fundo, caminho de terra batida, barranco de pedra)
-  ctx.fillStyle = this.isNight ? '#1c3827' : '#2d6a3e';
-  ctx.fillRect(0, GY - 9, W, 10);
-  ctx.fillStyle = this.isNight ? '#2c221b' : '#5c402c';
-  ctx.fillRect(0, GY - 4, W, 3);
+  // Chao em camadas 2.5D 8-bit (gramado rico, caminho de terra batida, pedra na margem)
+  ctx.fillStyle = this.isNight ? '#1b3a27' : '#2f7041';
+  ctx.fillRect(0, GY - 10, W, 10);
+  ctx.fillStyle = this.isNight ? '#264f36' : '#408f52';
+  ctx.fillRect(0, GY - 10, W, 2);
+  ctx.fillStyle = this.isNight ? '#2c221b' : '#63442e';
+  ctx.fillRect(0, GY - 5, W, 3);
+  ctx.fillStyle = this.isNight ? '#1f1712' : '#4a3221';
+  ctx.fillRect(0, GY - 3, W, 1);
   ctx.fillStyle = this.isNight ? '#14291d' : '#1e4d2b';
   ctx.fillRect(0, GY - 2, W, 2);
-  ctx.fillStyle = this.isNight ? '#27272a' : '#44403c';
+  ctx.fillStyle = this.isNight ? '#1f2937' : '#57534e';
   ctx.fillRect(0, GY, W, 3);
 
-  // Tufos de grama e pedrinhas detalhadas
+  // Tufos de grama, seixos e pedras detalhadas
   const startTile = Math.floor(cam / 16) * 16;
-  for (let wx = startTile; wx < cam + W + 16; wx += 18) {
+  for (let wx = startTile; wx < cam + W + 16; wx += 14) {
     const sx = Math.round(wx - cam);
     ctx.fillStyle = this.isNight ? '#2d5239' : '#4ade80';
-    if ((wx / 18) % 2 === 0) {
-      ctx.fillRect(sx, GY - 11, 2, 2);
-      ctx.fillRect(sx + 3, GY - 10, 1, 1);
-    } else {
+    if ((wx / 14) % 3 === 0) {
+      ctx.fillRect(sx, GY - 12, 2, 2);
+      ctx.fillRect(sx + 3, GY - 11, 1, 1);
+    } else if ((wx / 14) % 3 === 1) {
       ctx.fillStyle = this.isNight ? '#3f3f46' : '#78716c';
-      ctx.fillRect(sx + 5, GY - 1, 3, 2);
+      ctx.fillRect(sx + 4, GY - 1, 4, 2);
+      ctx.fillStyle = this.isNight ? '#52525b' : '#a8a29e';
+      ctx.fillRect(sx + 5, GY - 1, 2, 1);
     }
   }
 
-  // Flores e cogumelos
+  // Flores (balancando) e cogumelos (brilham a noite)
   this.flowers.forEach((fl) => {
     const sx = Math.round(fl.x - cam);
     if (sx < -10 || sx > W + 10) return;
     if (fl.isShroom) {
       ctx.fillStyle = '#e7e5e4';
-      ctx.fillRect(sx, GY - 7, 2, 2);
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(sx - 1, GY - 9, 4, 2);
+      ctx.fillRect(sx, GY - 8, 2, 2);
+      ctx.fillStyle = this.isNight ? '#38bdf8' : '#ef4444';
+      ctx.fillRect(sx - 1, GY - 10, 4, 2);
+      if (this.isNight) {
+        ctx.fillStyle = 'rgba(56,189,248,0.22)';
+        ctx.fillRect(sx - 3, GY - 12, 8, 6);
+      }
     } else {
+      const sway = Math.round(Math.sin(tick * 2.5 + fl.x * 0.1) * 0.6);
       ctx.fillStyle = '#15803d';
-      ctx.fillRect(sx, GY - 8, 1, 2);
+      ctx.fillRect(sx, GY - 9, 1, 3);
       ctx.fillStyle = fl.color;
-      ctx.fillRect(sx - 1, GY - 10, 3, 2);
+      ctx.fillRect(sx - 1 + sway, GY - 11, 3, 2);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(sx + sway, GY - 11, 1, 1);
     }
   });
 
-  // Arvores detalhadas com sombra e textura de casca/folhagem
+  // Arvores detalhadas + animacao de queda + toco cortado
   this.trees.forEach((tr) => {
-    if (!tr.alive) return;
     const sx = Math.round(tr.x - cam);
-    if (sx < -40 || sx > W + 40) return;
+    if (sx < -60 || sx > W + 60) return;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.fillRect(sx - 10, GY - 1, 20, 2);
+    if (!tr.alive) {
+      if (tr.stump) {
+        // Toco cortado na grama
+        ctx.fillStyle = '#4a2e1b';
+        ctx.fillRect(sx - 4, GY - 5, 8, 5);
+        ctx.fillStyle = '#d6a46d';
+        ctx.fillRect(sx - 3, GY - 6, 6, 2);
+      }
+      return;
+    }
 
-    // Tronco sombreado e raizes
+    ctx.save();
+    ctx.translate(sx, GY);
+    if (tr.falling) {
+      ctx.rotate(tr.fallAngle);
+    }
+
+    // Sombra na base quando em pe
+    if (!tr.falling) {
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.fillRect(-11, -1, 22, 2);
+    }
+
+    // Tronco sombreado com casca e raizes
     ctx.fillStyle = tr.marked ? '#facc15' : '#4a2e1b';
-    ctx.fillRect(sx - 3, GY - tr.h + 14, 6, tr.h - 14);
-    ctx.fillStyle = tr.marked ? '#fef08a' : '#6e472b';
-    ctx.fillRect(sx - 2, GY - tr.h + 15, 2, tr.h - 16);
-    ctx.fillRect(sx - 5, GY - 3, 10, 3);
+    ctx.fillRect(-3, -tr.h + 14, 6, tr.h - 14);
+    ctx.fillStyle = tr.marked ? '#fef08a' : '#7c5132';
+    ctx.fillRect(-2, -tr.h + 15, 2, tr.h - 16);
+    ctx.fillRect(-5, -3, 10, 3);
 
     if (tr.kind === 'pine') {
       ctx.fillStyle = this.isNight ? '#0f291e' : '#14532d';
-      ctx.fillRect(sx - 13, GY - tr.h + 12, 26, 11);
-      ctx.fillRect(sx - 10, GY - tr.h + 4, 20, 9);
+      ctx.fillRect(-14, -tr.h + 12, 28, 12);
+      ctx.fillRect(-11, -tr.h + 3, 22, 10);
       ctx.fillStyle = this.isNight ? '#173d2c' : '#166534';
-      ctx.fillRect(sx - 11, GY - tr.h + 12, 16, 8);
-      ctx.fillRect(sx - 7, GY - tr.h - 2, 14, 8);
+      ctx.fillRect(-12, -tr.h + 12, 17, 9);
+      ctx.fillRect(-8, -tr.h - 3, 16, 8);
       ctx.fillStyle = this.isNight ? '#1e4f38' : '#22c55e';
-      ctx.fillRect(sx - 4, GY - tr.h - 6, 8, 5);
+      ctx.fillRect(-5, -tr.h - 7, 10, 6);
+      ctx.fillStyle = this.isNight ? '#266146' : '#4ade80';
+      ctx.fillRect(-2, -tr.h - 9, 4, 3);
     } else {
       ctx.fillStyle = this.isNight ? '#133121' : '#14532d';
-      ctx.fillRect(sx - 14, GY - tr.h + 3, 28, 17);
+      ctx.fillRect(-15, -tr.h + 3, 30, 18);
       ctx.fillStyle = this.isNight ? '#1b452f' : '#15803d';
-      ctx.fillRect(sx - 12, GY - tr.h - 1, 22, 14);
+      ctx.fillRect(-13, -tr.h - 2, 24, 15);
       ctx.fillStyle = this.isNight ? '#24593d' : '#22c55e';
-      ctx.fillRect(sx - 8, GY - tr.h - 5, 14, 8);
+      ctx.fillRect(-9, -tr.h - 6, 16, 9);
+      ctx.fillStyle = this.isNight ? '#2e6e4d' : '#4ade80';
+      ctx.fillRect(-5, -tr.h - 7, 8, 4);
     }
-    if (tr.marked) {
+
+    if (tr.marked && !tr.falling) {
       ctx.fillStyle = '#ef4444';
-      ctx.fillRect(sx - 4, GY - 15, 8, 2);
+      ctx.fillRect(-5, -15, 10, 3);
       ctx.fillStyle = '#fef08a';
-      ctx.fillRect(sx - 3, GY - 14, 6, 1);
+      ctx.fillRect(-4, -14, 8, 1);
     }
+    ctx.restore();
   });
 
-  // Arbustos com frutinhas
+  // Arbustos detalhados com frutinhas
   this.bushes.forEach((b) => {
     const sx = Math.round(b.x - cam);
     if (sx < -20 || sx > W + 20) return;
     ctx.fillStyle = this.isNight ? '#133122' : '#14532d';
-    ctx.fillRect(sx - 9, GY - 8, 18, 8);
+    ctx.fillRect(sx - 10, GY - 8, 20, 8);
     ctx.fillStyle = this.isNight ? '#1c4731' : '#16a34a';
-    ctx.fillRect(sx - 6, GY - 11, 12, 5);
+    ctx.fillRect(sx - 7, GY - 11, 14, 5);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(sx - 4, GY - 12, 7, 2);
     ctx.fillStyle = '#ef4444';
     ctx.fillRect(sx - 3, GY - 7, 1, 1);
     ctx.fillRect(sx + 3, GY - 9, 1, 1);
   });
 
-  // Acampamentos de Errantes com brilho de fogueira
+  // Acampamentos de Errantes com tendas listradas, barris e fogueira
   this.camps.forEach((c) => {
     const sx = Math.round(c.x - cam);
     if (sx < -40 || sx > W + 40) return;
-    // Halo de luz da fogueira
-    ctx.fillStyle = 'rgba(251,146,60,0.12)';
-    ctx.fillRect(sx - 4, GY - 20, 32, 20);
-    // Tenda detalhada
+    ctx.fillStyle = 'rgba(251,146,60,0.14)';
+    ctx.fillRect(sx - 6, GY - 22, 36, 22);
+    // Barril lateral
     ctx.fillStyle = '#5c280b';
-    ctx.fillRect(sx - 16, GY - 18, 22, 18);
-    ctx.fillStyle = '#92400e';
-    ctx.fillRect(sx - 14, GY - 23, 18, 6);
-    ctx.fillStyle = '#ca8a04';
-    ctx.fillRect(sx - 12, GY - 24, 14, 2);
+    ctx.fillRect(sx - 21, GY - 8, 6, 8);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(sx - 21, GY - 6, 6, 1);
+    // Tenda listrada
+    ctx.fillStyle = '#7c2d12';
+    ctx.fillRect(sx - 15, GY - 19, 22, 19);
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(sx - 12, GY - 19, 4, 19);
+    ctx.fillRect(sx - 2, GY - 19, 4, 19);
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(sx - 14, GY - 24, 20, 6);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(sx - 11, GY - 25, 14, 2);
     ctx.fillStyle = '#1c1917';
-    ctx.fillRect(sx - 8, GY - 12, 6, 12);
+    ctx.fillRect(sx - 7, GY - 12, 6, 12);
     // Fogueira
     const f = Math.floor(tick * 10) % 2;
     ctx.fillStyle = '#ea580c';
-    ctx.fillRect(sx + 10, GY - 6 - f, 4, 6 + f);
+    ctx.fillRect(sx + 10, GY - 7 - f, 5, 7 + f);
     ctx.fillStyle = '#fef08a';
-    ctx.fillRect(sx + 11, GY - 4, 2, 4);
+    ctx.fillRect(sx + 11, GY - 5, 3, 5);
     if (c.available > 0) {
       ctx.fillStyle = '#fef08a';
-      ctx.fillRect(sx - 2, GY - 29, 3, 3);
+      ctx.fillRect(sx - 2, GY - 30, 3, 3);
     }
   });
 
-  // Estabulo (Montaria)
+  // Estabulo (Montaria) com cerca e feno dourado
   {
     const sx = Math.round(this.stable.x - cam);
-    if (sx > -50 && sx < W + 50) {
-      ctx.fillStyle = '#5c3310';
-      ctx.fillRect(sx - 18, GY - 24, 36, 24);
+    if (sx > -55 && sx < W + 55) {
+      // Cerca lateral
       ctx.fillStyle = '#78350f';
-      ctx.fillRect(sx - 16, GY - 22, 32, 22);
+      ctx.fillRect(sx - 28, GY - 8, 56, 2);
+      ctx.fillRect(sx - 26, GY - 11, 3, 11);
+      ctx.fillRect(sx + 23, GY - 11, 3, 11);
+      // Celeiro
+      ctx.fillStyle = '#5c3310';
+      ctx.fillRect(sx - 19, GY - 25, 38, 25);
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(sx - 17, GY - 23, 34, 23);
       ctx.fillStyle = '#b45309';
-      ctx.fillRect(sx - 21, GY - 28, 42, 6);
+      ctx.fillRect(sx - 22, GY - 30, 44, 6);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(sx - 16, GY - 33, 32, 3);
       ctx.fillStyle = '#facc15';
-      ctx.fillRect(sx - 4, GY - 29, 8, 2);
+      ctx.fillRect(sx - 5, GY - 31, 10, 2);
       ctx.fillStyle = '#1c1917';
       ctx.fillRect(sx - 9, GY - 15, 18, 15);
+      // Feno no canto
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(sx + 11, GY - 6, 7, 6);
       if (!this.stable.unlocked) {
         K8.Sprites.draw(ctx, 'horse_idle', sx, GY, 1, 1, 0);
       }
     }
   }
 
-  // Santuario com cristal brilhante
+  // Santuario com pilares runicos e cristal brilhante
   {
     const sx = Math.round(this.shrine.x - cam);
-    if (sx > -40 && sx < W + 40) {
+    if (sx > -45 && sx < W + 45) {
       if (this.shrine.cooldown <= 0) {
-        ctx.fillStyle = 'rgba(56,189,248,0.16)';
-        ctx.fillRect(sx - 14, GY - 34, 28, 30);
+        ctx.fillStyle = 'rgba(56,189,248,0.18)';
+        ctx.fillRect(sx - 16, GY - 38, 32, 34);
       }
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(sx - 16, GY - 4, 32, 4);
       ctx.fillStyle = '#475569';
-      ctx.fillRect(sx - 13, GY - 6, 26, 6);
+      ctx.fillRect(sx - 13, GY - 8, 26, 4);
       ctx.fillStyle = '#64748b';
-      ctx.fillRect(sx - 8, GY - 25, 16, 19);
+      ctx.fillRect(sx - 10, GY - 27, 6, 19);
+      ctx.fillRect(sx + 4, GY - 27, 6, 19);
       ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(sx - 11, GY - 29, 22, 5);
+      ctx.fillRect(sx - 12, GY - 31, 24, 5);
+      // Musgo nos pilares
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(sx - 10, GY - 14, 3, 4);
+      ctx.fillRect(sx + 6, GY - 22, 4, 3);
       const bobC = Math.round(Math.sin(tick * 4) * 1);
       ctx.fillStyle = this.shrine.cooldown <= 0 ? '#38bdf8' : '#334155';
-      ctx.fillRect(sx - 3, GY - 21 + bobC, 6, 7);
+      ctx.fillRect(sx - 3, GY - 22 + bobC, 6, 9);
       if (this.shrine.cooldown <= 0) {
         ctx.fillStyle = '#e0f2fe';
-        ctx.fillRect(sx - 1, GY - 19 + bobC, 2, 3);
+        ctx.fillRect(sx - 1, GY - 20 + bobC, 2, 5);
       }
     }
   }
 
-  // Fazenda com moinho giratorio
+  // Fazenda com moinho giratorio detalhado e trigais
   {
     const sx = Math.round(this.farm.x - cam);
-    if (sx > -50 && sx < W + 50) {
+    if (sx > -55 && sx < W + 55) {
       ctx.fillStyle = '#0284c7';
-      ctx.fillRect(sx - 20, GY - 2, 40, 3);
+      ctx.fillRect(sx - 22, GY - 2, 44, 3);
       ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(sx - 14, GY - 2, 10, 1);
+      ctx.fillRect(sx - 16, GY - 2, 12, 1);
       if (this.farm.level >= 1) {
-        // Trigos dourados
         ctx.fillStyle = '#ca8a04';
-        for (let i = -16; i <= 16; i += 6) {
+        for (let i = -18; i <= 18; i += 6) {
           const sway = Math.round(Math.sin(tick * 3 + i) * 1);
           ctx.fillRect(sx + i, GY - 9, 3, 7);
           ctx.fillStyle = '#fde047';
-          ctx.fillRect(sx + i + sway, GY - 11, 2, 3);
+          ctx.fillRect(sx + i + sway, GY - 12, 2, 3);
           ctx.fillStyle = '#ca8a04';
         }
-        // Moinho
         ctx.fillStyle = '#78350f';
-        ctx.fillRect(sx - 7, GY - 24, 14, 24);
+        ctx.fillRect(sx - 8, GY - 26, 16, 26);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(sx - 6, GY - 24, 12, 10);
         ctx.fillStyle = '#dc2626';
-        ctx.fillRect(sx - 9, GY - 29, 18, 6);
-        // Pas girando
+        ctx.fillRect(sx - 10, GY - 31, 20, 6);
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(sx - 6, GY - 34, 12, 3);
         const rot = Math.floor(tick * 4) % 2;
         ctx.fillStyle = '#fef3c7';
         if (rot === 0) {
-          ctx.fillRect(sx - 11, GY - 21, 22, 2);
-          ctx.fillRect(sx - 1, GY - 31, 2, 22);
+          ctx.fillRect(sx - 12, GY - 22, 24, 2);
+          ctx.fillRect(sx - 1, GY - 33, 2, 24);
         } else {
-          ctx.fillRect(sx - 8, GY - 28, 3, 3);
-          ctx.fillRect(sx + 5, GY - 28, 3, 3);
-          ctx.fillRect(sx - 8, GY - 14, 3, 3);
-          ctx.fillRect(sx + 5, GY - 14, 3, 3);
+          ctx.fillRect(sx - 9, GY - 30, 3, 3);
+          ctx.fillRect(sx + 6, GY - 30, 3, 3);
+          ctx.fillRect(sx - 9, GY - 15, 3, 3);
+          ctx.fillRect(sx + 6, GY - 15, 3, 3);
         }
       }
     }
   }
 
-  // Base Central (Fogueira -> Cidadela detalhada)
+  // Base Central (Fogueira -> Tendas -> Vila -> Forte -> Cidadela Real)
   {
     const sx = Math.round(this.base.x - cam);
     const lv = this.base.level;
 
-    // Halo de luz quente da fogueira
-    const glowR = 26 + lv * 10 + (Math.floor(tick * 8) % 3);
+    const glowR = 28 + lv * 11 + (Math.floor(tick * 8) % 3);
     ctx.fillStyle = 'rgba(251, 146, 60, 0.14)';
     ctx.fillRect(sx - glowR, GY - glowR, glowR * 2, glowR);
 
-    if (lv >= 1) {
-      const bw = 30 + lv * 10;
-      const bh = 20 + lv * 10;
+    if (lv === 1) {
+      // Acampamento com duas tendas medievais coloridas
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(sx - 26, GY - 18, 18, 18);
+      ctx.fillRect(sx + 8, GY - 18, 18, 18);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(sx - 21, GY - 18, 5, 18);
+      ctx.fillRect(sx + 13, GY - 18, 5, 18);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(sx - 24, GY - 21, 14, 3);
+      ctx.fillRect(sx + 10, GY - 21, 14, 3);
+    } else if (lv >= 2) {
+      const bw = 34 + lv * 10;
+      const bh = 22 + lv * 10;
       ctx.fillStyle = lv >= 3 ? '#475569' : '#78350f';
       ctx.fillRect(sx - bw / 2, GY - bh, bw, bh);
 
-      // Textura de tijolos / tabuas
+      // Sombra lateral 3D
       ctx.fillStyle = lv >= 3 ? '#334155' : '#5c280b';
-      for (let by = GY - bh + 4; by < GY - 4; by += 6) {
+      ctx.fillRect(sx + bw / 2 - 8, GY - bh, 8, bh);
+
+      // Textura de alvenaria / madeira
+      for (let by = GY - bh + 5; by < GY - 4; by += 6) {
+        ctx.fillStyle = lv >= 3 ? '#334155' : '#5c280b';
         ctx.fillRect(sx - bw / 2 + 2, by, bw - 4, 1);
       }
 
+      // Escudos heráldicos na parede
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(sx - bw / 3 - 1, GY - 22, 6, 7);
+      ctx.fillRect(sx + bw / 3 - 5, GY - 22, 6, 7);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(sx - bw / 3, GY - 21, 4, 5);
+      ctx.fillRect(sx + bw / 3 - 4, GY - 21, 4, 5);
+
       // Janelas iluminadas a noite
       ctx.fillStyle = this.isNight ? '#fde047' : '#1e293b';
-      ctx.fillRect(sx - bw / 3, GY - bh + 8, 4, 5);
-      ctx.fillRect(sx + bw / 3 - 4, GY - bh + 8, 4, 5);
+      ctx.fillRect(sx - bw / 3, GY - bh + 8, 5, 6);
+      ctx.fillRect(sx + bw / 3 - 5, GY - bh + 8, 5, 6);
 
       // Telhado / Ameias
       ctx.fillStyle = lv >= 3 ? '#64748b' : '#b91c1c';
       ctx.fillRect(sx - bw / 2 - 2, GY - bh - 5, bw + 4, 6);
       if (lv >= 3) {
         for (let bx = -bw / 2; bx < bw / 2; bx += 8) {
-          ctx.fillRect(sx + bx, GY - bh - 9, 4, 4);
+          ctx.fillRect(sx + bx, GY - bh - 10, 4, 5);
         }
       }
       if (lv >= 4) {
+        // Torreao central da Cidadela Real
         ctx.fillStyle = '#334155';
-        ctx.fillRect(sx - 11, GY - bh - 24, 22, 20);
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(sx - 13, GY - bh - 27, 26, 4);
+        ctx.fillRect(sx - 13, GY - bh - 28, 26, 24);
+        ctx.fillStyle = '#1d4ed8';
+        ctx.fillRect(sx - 15, GY - bh - 34, 30, 7);
+        ctx.fillRect(sx - 10, GY - bh - 40, 20, 6);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(sx - 4, GY - bh - 43, 8, 3);
+        // Vitral iluminado
+        ctx.fillStyle = this.isNight ? '#fef08a' : '#38bdf8';
+        ctx.fillRect(sx - 2, GY - bh - 22, 4, 8);
         // Estandarte real tremulando
         const wave = Math.floor(tick * 6) % 2;
         ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(sx - 1, GY - bh - 37, 2, 10);
+        ctx.fillRect(sx - 1, GY - bh - 54, 2, 11);
         ctx.fillStyle = '#eab308';
-        ctx.fillRect(sx + 1, GY - bh - 36 + wave, 9, 5);
+        ctx.fillRect(sx + 1, GY - bh - 53 + wave, 11, 6);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(sx + 3, GY - bh - 51 + wave, 5, 2);
       }
-      // Portao arqueado com ferragens
+      // Portao arqueado com grade de ferro
       ctx.fillStyle = '#1c1917';
-      ctx.fillRect(sx - 7, GY - 15, 14, 15);
+      ctx.fillRect(sx - 8, GY - 16, 16, 16);
       ctx.fillStyle = '#78350f';
-      ctx.fillRect(sx - 5, GY - 13, 10, 13);
+      ctx.fillRect(sx - 6, GY - 14, 12, 14);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(sx - 4, GY - 14, 1, 14);
+      ctx.fillRect(sx, GY - 14, 1, 14);
+      ctx.fillRect(sx + 4, GY - 14, 1, 14);
     }
 
-    // Fogueira central animada
+    // Pedras e fogueira central animada
+    ctx.fillStyle = '#57534e';
+    ctx.fillRect(sx - 8, GY - 2, 16, 2);
     const f = Math.floor(tick * 12) % 3;
-    ctx.fillStyle = '#451a03';
-    ctx.fillRect(sx - 6, GY - 2, 12, 2);
     ctx.fillStyle = '#ea580c';
-    ctx.fillRect(sx - 4, GY - 9 - f, 8, 7 + f);
+    ctx.fillRect(sx - 5, GY - 10 - f, 10, 8 + f);
     ctx.fillStyle = '#fde047';
-    ctx.fillRect(sx - 2, GY - 7 - (f % 2), 4, 5);
+    ctx.fillRect(sx - 3, GY - 8 - (f % 2), 6, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(sx - 1, GY - 5, 2, 3);
   }
 
-  // Oficinas (Bancadas de ferramentas)
+  // Oficinas (Bancadas de ferramentas com toldo listrado e icones)
   this.stands.forEach((st) => {
     if (st.reqBase && this.base.level < st.reqBase) return;
     const sx = Math.round(st.x - cam);
     if (sx < -30 || sx > W + 30) return;
     ctx.fillStyle = '#5c280b';
-    ctx.fillRect(sx - 12, GY - 13, 24, 13);
+    ctx.fillRect(sx - 13, GY - 14, 26, 14);
     ctx.fillStyle = '#92400e';
-    ctx.fillRect(sx - 14, GY - 16, 28, 4);
-    ctx.fillStyle = '#b45309';
-    ctx.fillRect(sx - 13, GY - 22, 26, 3);
-    ctx.fillStyle = st.type === 'archer' ? '#22c55e' : st.type === 'builder' ? '#eab308' : '#38bdf8';
-    ctx.fillRect(sx - 3, GY - 20, 6, 4);
+    ctx.fillRect(sx - 15, GY - 17, 30, 4);
+    // Toldo colorido
+    const awning = st.type === 'archer' ? '#16a34a' : st.type === 'builder' ? '#ca8a04' : '#0284c7';
+    ctx.fillStyle = awning;
+    ctx.fillRect(sx - 15, GY - 25, 30, 5);
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(sx - 10, GY - 25, 4, 5);
+    ctx.fillRect(sx, GY - 25, 4, 5);
+    ctx.fillRect(sx + 10, GY - 25, 4, 5);
+    // Icone da ferramenta na bancada
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(sx - 4, GY - 20, 8, 3);
   });
 
-  // Torres de Arqueiro detalhadas com vigia no topo
+  // Torres de Arqueiro detalhadas com escada, vigia e bandeira
   this.towers.forEach((tw) => {
     const sx = Math.round(tw.x - cam);
     if (sx < -30 || sx > W + 30) return;
     if (tw.level === 0) {
       ctx.fillStyle = '#64748b';
-      ctx.fillRect(sx - 8, GY - 7, 16, 7);
+      ctx.fillRect(sx - 9, GY - 7, 18, 7);
       ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(sx - 6, GY - 9, 10, 3);
+      ctx.fillRect(sx - 7, GY - 10, 11, 3);
     } else {
-      const h = tw.level === 1 ? 38 : 50;
+      const h = tw.level === 1 ? 40 : 54;
       ctx.fillStyle = tw.level === 1 ? '#78350f' : '#475569';
-      ctx.fillRect(sx - 9, GY - h, 18, h);
+      ctx.fillRect(sx - 10, GY - h, 20, h);
       ctx.fillStyle = tw.level === 1 ? '#5c280b' : '#334155';
-      ctx.fillRect(sx + 2, GY - h, 7, h);
+      ctx.fillRect(sx + 2, GY - h, 8, h);
+      // Escada de madeira
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(sx - 6, GY - h + 6, 1, h - 6);
+      ctx.fillRect(sx - 2, GY - h + 6, 1, h - 6);
+      for (let ly = GY - h + 9; ly < GY - 2; ly += 5) {
+        ctx.fillRect(sx - 6, ly, 5, 1);
+      }
+      // Plataforma
       ctx.fillStyle = tw.level === 1 ? '#a16207' : '#64748b';
-      ctx.fillRect(sx - 12, GY - h - 5, 24, 5);
+      ctx.fillRect(sx - 13, GY - h - 5, 26, 5);
       // Vigia no topo
       K8.Sprites.draw(ctx, 'villager_archer', sx, GY - h - 5, sx < K8.CONFIG.CENTER_X ? -1 : 1, 1, 0);
+      // Bandeirinha da torre
+      const wave = Math.floor(tick * 6) % 2;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(sx + 9, GY - h - 18, 1, 13);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(sx + 10, GY - h - 17 + wave, 6, 4);
     }
   });
 
-  // Muralhas detalhadas com tochas e ameias
+  // Muralhas detalhadas com estacas, ameias, brasoes e tochas
   this.walls.forEach((wl) => {
     const sx = Math.round(wl.x - cam);
     if (sx < -30 || sx > W + 30) return;
     if (wl.level === 0) {
       ctx.fillStyle = '#57534e';
-      ctx.fillRect(sx - 6, GY - 4, 12, 4);
+      ctx.fillRect(sx - 7, GY - 4, 14, 4);
     } else if (wl.hp > 0) {
-      const h = 18 + wl.level * 7;
+      const h = 20 + wl.level * 8;
       ctx.fillStyle = wl.level === 1 ? '#78350f' : wl.level === 2 ? '#64748b' : '#334155';
-      ctx.fillRect(sx - 7, GY - h, 14, h);
+      ctx.fillRect(sx - 8, GY - h, 16, h);
       ctx.fillStyle = wl.level === 1 ? '#5c280b' : '#1e293b';
-      ctx.fillRect(sx + 1, GY - h, 6, h);
-      ctx.fillStyle = wl.level === 1 ? '#b45309' : '#94a3b8';
-      ctx.fillRect(sx - 8, GY - h - 3, 16, 3);
+      ctx.fillRect(sx + 1, GY - h, 7, h);
+
+      if (wl.level === 1) {
+        // Pontas de madeira da palicada
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(sx - 7, GY - h - 4, 3, 4);
+        ctx.fillRect(sx - 1, GY - h - 5, 3, 5);
+        ctx.fillRect(sx + 5, GY - h - 4, 3, 4);
+      } else {
+        // Ameias de pedra
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(sx - 9, GY - h - 3, 18, 3);
+        ctx.fillRect(sx - 8, GY - h - 6, 4, 3);
+        ctx.fillRect(sx + 4, GY - h - 6, 4, 3);
+        if (wl.level >= 3) {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(sx - 3, GY - h + 8, 6, 7);
+          ctx.fillStyle = '#1d4ed8';
+          ctx.fillRect(sx - 2, GY - h + 9, 4, 5);
+        }
+      }
+
       // Tocha na muralha
       const f = Math.floor(tick * 10) % 2;
-      ctx.fillStyle = 'rgba(251,146,60,0.16)';
-      ctx.fillRect(sx - 8, GY - h - 10, 16, 12);
+      ctx.fillStyle = 'rgba(251,146,60,0.18)';
+      ctx.fillRect(sx - 9, GY - h - 12, 18, 14);
       ctx.fillStyle = '#f97316';
-      ctx.fillRect(sx - 1, GY - h - 7 - f, 3, 4 + f);
+      ctx.fillRect(sx - 1, GY - h - 9 - f, 3, 4 + f);
       ctx.fillStyle = '#fef08a';
-      ctx.fillRect(sx, GY - h - 6, 1, 2);
+      ctx.fillRect(sx, GY - h - 8, 1, 2);
 
       if (wl.hp < wl.maxHp) {
         ctx.fillStyle = '#18181b';
-        ctx.fillRect(sx - 8, GY - h - 12, 16, 3);
+        ctx.fillRect(sx - 9, GY - h - 14, 18, 3);
         ctx.fillStyle = '#22c55e';
-        ctx.fillRect(sx - 8, GY - h - 12, Math.round(16 * (wl.hp / wl.maxHp)), 3);
+        ctx.fillRect(sx - 9, GY - h - 14, Math.round(18 * (wl.hp / wl.maxHp)), 3);
       }
     } else {
       ctx.fillStyle = '#3f3f46';
-      ctx.fillRect(sx - 8, GY - 5, 16, 5);
+      ctx.fillRect(sx - 9, GY - 5, 18, 5);
     }
   });
 
-  // Portais da Ganancia com aura e runas flutuantes
+  // Portais da Ganancia imponentes com arco de pedra, garras e vortice
   this.portals.forEach((pt) => {
     const sx = Math.round(pt.x - cam);
-    if (sx < -50 || sx > W + 50) return;
+    if (sx < -60 || sx > W + 60) return;
     if (pt.destroyed) {
       ctx.fillStyle = '#3b0764';
-      ctx.fillRect(sx - 14, GY - 6, 28, 6);
+      ctx.fillRect(sx - 16, GY - 6, 32, 6);
+      ctx.fillStyle = '#581c87';
+      ctx.fillRect(sx - 10, GY - 9, 8, 3);
       return;
     }
     const pulse = Math.round(Math.sin(tick * 6) * 2);
-    ctx.fillStyle = 'rgba(217, 70, 239, 0.16)';
-    ctx.fillRect(sx - 24, GY - 52, 48, 52);
+    ctx.fillStyle = 'rgba(217, 70, 239, 0.18)';
+    ctx.fillRect(sx - 28, GY - 60, 56, 60);
 
-    ctx.fillStyle = pt.hitFlash > 0 ? '#ffffff' : '#2e1065';
-    ctx.fillRect(sx - 17, GY - 46, 34, 46);
-    ctx.fillStyle = '#6b21a8';
-    ctx.fillRect(sx - 13, GY - 40, 26, 40);
+    // Arco de pedras corrompidas
+    ctx.fillStyle = pt.hitFlash > 0 ? '#ffffff' : '#1e1b4b';
+    ctx.fillRect(sx - 22, GY - 54, 44, 54);
+    ctx.fillStyle = pt.hitFlash > 0 ? '#ffffff' : '#4c1d95';
+    ctx.fillRect(sx - 19, GY - 50, 38, 50);
+    // Runas nos pilares
+    ctx.fillStyle = '#f0abfc';
+    ctx.fillRect(sx - 18, GY - 40, 2, 4);
+    ctx.fillRect(sx + 16, GY - 40, 2, 4);
+    ctx.fillRect(sx - 18, GY - 22, 2, 4);
+    ctx.fillRect(sx + 16, GY - 22, 2, 4);
+    // Vortice interior
+    ctx.fillStyle = '#7e22ce';
+    ctx.fillRect(sx - 13, GY - 44, 26, 44);
     ctx.fillStyle = '#d946ef';
-    ctx.fillRect(sx - 7 - pulse / 2, GY - 32, 14 + pulse, 26);
+    ctx.fillRect(sx - 8 - pulse / 2, GY - 36, 16 + pulse, 30);
     ctx.fillStyle = '#fae8ff';
-    ctx.fillRect(sx - 2, GY - 25, 4, 14);
+    ctx.fillRect(sx - 3, GY - 28, 6, 16);
 
     // Vida do Portal
     ctx.fillStyle = '#09090b';
-    ctx.fillRect(sx - 18, GY - 54, 36, 4);
+    ctx.fillRect(sx - 24, GY - 62, 48, 5);
     ctx.fillStyle = '#e879f9';
-    ctx.fillRect(sx - 18, GY - 54, Math.max(1, Math.round(36 * (pt.hp / pt.maxHp))), 4);
+    ctx.fillRect(sx - 24, GY - 62, Math.max(1, Math.round(48 * (pt.hp / pt.maxHp))), 5);
   });
 };
 
@@ -738,15 +1002,24 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
   const cam = this.cameraX;
   const W = K8.CONFIG.WIDTH;
 
-  // Vagalumes na floresta a noite
+  // Vagalumes na floresta a noite ou particulas douradas de polen de dia
   if (this.isNight) {
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 18; i++) {
       const fx = Math.round(((i * 97 + Math.sin(tick * 2 + i) * 18) % W + W) % W);
-      const fy = K8.CONFIG.GROUND_Y - 12 - (i * 13) % 34;
+      const fy = K8.CONFIG.GROUND_Y - 14 - (i * 13) % 44;
       if (Math.floor(tick * 4 + i) % 2 === 0) {
+        ctx.fillStyle = 'rgba(190, 242, 100, 0.28)';
+        ctx.fillRect(fx - 1, fy - 1, 3, 3);
         ctx.fillStyle = '#bef264';
         ctx.fillRect(fx, fy, 1, 1);
       }
+    }
+  } else {
+    for (let i = 0; i < 12; i++) {
+      const fx = Math.round(((i * 113 + tick * 7 + Math.sin(tick * 1.5 + i) * 10) % W + W) % W);
+      const fy = K8.CONFIG.GROUND_Y - 16 - (i * 17) % 52;
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.45)';
+      ctx.fillRect(fx, fy, 1, 1);
     }
   }
 
@@ -766,24 +1039,25 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
   this.animals.forEach((a) => {
     const sx = Math.round(a.x - cam);
     if (sx < -25 || sx > W + 25) return;
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fillRect(sx - 4, a.y - 1, 8, 1);
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.fillRect(sx - 5, a.y - 1, 10, 2);
     K8.Sprites.draw(ctx, a.kind, sx, a.y, a.dir, 1, Math.sin(tick * 12) * (a.vx !== 0 ? 1 : 0));
   });
 
-  // Aldeoes / Soldados com sombra
+  // Aldeoes / Soldados com sombra e animacao de passo
   this.villagers.forEach((v) => {
     const sx = Math.round(v.x - cam);
     if (sx < -25 || sx > W + 25) return;
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
-    ctx.fillRect(sx - 5, v.y - 1, 10, 2);
-    const bob = Math.abs(v.vx) > 2 ? Math.round(Math.sin(tick * 14 + v.id) * 1) : 0;
-    K8.Sprites.draw(ctx, 'villager_' + v.role, sx, v.y, v.dir, 1, bob);
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.fillRect(sx - 6, v.y - 1, 12, 2);
+    const moving = Math.abs(v.vx) > 2;
+    const frame = moving && Math.floor(tick * 8 + v.id) % 2 === 0 ? 'walk1' : 'idle';
+    K8.Sprites.draw(ctx, 'villager_' + v.role + '_' + frame, sx, v.y, v.dir, 1, 0);
     if (v.hp < v.maxHp) {
       ctx.fillStyle = '#18181b';
-      ctx.fillRect(sx - 5, v.y - 17, 10, 2);
+      ctx.fillRect(sx - 6, v.y - 20, 12, 2);
       ctx.fillStyle = '#ef4444';
-      ctx.fillRect(sx - 5, v.y - 17, Math.round(10 * (v.hp / v.maxHp)), 2);
+      ctx.fillRect(sx - 6, v.y - 20, Math.round(12 * (v.hp / v.maxHp)), 2);
     }
   });
 

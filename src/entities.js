@@ -107,14 +107,10 @@ K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, 
 
   if (hitPortal) {
     world.portals.forEach((pt) => {
-      if (!pt.destroyed && pt.x >= minX - 10 && pt.x <= maxX + 10) {
+      if (!pt.destroyed && pt.x >= minX - 12 && pt.x <= maxX + 12) {
         if (!pt.hitCool) {
-          pt.hp -= dmg;
-          pt.hitFlash = 0.12;
           pt.hitCool = 0.18;
-          K8.Audio.play('portalHit');
-          world.spawnParticles(pt.x, K8.CONFIG.GROUND_Y - 18, '#e879f9', 6, 80);
-          world.addText(pt.x, K8.CONFIG.GROUND_Y - 40, '-' + Math.round(dmg), '#f0abfc');
+          if (world.damagePortal) world.damagePortal(pt, Math.round(dmg));
         }
       }
     });
@@ -304,9 +300,11 @@ K8.Player.prototype.render = function (ctx, world, tick) {
   const sx = Math.round(this.x - cam);
   const sy = Math.round(this.y);
 
-  // Sombra no chao
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-  ctx.fillRect(sx - (this.mounted ? 11 : 7), sy - 1, this.mounted ? 22 : 14, 2);
+  // Sombra em duas camadas no chao
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  ctx.fillRect(sx - (this.mounted ? 12 : 8), sy - 2, this.mounted ? 24 : 16, 3);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+  ctx.fillRect(sx - (this.mounted ? 9 : 6), sy - 1, this.mounted ? 18 : 12, 2);
 
   // Piscar se invulneravel
   if (this.invuln > 0 && Math.floor(tick * 20) % 2 === 0) return;
@@ -314,6 +312,25 @@ K8.Player.prototype.render = function (ctx, world, tick) {
   const moving = Math.abs(this.vx) > 5;
   const stepFrame = moving ? (Math.floor(tick * 10) % 2 === 0 ? 'walk1' : 'walk2') : 'idle';
   const bob = moving ? Math.round(Math.sin(tick * 16) * 1) : 0;
+
+  // Rastro espectral durante a Investida de Theron
+  if (this.dashTimer > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    K8.Sprites.draw(ctx, 'hero_' + this.char.id + '_walk1', sx - this.dir * 8, sy, this.dir, 1, 0);
+    ctx.globalAlpha = 0.18;
+    K8.Sprites.draw(ctx, 'hero_' + this.char.id + '_walk2', sx - this.dir * 16, sy, this.dir, 1, 0);
+    ctx.restore();
+  }
+
+  // Capa / cachecol 8-bit esvoacante atras do heroi
+  const capeSway = Math.round(Math.sin(tick * (moving ? 14 : 4)) * (moving ? 2 : 1));
+  const capeX = sx - this.dir * (this.mounted ? 11 : 7) - (moving ? this.dir * 3 : 0);
+  const capeY = sy - (this.mounted ? 22 : 16) + capeSway;
+  ctx.fillStyle = this.char.palette.robe;
+  ctx.fillRect(capeX - (this.dir > 0 ? 3 : 0), capeY, 4, 7);
+  ctx.fillStyle = this.char.palette.trim;
+  ctx.fillRect(capeX - (this.dir > 0 ? 4 : -1), capeY + 5, 3, 2);
 
   if (this.mounted) {
     const hKey = moving && Math.floor(tick * 12) % 2 === 0 ? 'horse_gallop' : 'horse_idle';
@@ -323,10 +340,27 @@ K8.Player.prototype.render = function (ctx, world, tick) {
     K8.Sprites.draw(ctx, 'hero_' + this.char.id + '_' + stepFrame, sx, sy, this.dir, 1, 0);
   }
 
+  // Brilho caracteristico da arma/classe em 8 bits
+  const yOff = this.mounted ? -7 + bob : 0;
+  if (this.char.id === 'ignis') {
+    const fl = Math.floor(tick * 10) % 2;
+    ctx.fillStyle = fl ? '#fde047' : '#fb923c';
+    ctx.fillRect(sx + this.dir * 6, sy - 19 + yOff - fl, 2, 2);
+  } else if (this.char.id === 'bram' && Math.floor(tick * 5) % 4 === 0) {
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(sx + this.dir * 6, sy - 13 + yOff, 2, 2);
+  } else if (this.char.id === 'theron' && Math.floor(tick * 6) % 4 === 0) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(sx + this.dir * 6, sy - 22 + yOff, 2, 2);
+  }
+
   // Aura dourada da bencao do Santuario
-  if (world.shrineBuffTimer > 0 && Math.floor(tick * 8) % 2 === 0) {
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
-    ctx.fillRect(sx - 9, sy - 24, 18, 1);
+  if (world.shrineBuffTimer > 0) {
+    const sp = Math.round(Math.sin(tick * 6) * 2);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.5)';
+    ctx.fillRect(sx - 9, sy - 25 + yOff, 18, 1);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(sx + sp, sy - 27 + yOff, 2, 2);
   }
 
   // Efeito visual de escudo (Bram) ou frenesi (Kira)
@@ -334,7 +368,7 @@ K8.Player.prototype.render = function (ctx, world, tick) {
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 1;
     ctx.strokeRect(sx - 12, sy - 25, 24, 25);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
     ctx.fillRect(sx - 11, sy - 24, 22, 23);
   }
   if (this.frenzyTimer > 0) {
@@ -354,7 +388,7 @@ K8.Player.prototype.render = function (ctx, world, tick) {
       ctx.fillRect(ax + (this.dir > 0 ? 3 : 0), ay + 2, 13, 5);
     } else {
       ctx.fillStyle = this.char.palette.gem;
-      ctx.fillRect(sx + this.dir * 11, sy - 14, 3, 3);
+      ctx.fillRect(sx + this.dir * 11, sy - 14, 4, 4);
     }
   }
 };
