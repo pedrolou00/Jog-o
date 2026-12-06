@@ -41,7 +41,7 @@ K8.UI.HUD = (function () {
     }
 
     renderPanels(uiCtx, world, player);
-    renderQuestCard(uiCtx);
+    renderQuestCard(uiCtx, world);
     renderDialogueBox(uiCtx);
     renderBossBar(uiCtx, world);
 
@@ -128,30 +128,35 @@ K8.UI.HUD = (function () {
     T.text(uiCtx, '[B] Boss  •  [M] Som: ' + (muted ? 'DESL' : 'LIG') + '  •  [O] Configs', UW - 340, 77, 12, '#94a3b8', 'left', '600');
   }
 
-  // Painel visual de Missao Ativa (dados vem de K8.Quests do Pedro)
-  function renderQuestCard(uiCtx) {
+  // Texto GRANDE no fundo (sobre a agua, abaixo do chao y=556) para nao atrapalhar o jogador!
+  function renderQuestCard(uiCtx, world) {
     if (K8.UI.Settings && !K8.UI.Settings.isQuestHudVisible()) return;
     if (!K8.Quests || !K8.Quests.getActiveSummary) return;
     const q = K8.Quests.getActiveSummary();
     if (!q) return;
 
     const T = K8.UI.Theme;
-    T.box(uiCtx, UW - 354, 98, 340, 52, 'rgba(9, 14, 28, 0.84)', '#38bdf8', 8);
-    T.text(uiCtx, 'MISSÃO: ' + q.title, UW - 340, 119, 13, '#38bdf8', 'left', '800');
-    T.text(uiCtx, q.objectiveText, UW - 340, 139, 13, '#e2e8f0', 'left', '600');
+    const bossActive = !!(world && world.boss && world.boss.hp > 0);
+    const barY = bossActive ? 566 : 644;
+    const barW = 1140;
+    const barX = UW / 2 - barW / 2;
+
+    T.box(uiCtx, barX, barY, barW, 62, 'rgba(6, 10, 22, 0.56)', 'rgba(250, 204, 21, 0.45)', 10);
+    T.text(uiCtx, (q.kingdomName ? q.kingdomName.toUpperCase() + '  •  ' : '') + q.title.toUpperCase(), UW / 2, barY + 23, 15, '#fde047', 'center', '800');
+    T.text(uiCtx, q.objectiveText, UW / 2, barY + 49, 20, '#f8fafc', 'center', '800');
   }
 
-  // Caixa visual de Dialogo (dados vem de K8.Dialogues do Pedro)
+  // Caixa visual de Dialogo (posicionada acima do campo visual central)
   function renderDialogueBox(uiCtx) {
     if (!K8.Dialogues || !K8.Dialogues.getCurrent) return;
     const dlg = K8.Dialogues.getCurrent();
     if (!dlg) return;
 
     const T = K8.UI.Theme;
-    const bw = 700;
-    const bh = 74;
+    const bw = 680;
+    const bh = 68;
     const bx = UW / 2 - bw / 2;
-    const by = 542;
+    const by = 154;
 
     T.box(uiCtx, bx, by, bw, bh, 'rgba(10, 15, 30, 0.92)', dlg.accentColor || '#facc15', 8);
 

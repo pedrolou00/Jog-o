@@ -12,6 +12,7 @@ K8.CharacterLore = {
     classDesc: 'Domina magias de fogo à distância e controla hordas.',
     name: 'Ignis, o Piromante',
     title: 'Mestre das Chamas',
+    kingdomName: 'Domínio das Torres Arcanas',
     personality: 'Sábio, impetuoso e devoto à chama ancestral do reino.',
     bio: 'Último guardião da Torre Rubra. Jurou reacender o coração do reino contra as sombras da Ganância.',
     quotes: {
@@ -39,6 +40,7 @@ K8.CharacterLore = {
     classDesc: 'Disparos velozes, caça animais e abate inimigos de longe.',
     name: 'Kael, o Caçador',
     title: 'Sombra da Floresta',
+    kingdomName: 'Clareira dos Caçadores',
     personality: 'Observador, sereno e fiel protetor das trilhas antigas.',
     bio: 'Patrulheiro que conhece cada árvore da fronteira. Nenhuma criatura escapa da sua mira.',
     quotes: {
@@ -66,6 +68,7 @@ K8.CharacterLore = {
     classDesc: 'Cortes amplos que atingem vários inimigos de uma só vez.',
     name: 'Theron, Lâmina Solar',
     title: 'Campeão da Coroa',
+    kingdomName: 'Cidadela da Grande Forja',
     personality: 'Destemido, honrado e incansável na linha de frente.',
     bio: 'Comandou a guarda real até a queda da antiga cidadela. Agora lidera a reconquista.',
     quotes: {
@@ -93,6 +96,7 @@ K8.CharacterLore = {
     classDesc: 'Armadura pesada, repulsão forte e proteção das muralhas.',
     name: 'Bram, o Bastião',
     title: 'Muralha Viva',
+    kingdomName: 'Bastião dos Colossos',
     personality: 'Estóico, leal e protetor implacável dos mais fracos.',
     bio: 'Forjou seu próprio escudo torre com aço de estrela para servir como barreira viva do povo.',
     quotes: {

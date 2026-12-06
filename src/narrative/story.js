@@ -1,5 +1,5 @@
 // ============================================================
-// NARRATIVA [PEDRO]: ENREDO PRINCIPAL E ACONTECIMENTOS DO REINO
+// NARRATIVA [PEDRO]: ENREDO PRINCIPAL E NOME DO REINO POR HERÓI
 // ============================================================
 window.K8 = window.K8 || {};
 
@@ -11,21 +11,23 @@ K8.Story = (function () {
     if (!activeHero || !K8.Dialogues) return;
     K8.Dialogues.enqueue({
       speaker: activeHero.name,
-      speakerTitle: activeHero.title,
+      speakerTitle: activeHero.kingdomName || activeHero.title,
       speakerPortraitId: activeHero.id,
       text,
       accentColor: '#facc15',
-      duration: duration || 5.2,
+      duration: duration || 5.0,
     });
   }
 
-  function speakNarrator(title, text, color, duration) {
+  function speakKingdom(title, text, color, duration) {
     if (!K8.Dialogues) return;
+    const realm = (activeHero && activeHero.kingdomName) || 'Reino 8-Bit';
     K8.Dialogues.enqueue({
-      speaker: title || 'Crônica do Reino',
+      speaker: title || realm,
+      speakerTitle: realm,
       text,
       accentColor: color || '#38bdf8',
-      duration: duration || 4.8,
+      duration: duration || 4.5,
     });
   }
 
@@ -36,44 +38,38 @@ K8.Story = (function () {
     K8.Events.on('game:started', (payload) => {
       if (K8.Dialogues) K8.Dialogues.clear();
       activeHero = K8.CharacterRegistry ? K8.CharacterRegistry.getById(payload.heroId) : null;
-      if (activeHero && activeHero.quotes && activeHero.quotes.intro) {
-        speakHero(activeHero.quotes.intro, 5.5);
+      if (activeHero) {
+        const intro = (activeHero.quotes && activeHero.quotes.intro) || 'Vamos reconstruir nosso reino!';
+        speakHero(intro, 5.2);
       }
     });
 
     K8.Events.on('base:upgraded', (payload) => {
       if (!payload) return;
       if (payload.level === 1) {
-        speakNarrator('Fogueira Acesa', 'As primeiras tendas surgem e viajantes voltam a buscar abrigo.', '#fde047', 4.5);
-      } else if (payload.level === 2) {
-        speakNarrator('Vila de Madeira', 'Muralhas de pedra e torres de vigia agora defendem nossa fronteira.', '#fde047', 4.5);
+        speakKingdom('Oficinas Liberadas!', 'Agora contrate aldeões nos acampamentos e compre Martelo ou Arco nas oficinas.', '#fde047', 5.0);
       } else if (payload.level === 4) {
-        speakNarrator('A Cidadela Real', 'O reino alcançou seu auge! Marche contra os Portais da Ganância!', '#facc15', 5.2);
+        speakKingdom(null, 'A Cidadela atingiu seu poder máximo! Hora de destruir os Portais!', '#facc15', 4.8);
       }
     });
 
     K8.Events.on('night:started', (payload) => {
       if (payload && payload.isBloodMoon) {
-        speakNarrator('Lua de Sangue', 'Os portais pulsam com fúria redobrada esta noite!', '#f43f5e', 4.6);
-      } else if (payload && payload.day === 1 && activeHero && activeHero.quotes && activeHero.quotes.night) {
-        speakHero(activeHero.quotes.night, 4.5);
+        speakKingdom('Lua de Sangue', 'Os portais pulsam com fúria redobrada esta noite!', '#f43f5e', 4.6);
       }
     });
 
     K8.Events.on('boss:spawned', () => {
-      speakNarrator('Comandante Careca', 'Ha! Vamos ver se vocês aguentam a minha coleção de bonecas!', '#4ade80', 4.5);
-      if (activeHero && activeHero.quotes && activeHero.quotes.boss) {
-        speakHero(activeHero.quotes.boss, 4.5);
-      }
+      speakKingdom('Comandante Careca', 'Ha! Vamos ver se vocês aguentam a minha coleção de bonecas!', '#4ade80', 4.5);
     });
 
     K8.Events.on('boss:defeated', () => {
-      speakNarrator('Chefe Derrotado', 'O Comandante Careca bate em retirada deixando um tesouro real!', '#4ade80', 4.5);
+      speakKingdom('Chefe Derrotado', 'O Comandante Careca foi derrotado! Pegue suas moedas!', '#4ade80', 4.5);
     });
 
     K8.Events.on('portal:destroyed', (payload) => {
       if (payload && payload.remaining > 0) {
-        speakNarrator('Um Portal Caiu!', 'Resta apenas 1 Portal da Ganância corrompendo as bordas do reino.', '#e879f9', 5.0);
+        speakKingdom('Portal Destruído!', 'Falta apenas 1 Portal da Ganância para libertar o reino.', '#e879f9', 4.8);
       }
     });
   }

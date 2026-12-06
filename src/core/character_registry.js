@@ -24,6 +24,7 @@ K8.CharacterRegistry = (function () {
         // Dados narrativos & ficha (Pedro)
         name: nar.name,
         title: nar.title,
+        kingdomName: nar.kingdomName || 'Reino 8-Bit',
         personality: nar.personality,
         bio: nar.bio,
         quotes: nar.quotes || {},

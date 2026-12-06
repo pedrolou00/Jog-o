@@ -116,6 +116,7 @@ K8.Game = (function () {
             world.villagers.push(new K8.Villager('idle', c.x));
             K8.Audio.play('recruit');
             world.addText(c.x, GY - 24, '+1 ALDEÃO', '#4ade80');
+            emitEvent('villager:recruited', { x: c.x });
           },
         };
       }
@@ -150,6 +151,7 @@ K8.Game = (function () {
             st.stock++;
             K8.Audio.play('build');
             world.addText(st.x, GY - 24, '+1 ' + st.label.split(' ')[0], '#fde047');
+            emitEvent('stand:bought', { type: st.type });
           },
         };
       }
@@ -179,6 +181,7 @@ K8.Game = (function () {
               wl.hp = nt.maxHp;
               K8.Audio.play('build');
               world.spawnParticles(wl.x, GY - 15, '#cbd5e1', 12, 70);
+              emitEvent('structure:built', { kind: 'wall', level: wl.level });
             },
           };
         }
@@ -196,6 +199,7 @@ K8.Game = (function () {
               tw.level++;
               K8.Audio.play('build');
               world.spawnParticles(tw.x, GY - 24, '#fde047', 12, 75);
+              emitEvent('structure:built', { kind: 'tower', level: tw.level });
             },
           };
         }
