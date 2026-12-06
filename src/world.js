@@ -300,51 +300,59 @@ K8.World.prototype.renderBackground = function (ctx, tick) {
   // Montanhas Parallax (Camada distante com cumes nevados)
   const cam = this.cameraX;
   const p1 = -(cam * 0.14) % 160;
-  for (let i = -1; i < 5; i++) {
+  for (let i = -1; i < 6; i++) {
     const bx = Math.round(p1 + i * 160);
     ctx.fillStyle = this.isNight ? '#171f3b' : '#4a6b8a';
     ctx.beginPath();
     ctx.moveTo(bx, GY);
-    ctx.lineTo(bx + 50, GY - 72);
-    ctx.lineTo(bx + 100, GY - 38);
-    ctx.lineTo(bx + 135, GY - 80);
+    ctx.lineTo(bx + 50, GY - 82);
+    ctx.lineTo(bx + 100, GY - 44);
+    ctx.lineTo(bx + 135, GY - 92);
     ctx.lineTo(bx + 165, GY);
     ctx.closePath();
     ctx.fill();
 
     // Picos nevados / iluminados
-    ctx.fillStyle = this.isNight ? '#334155' : '#cbd5e1';
+    ctx.fillStyle = this.isNight ? '#334155' : '#e2e8f0';
     ctx.beginPath();
-    ctx.moveTo(bx + 50, GY - 72);
-    ctx.lineTo(bx + 39, GY - 56);
-    ctx.lineTo(bx + 61, GY - 56);
+    ctx.moveTo(bx + 50, GY - 82);
+    ctx.lineTo(bx + 37, GY - 63);
+    ctx.lineTo(bx + 63, GY - 63);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(bx + 135, GY - 80);
-    ctx.lineTo(bx + 123, GY - 62);
-    ctx.lineTo(bx + 146, GY - 62);
+    ctx.moveTo(bx + 135, GY - 92);
+    ctx.lineTo(bx + 121, GY - 71);
+    ctx.lineTo(bx + 148, GY - 71);
     ctx.closePath();
     ctx.fill();
   }
 
+  // Passaros voando no ceu
+  this.birds.forEach((b) => {
+    const bx = Math.round(((b.x + tick * b.vx - cam * 0.25) % (W + 40) + (W + 40)) % (W + 40) - 20);
+    const by = Math.round(b.y + Math.sin(tick * 2 + b.phase) * 4);
+    const frame = Math.floor(tick * 6 + b.phase) % 2 === 0 ? 'bird1' : 'bird2';
+    K8.Sprites.draw(ctx, frame, bx, by, 1, 1, 0);
+  });
+
   // Colinas e silhueta da floresta (Parallax medio)
   const p2 = -(cam * 0.34) % 90;
   ctx.fillStyle = this.isNight ? '#112229' : '#234942';
-  for (let i = -1; i < 7; i++) {
+  for (let i = -1; i < 9; i++) {
     const bx = Math.round(p2 + i * 90);
-    ctx.fillRect(bx, GY - 24, 92, 24);
-    ctx.fillRect(bx + 6, GY - 38, 18, 14);
-    ctx.fillRect(bx + 10, GY - 44, 10, 6);
-    ctx.fillRect(bx + 36, GY - 44, 22, 20);
-    ctx.fillRect(bx + 42, GY - 50, 10, 6);
-    ctx.fillRect(bx + 66, GY - 34, 18, 10);
+    ctx.fillRect(bx, GY - 28, 92, 28);
+    ctx.fillRect(bx + 6, GY - 42, 18, 14);
+    ctx.fillRect(bx + 10, GY - 48, 10, 6);
+    ctx.fillRect(bx + 36, GY - 48, 22, 20);
+    ctx.fillRect(bx + 42, GY - 54, 10, 6);
+    ctx.fillRect(bx + 66, GY - 38, 18, 10);
   }
 
   // Bruma suave ao amanhecer e a noite
   if (pal.darkness > 0.12) {
     ctx.fillStyle = this.isNight ? 'rgba(30,58,138,0.16)' : 'rgba(255,237,213,0.16)';
-    ctx.fillRect(0, GY - 18, W, 18);
+    ctx.fillRect(0, GY - 22, W, 22);
   }
 };
 
@@ -353,12 +361,14 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
   const GY = K8.CONFIG.GROUND_Y;
   const W = K8.CONFIG.WIDTH;
 
-  // Chao de grama em camadas 8-bit
+  // Chao em camadas 2.5D (grama de fundo, caminho de terra batida, barranco de pedra)
   ctx.fillStyle = this.isNight ? '#1c3827' : '#2d6a3e';
-  ctx.fillRect(0, GY - 6, W, 7);
+  ctx.fillRect(0, GY - 9, W, 10);
+  ctx.fillStyle = this.isNight ? '#2c221b' : '#5c402c';
+  ctx.fillRect(0, GY - 4, W, 3);
   ctx.fillStyle = this.isNight ? '#14291d' : '#1e4d2b';
-  ctx.fillRect(0, GY - 2, W, 3);
-  ctx.fillStyle = this.isNight ? '#27272a' : '#4b382a';
+  ctx.fillRect(0, GY - 2, W, 2);
+  ctx.fillStyle = this.isNight ? '#27272a' : '#44403c';
   ctx.fillRect(0, GY, W, 3);
 
   // Tufos de grama e pedrinhas detalhadas
@@ -367,13 +377,30 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
     const sx = Math.round(wx - cam);
     ctx.fillStyle = this.isNight ? '#2d5239' : '#4ade80';
     if ((wx / 18) % 2 === 0) {
-      ctx.fillRect(sx, GY - 8, 2, 2);
-      ctx.fillRect(sx + 3, GY - 7, 1, 1);
+      ctx.fillRect(sx, GY - 11, 2, 2);
+      ctx.fillRect(sx + 3, GY - 10, 1, 1);
     } else {
       ctx.fillStyle = this.isNight ? '#3f3f46' : '#78716c';
-      ctx.fillRect(sx + 5, GY - 2, 3, 2);
+      ctx.fillRect(sx + 5, GY - 1, 3, 2);
     }
   }
+
+  // Flores e cogumelos
+  this.flowers.forEach((fl) => {
+    const sx = Math.round(fl.x - cam);
+    if (sx < -10 || sx > W + 10) return;
+    if (fl.isShroom) {
+      ctx.fillStyle = '#e7e5e4';
+      ctx.fillRect(sx, GY - 7, 2, 2);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(sx - 1, GY - 9, 4, 2);
+    } else {
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(sx, GY - 8, 1, 2);
+      ctx.fillStyle = fl.color;
+      ctx.fillRect(sx - 1, GY - 10, 3, 2);
+    }
+  });
 
   // Arvores detalhadas com sombra e textura de casca/folhagem
   this.trees.forEach((tr) => {
@@ -780,26 +807,37 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     }
   });
 
-  // Projeteis com rastro brilhante
+  // Boss Teste (Comandante Careca de Farda Verde)
+  if (this.boss && this.boss.hp > 0) {
+    this.boss.render(ctx, this, tick);
+  }
+
+  // Projeteis com rastro brilhante (inclui a boneca giratoria do Boss!)
   this.projectiles.forEach((p) => {
     const sx = Math.round(p.x - cam);
     const sy = Math.round(p.y);
-    if (sx < -20 || sx > W + 20) return;
-    if (p.kind === 'arrow' || p.kind === 'bolt') {
+    if (sx < -25 || sx > W + 25) return;
+    if (p.kind === 'doll') {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(tick * 11);
+      K8.Sprites.draw(ctx, 'doll', 0, 6, 1, 1, 0);
+      ctx.restore();
+    } else if (p.kind === 'arrow' || p.kind === 'bolt') {
       ctx.fillStyle = p.kind === 'bolt' ? '#fb7185' : '#fef08a';
       ctx.fillRect(sx - 4, sy, 8, 1);
       ctx.fillStyle = '#fff';
       ctx.fillRect(p.vx >= 0 ? sx + 2 : sx - 4, sy, 2, 1);
     } else if (p.kind === 'fireball' || p.kind === 'meteor') {
       ctx.fillStyle = 'rgba(251,146,60,0.35)';
-      ctx.fillRect(sx - 5, sy - 5, 10, 10);
+      ctx.fillRect(sx - 6, sy - 6, 12, 12);
       ctx.fillStyle = '#ea580c';
       ctx.fillRect(sx - 3, sy - 3, 6, 6);
       ctx.fillStyle = '#fef08a';
       ctx.fillRect(sx - 1, sy - 1, 3, 3);
     } else if (p.kind === 'arcane') {
       ctx.fillStyle = 'rgba(56,189,248,0.35)';
-      ctx.fillRect(sx - 5, sy - 4, 10, 8);
+      ctx.fillRect(sx - 6, sy - 5, 12, 10);
       ctx.fillStyle = '#38bdf8';
       ctx.fillRect(sx - 3, sy - 2, 6, 4);
       ctx.fillStyle = '#e0f2fe';
@@ -815,17 +853,24 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     ctx.fillRect(sx, sy, pt.size, pt.size);
   });
 
-  // Textos flutuantes (dano / avisos)
-  ctx.font = 'bold 7px monospace';
-  ctx.textAlign = 'center';
-  this.floatingTexts.forEach((ft) => {
-    const sx = Math.round(ft.x - cam);
-    const sy = Math.round(ft.y);
-    ctx.fillStyle = '#09090b';
-    ctx.fillText(ft.text, sx + 1, sy + 1);
-    ctx.fillStyle = ft.color;
-    ctx.fillText(ft.text, sx, sy);
-  });
+  // Iluminacao noturna sutil com halos quentes nas fogueiras
+  if (this.isNight) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const fireSpots = [this.base.x];
+    this.camps.forEach((c) => fireSpots.push(c.x + 12));
+    this.walls.forEach((w) => { if (w.level > 0 && w.hp > 0) fireSpots.push(w.x); });
+    fireSpots.forEach((fx) => {
+      const lx = Math.round(fx - cam);
+      if (lx < -80 || lx > W + 80) return;
+      const g = ctx.createRadialGradient(lx, K8.CONFIG.GROUND_Y - 12, 2, lx, K8.CONFIG.GROUND_Y - 12, 58);
+      g.addColorStop(0, 'rgba(251, 146, 60, 0.22)');
+      g.addColorStop(1, 'rgba(251, 146, 60, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(lx - 58, K8.CONFIG.GROUND_Y - 70, 116, 70);
+    });
+    ctx.restore();
+  }
 };
 
 // Reflexo na agua (efeito assinatura de Kingdom: New Lands!)
