@@ -6,6 +6,78 @@ window.K8 = window.K8 || {};
 K8.Dialogues = (function () {
   const queue = [];
   let current = null;
+  const synth = window.speechSynthesis;
+  const voices = {
+    ignis: [0.83, 0.94],
+    kael: [1.06, 1.04],
+    theron: [0.95, 1.03],
+    bram: [0.69, 0.89],
+    npc: [1.14, 1],
+    villain: [0.58, 0.86],
+  };
+  let utterance = null;
+  let portalLaugh = null;
+  let deferredLine = null;
+  let muteCheck = null;
+
+  function stopSpeech() {
+    if (!utterance) return;
+    utterance = null;
+    synth.cancel();
+  }
+
+  function watchMute() {
+    if (muteCheck !== null) return;
+    muteCheck = window.setInterval(() => {
+      if (K8.Audio?.isMuted()) {
+        stopSpeech();
+        portalLaugh?.pause();
+      }
+      if (!utterance && (!portalLaugh || portalLaugh.paused || portalLaugh.ended)) {
+        window.clearInterval(muteCheck);
+        muteCheck = null;
+      }
+    }, 80);
+  }
+
+  function speakCurrent() {
+    stopSpeech();
+    deferredLine = null;
+    const profile = voices[current?.voiceId];
+    if (!profile || !synth || !window.SpeechSynthesisUtterance || K8.Audio?.isMuted()) return;
+    if (portalLaugh && !portalLaugh.paused && !portalLaugh.ended) {
+      deferredLine = current;
+      return;
+    }
+
+    const line = new window.SpeechSynthesisUtterance(current.text);
+    line.lang = 'pt-BR';
+    const portuguese = synth.getVoices().filter((voice) => /^pt[-_]/i.test(voice.lang));
+    line.voice = portuguese.find((voice) => /^pt[-_]br$/i.test(voice.lang)) || portuguese[0] || null;
+    [line.pitch, line.rate] = profile;
+    line.volume = 0.85;
+    line.onend = line.onerror = () => {
+      if (utterance === line) utterance = null;
+    };
+    utterance = line;
+    synth.speak(line);
+    watchMute();
+  }
+
+  function playPortalLaugh() {
+    if (!window.Audio || K8.Audio?.isMuted()) return;
+    stopSpeech();
+    if (!portalLaugh) {
+      portalLaugh = new window.Audio('src/narrative/audio/portal-laugh.wav');
+      portalLaugh.volume = 0.85;
+      portalLaugh.onended = () => {
+        if (deferredLine && current === deferredLine) speakCurrent();
+      };
+    }
+    portalLaugh.currentTime = 0;
+    portalLaugh.play().catch(() => {});
+    watchMute();
+  }
 
   function enqueue(entry) {
     if (!entry || !entry.text) return;
@@ -13,21 +85,26 @@ K8.Dialogues = (function () {
       speaker: entry.speaker || 'Narrador',
       speakerTitle: entry.speakerTitle || '',
       speakerPortraitId: entry.speakerPortraitId || null,
+      voiceId: entry.voiceId || entry.speakerPortraitId,
       text: entry.text,
       accentColor: entry.accentColor || '#facc15',
       duration: entry.duration || 5.0,
       remaining: entry.duration || 5.0,
     });
-    if (!current) current = queue.shift();
+    if (!current) advance();
   }
 
   function advance() {
     current = queue.length > 0 ? queue.shift() : null;
+    speakCurrent();
   }
 
   function clear() {
     queue.length = 0;
     current = null;
+    deferredLine = null;
+    stopSpeech();
+    portalLaugh?.pause();
   }
 
   function update(dt) {
@@ -48,5 +125,6 @@ K8.Dialogues = (function () {
     clear,
     update,
     getCurrent,
+    playPortalLaugh,
   };
 })();

@@ -510,9 +510,11 @@ K8.Enemy = function (kind, x, side, dayScale, guardian) {
   this.atkCd = 0;
   this.frozenTimer = 0;
   this.hitBySwing = 0;
+  this.walking = false;
 };
 
 K8.Enemy.prototype.update = function (dt, world, player) {
+  this.walking = false;
   if (this.atkCd > 0) this.atkCd -= dt;
   if (this.frozenTimer > 0) this.frozenTimer -= dt;
   if (this.hitBySwing > 0) this.hitBySwing -= dt;
@@ -526,6 +528,7 @@ K8.Enemy.prototype.update = function (dt, world, player) {
     const targetPortal = this.x < K8.CONFIG.CENTER_X ? world.portals[0] : world.portals[1];
     this.dir = targetPortal.x >= this.x ? 1 : -1;
     this.x += this.dir * this.speed * 1.3 * dt;
+    this.walking = true;
     if (Math.abs(this.x - targetPortal.x) < 18) {
       this.hp = 0;
       this.fled = true;
@@ -604,6 +607,7 @@ K8.Enemy.prototype.update = function (dt, world, player) {
 
   // Avanca em direcao ao reino
   this.x += toCenter * this.speed * slow * dt;
+  this.walking = true;
 };
 
 // ============================================================
@@ -649,6 +653,7 @@ K8.Boss = function (x) {
   this.speed = 46;
   this.throwCd = 1.4;
   this.throwAnim = 0;
+  this.throwWindup = 0;
   this.hitFlash = 0;
   this.hitCool = 0;
   this.frozenTimer = 0;
@@ -669,6 +674,14 @@ K8.Boss.prototype.update = function (dt, world, player) {
   const dist = Math.abs(dx);
   this.dir = dx >= 0 ? 1 : -1;
   const slow = this.frozenTimer > 0 ? 0.45 : 1;
+  const previousX = this.x;
+
+  if (this.throwWindup > 0) {
+    this.walking = false;
+    this.throwWindup = Math.max(0, this.throwWindup - dt * slow);
+    if (this.throwWindup === 0) this.releaseDoll(world, player);
+    return;
+  }
 
   // Mantem distancia media ou avanca para jogar a boneca
   if (dist > 145) {
@@ -677,32 +690,35 @@ K8.Boss.prototype.update = function (dt, world, player) {
     this.x -= this.dir * (this.speed * 0.7) * slow * dt;
   }
   this.x = Math.max(120, Math.min(K8.CONFIG.WORLD_WIDTH - 120, this.x));
+  this.walking = this.x !== previousX;
 
   // Arremessa uma boneca na direcao do jogador!
   if (this.throwCd <= 0 && dist < 340) {
     this.throwCd = this.hp < this.maxHp * 0.45 ? 1.45 : 2.1;
-    this.throwAnim = 0.35;
-    K8.Audio.play('dollThrow');
-
-    // Calcula arco parabolico mirando no jogador
-    const flightTime = Math.max(0.55, Math.min(1.15, dist / 210));
-    const vx = dx / flightTime;
-    const vy = -0.5 * 360 * flightTime;
-
-    world.projectiles.push({
-      fromPlayer: false,
-      kind: 'doll',
-      x: this.x + this.dir * 12,
-      y: this.y - 22,
-      vx,
-      vy,
-      gravity: 360,
-      damage: 16,
-      spin: 0,
-      life: 2.2,
-    });
+    this.throwWindup = 0.42;
     world.addText(this.x, this.y - 36, 'LÁ VAI A BONECA!', '#f472b6');
   }
+};
+
+K8.Boss.prototype.releaseDoll = function (world, player) {
+  this.throwAnim = 0.29;
+  K8.Audio.play('dollThrow');
+
+  const x = this.x + this.dir * 17;
+  const dx = player.x - x;
+  const flightTime = Math.max(0.55, Math.min(1.15, Math.abs(dx) / 210));
+  world.projectiles.push({
+    fromPlayer: false,
+    kind: 'doll',
+    x,
+    y: this.y - 22,
+    vx: dx / flightTime,
+    vy: -0.5 * 360 * flightTime,
+    gravity: 360,
+    damage: 16,
+    spin: 0,
+    life: 2.2,
+  });
 };
 
 K8.Boss.prototype.render = function (ctx, world, tick) {
@@ -715,15 +731,12 @@ K8.Boss.prototype.render = function (ctx, world, tick) {
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.fillRect(sx - 12, sy - 1, 24, 3);
 
-  // Aura de Boss
-  ctx.fillStyle = 'rgba(74, 222, 128, 0.14)';
-  ctx.fillRect(sx - 15, sy - 32, 30, 32);
-
-  let spriteKey = 'boss_careca_idle';
-  if (this.throwAnim > 0) spriteKey = 'boss_careca_throw';
-  else if (Math.abs(this.vx) < 10 && Math.floor(tick * 6) % 2 === 1) spriteKey = 'boss_careca_walk';
-
-  K8.Sprites.draw(ctx, spriteKey, sx, sy, this.dir, 1, 0);
+  let frame = this.walking ? K8.Sprites.walkFrame(tick, this.frozenTimer > 0 ? 5 : 9) : 'idle';
+  if (this.throwWindup > 0) frame = this.throwWindup > 0.27 && this.hp < this.maxHp * 0.45 ? 'summon' : 'windup';
+  else if (this.throwAnim > 0) frame = 'throw';
+  else if (!this.walking && this.throwCd < 0.95 && this.throwCd > 0.60) frame = 'hold';
+  else if (!this.walking && this.throwCd < 1.25 && this.throwCd >= 0.95) frame = 'taunt';
+  K8.Sprites.draw(ctx, 'boss_careca_' + frame, sx, sy, this.dir, 1, 0);
 
   if (this.hitFlash > 0) {
     ctx.fillStyle = 'rgba(255,255,255,0.55)';

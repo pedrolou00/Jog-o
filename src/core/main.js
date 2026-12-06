@@ -15,6 +15,7 @@ K8.Game = (function () {
   let state = 'title'; // 'title' | 'select' | 'play' | 'pause' | 'victory' | 'gameover'
   let tick = 0;
   let lastTime = 0;
+  let victoryRevealUntil = 0;
 
   let selClassIdx = 0;
   let world = null;
@@ -430,6 +431,7 @@ K8.Game = (function () {
       if (pt.defendCd > 0) pt.defendCd -= dt;
       if (!pt.destroyed && pt.hp <= 0) {
         pt.destroyed = true;
+        pt.destroyedAt = tick;
         K8.Audio.play('victory');
         world.shake = 0.45;
         world.spawnParticles(pt.x, GY - 20, '#e879f9', 30, 140);
@@ -446,7 +448,7 @@ K8.Game = (function () {
 
     if (world.portals.every((pt) => pt.destroyed)) {
       state = 'victory';
-      K8.Audio.play('victory');
+      victoryRevealUntil = tick + 2.7;
       emitEvent('game:victory', { day: world.day });
       return;
     }
@@ -653,14 +655,7 @@ K8.Game = (function () {
       }
     }
 
-    for (let i = world.particles.length - 1; i >= 0; i--) {
-      const pt = world.particles[i];
-      pt.life -= dt;
-      pt.vy += 220 * dt;
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      if (pt.life <= 0) world.particles.splice(i, 1);
-    }
+    updateParticles(dt);
 
     for (let i = world.floatingTexts.length - 1; i >= 0; i--) {
       const ft = world.floatingTexts[i];
@@ -673,6 +668,17 @@ K8.Game = (function () {
       state = 'gameover';
       K8.Audio.play('gameover');
       emitEvent('game:gameover', { day: world.day });
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = world.particles.length - 1; i >= 0; i--) {
+      const pt = world.particles[i];
+      pt.life -= dt;
+      pt.vy += 220 * dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      if (pt.life <= 0) world.particles.splice(i, 1);
     }
   }
 
@@ -712,7 +718,15 @@ K8.Game = (function () {
     if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes);
     else if (state === 'select') K8.UI.Menu.renderSelect(ctx, uiCtx, tick, classes, selClassIdx);
     else if (state === 'play' || state === 'pause') renderPlay();
-    else if (state === 'victory') K8.UI.Menu.renderEnd(uiCtx, true, world, player);
+    else if (state === 'victory') {
+      if (tick < victoryRevealUntil) {
+        world.shake = Math.max(0, world.shake - dt);
+        updateParticles(dt);
+        renderPlay();
+      } else {
+        K8.UI.Menu.renderEnd(uiCtx, true, world, player);
+      }
+    }
     else if (state === 'gameover') K8.UI.Menu.renderEnd(uiCtx, false, world, player);
 
     if (K8.UI && K8.UI.Settings) K8.UI.Settings.render(uiCtx, UW, UH);
@@ -722,9 +736,10 @@ K8.Game = (function () {
 
   function init() {
     canvas = document.getElementById('gameCanvas');
-    canvas.width = W;
-    canvas.height = H;
+    canvas.width = UW;
+    canvas.height = UH;
     ctx = canvas.getContext('2d');
+    ctx.setTransform(K8.CONFIG.UI_SCALE, 0, 0, K8.CONFIG.UI_SCALE, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
     uiCanvas = document.getElementById('uiCanvas');

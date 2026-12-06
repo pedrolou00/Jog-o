@@ -20,8 +20,8 @@ K8.PlayerRenderer = (function () {
 
     const moving = Math.abs(player.vx) > 5;
     const sprinting = Math.abs(player.vx) > 95;
-    const stepFrame = moving ? (Math.floor(tick * 10) % 2 === 0 ? 'walk1' : 'walk2') : 'idle';
-    const bob = moving ? Math.round(Math.sin(tick * 16) * 1) : 0;
+    const stepFrame = moving ? K8.Sprites.walkFrame(tick, sprinting ? 16 : 12) : 'idle';
+    const bob = moving && stepFrame !== 'idle' ? -1 : 0;
 
     // Poeira 8-bit nos pes / cascos ao correr ou cavalgar
     if (moving && (sprinting || player.mounted)) {
@@ -47,7 +47,7 @@ K8.PlayerRenderer = (function () {
     // Capa / cachecol 8-bit esvoacante atras do heroi
     const vis = player.char.visual || {};
     if (vis.capeEnabled !== false) {
-      const capeSway = Math.round(Math.sin(tick * (moving ? 14 : 4)) * (moving ? 2 : 1));
+      const capeSway = moving ? (stepFrame === 'walk1' ? -1 : bob + 1) : Math.floor(tick * 3) % 2;
       const capeX = sx - player.dir * (player.mounted ? 11 : 7) - (moving ? player.dir * 3 : 0);
       const capeY = sy - (player.mounted ? 22 : 16) + capeSway;
       ctx.fillStyle = player.char.palette.robe;
@@ -119,15 +119,15 @@ K8.PlayerRenderer = (function () {
     // Arco de golpe corpo a corpo ou brilho de magia
     if (player.swingTimer > 0) {
       if (player.cls.id === 'guerreiro' || player.cls.id === 'tank') {
-        const progress = 1 - player.swingTimer / 0.22;
-        ctx.fillStyle = '#ffffff';
-        const ax = player.dir > 0 ? sx + 10 : sx - 28;
-        const ay = sy - 21 + Math.round(progress * 11);
-        ctx.fillRect(ax, ay, 18, 2);
-        ctx.fillStyle = player.char.palette.trim;
-        ctx.fillRect(ax + (player.dir > 0 ? 3 : 0), ay + 2, 15, 5);
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        ctx.fillRect(ax + (player.dir > 0 ? 6 : 2), ay - 2, 10, 2);
+        const frame = Math.min(4, Math.floor((1 - player.swingTimer / 0.22) * 5));
+        for (let part = 0; part <= frame; part++) {
+          const reach = 12 + (part < 3 ? part : 4 - part) * 4;
+          const y = sy - 22 + part * 3 + yOff;
+          const x = sx + player.dir * reach;
+          const tip = part === frame;
+          ctx.fillStyle = tip ? '#ffffff' : player.char.palette.trim;
+          ctx.fillRect(x - (player.dir > 0 ? 6 : 0), y, tip ? 7 : 5, tip ? 2 : 1);
+        }
       } else {
         ctx.fillStyle = player.char.palette.gem;
         ctx.fillRect(sx + player.dir * 11, sy - 14 + yOff, 4, 4);

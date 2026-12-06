@@ -8,7 +8,7 @@ K8.Story = (function () {
   let initialized = false;
 
   function speakHero(text, duration) {
-    if (!activeHero || !K8.Dialogues) return;
+    if (!text || !activeHero || !K8.Dialogues) return;
     K8.Dialogues.enqueue({
       speaker: activeHero.name,
       speakerTitle: activeHero.kingdomName || activeHero.title,
@@ -19,13 +19,14 @@ K8.Story = (function () {
     });
   }
 
-  function speakKingdom(title, text, color, duration) {
+  function speakKingdom(title, text, color, duration, voiceId) {
     if (!K8.Dialogues) return;
     const realm = (activeHero && activeHero.kingdomName) || 'Reino 8-Bit';
     K8.Dialogues.enqueue({
       speaker: title || realm,
       speakerTitle: realm,
       text,
+      voiceId,
       accentColor: color || '#38bdf8',
       duration: duration || 4.5,
     });
@@ -44,10 +45,17 @@ K8.Story = (function () {
       }
     });
 
+    K8.Events.on('game:gameover', () => K8.Dialogues?.clear());
+
+    K8.Events.on('villager:recruited', () => {
+      if (K8.Dialogues?.getCurrent()) return;
+      speakKingdom('Aldeão', 'Pode contar comigo. Onde precisam de ajuda?', '#fde047', 3.4, 'npc');
+    });
+
     K8.Events.on('base:upgraded', (payload) => {
       if (!payload) return;
       if (payload.level === 1) {
-        speakKingdom('Oficinas Liberadas!', 'Agora contrate aldeões nos acampamentos e compre Martelo ou Arco nas oficinas.', '#fde047', 5.0);
+        speakKingdom('Mestre das Oficinas', 'As oficinas abriram! Contrate aldeões e compre um martelo ou um arco.', '#fde047', 6.2, 'npc');
       } else if (payload.level === 4) {
         speakKingdom(null, 'A Cidadela atingiu seu poder máximo! Hora de destruir os Portais!', '#facc15', 4.8);
       }
@@ -56,11 +64,13 @@ K8.Story = (function () {
     K8.Events.on('night:started', (payload) => {
       if (payload && payload.isBloodMoon) {
         speakKingdom('Lua de Sangue', 'Os portais pulsam com fúria redobrada esta noite!', '#f43f5e', 4.6);
+        speakHero(activeHero?.quotes?.night, 4.6);
       }
     });
 
     K8.Events.on('boss:spawned', () => {
-      speakKingdom('Comandante Careca', 'Ha! Vamos ver se vocês aguentam a minha coleção de bonecas!', '#4ade80', 4.5);
+      speakKingdom('Comandante Careca', 'Ha! Vamos ver se vocês aguentam a minha coleção de bonecas!', '#4ade80', 5.5, 'villain');
+      speakHero(activeHero?.quotes?.boss, 4.5);
     });
 
     K8.Events.on('boss:defeated', () => {
@@ -68,8 +78,13 @@ K8.Story = (function () {
     });
 
     K8.Events.on('portal:destroyed', (payload) => {
+      K8.Dialogues?.playPortalLaugh();
       if (payload && payload.remaining > 0) {
-        speakKingdom('Portal Destruído!', 'Falta apenas 1 Portal da Ganância para libertar o reino.', '#e879f9', 4.8);
+        const remainingText = payload.remaining === 1
+          ? 'Falta apenas 1 Portal da Ganância para libertar o reino.'
+          : `Faltam ${payload.remaining} Portais da Ganância para libertar o reino.`;
+        speakKingdom('Portal Destruído!', remainingText, '#e879f9', 4.8);
+        speakHero(activeHero?.quotes?.portalDestroyed, 4.8);
       }
     });
   }

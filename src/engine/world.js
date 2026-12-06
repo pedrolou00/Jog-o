@@ -3,6 +3,58 @@
 // ============================================================
 window.K8 = window.K8 || {};
 
+const kingdomArt = new Image();
+kingdomArt.src = 'src/visuals/art/forest-kingdom.png';
+const BANK_DEPTH = 14;
+const kingdomTiles = {
+  woods: [0, 0, 452, 379],
+  turf: [0, 379, 245, 23],
+  portal: [486, 0, 394, 404],
+  tower: [882, 0, 236, 405],
+  timber: [0, 403, 143, 113],
+  stone: [144, 403, 86, 74],
+  ruins: [231, 407, 809, 228],
+  tree: [0, 521, 229, 234],
+};
+
+function drawKingdomTile(ctx, tile, x, y, w, h) {
+  if (!kingdomArt.naturalWidth) return false;
+  ctx.drawImage(kingdomArt, ...kingdomTiles[tile], x, y, w, h);
+  return true;
+}
+
+function drawPineCanopy(ctx, height, variant, night) {
+  const top = -height - 5;
+  const depth = height - 5;
+  const canopy = night ? ['#1c2524', '#2a352d', '#384534'] : ['#303b2e', '#465038', '#5e6542'];
+
+  for (let row = 0; row < depth; row++) {
+    const t = row / depth;
+    let radius = 0;
+    for (let tier = 0; tier < 4; tier++) {
+      const growth = (t - tier * 0.19) / 0.40;
+      if (growth < 0 || growth > 1) continue;
+      const taper = growth < 0.79 ? growth / 0.79 : 1 - (growth - 0.79) * 3;
+      radius = Math.max(radius, (5 + tier * 3) * taper);
+    }
+    if (radius < 0.5 && row !== 0) continue;
+
+    const lean = Math.round((1 - t) * (variant ? 2 : -1));
+    const left = Math.round(radius + (row * 11 + variant) % 4 / 3);
+    const right = Math.round(radius + (row * 7 + variant) % 5 / 4);
+    ctx.fillStyle = canopy[0];
+    ctx.fillRect(lean - left, top + row, left + right + 1, 1);
+    if (left + right > 3) {
+      ctx.fillStyle = canopy[1];
+      ctx.fillRect(lean - left + 1, top + row, left + Math.floor(right * 0.32), 1);
+      if ((row + variant) % 4 !== 3) {
+        ctx.fillStyle = canopy[2];
+        ctx.fillRect(lean - Math.max(1, Math.floor(left * 0.68)), top + row, Math.max(1, Math.ceil(left / 3)), 1);
+      }
+    }
+  }
+}
+
 K8.World = function (themeId) {
   const W = K8.CONFIG.WIDTH;
   const H = K8.CONFIG.HEIGHT;
@@ -167,8 +219,8 @@ K8.World = function (themeId) {
 
   // Canvas auxiliar para o reflexo da agua
   this.waterBuf = document.createElement('canvas');
-  this.waterBuf.width = W;
-  this.waterBuf.height = H - GY;
+  this.waterBuf.width = W * K8.CONFIG.UI_SCALE;
+  this.waterBuf.height = (H - GY - BANK_DEPTH) * K8.CONFIG.UI_SCALE;
   this.waterCtx = this.waterBuf.getContext('2d');
 };
 
@@ -315,6 +367,31 @@ K8.World.prototype.renderBackground = function (ctx, tick) {
   const W = K8.CONFIG.WIDTH;
   const GY = K8.CONFIG.GROUND_Y;
   const pal = this.getSkyPalette();
+
+  if (kingdomArt.naturalWidth) {
+    const tileWidth = 420;
+    const scroll = Math.floor(this.cameraX * 0.2 + tick);
+    const first = Math.floor(scroll / tileWidth);
+    for (let i = first; i < first + 3; i++) {
+      const x = i * tileWidth - scroll;
+      ctx.save();
+      ctx.translate(x + (i % 2 ? tileWidth : 0), 0);
+      ctx.scale(i % 2 ? -1 : 1, 1);
+      drawKingdomTile(ctx, 'woods', 0, 0, tileWidth, GY);
+      ctx.restore();
+    }
+    ctx.fillStyle = this.isBloodMoon ? 'rgba(78, 8, 38, 0.43)'
+      : this.isNight ? 'rgba(8, 13, 43, 0.58)'
+        : 'rgba(191, 188, 205, 0.13)';
+    ctx.fillRect(0, 0, W, GY);
+    this.birds.forEach((bird) => {
+      const x = Math.round(((bird.x + tick * bird.vx - scroll) % W + W) % W);
+      const y = bird.y + Math.round(Math.sin(tick * 2 + bird.phase) * 3);
+      const frame = Math.floor(tick * 6 + bird.phase) % 2 ? 'bird1' : 'bird2';
+      K8.Sprites.draw(ctx, frame, x, y, Math.sign(bird.vx), 1, 0);
+    });
+    return;
+  }
 
   // Ceu 8-bit em faixas escalonadas + estrela cadente noturna
   const bandH = Math.ceil(GY / 7);
@@ -503,6 +580,30 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
   ctx.fillRect(0, GY - 2, W, 2);
   ctx.fillStyle = this.isNight ? '#1f2937' : '#57534e';
   ctx.fillRect(0, GY, W, 3);
+  if (kingdomArt.naturalWidth) {
+    const tileWidth = 106;
+    for (let pos = Math.floor(cam / tileWidth) * tileWidth; pos < cam + W; pos += tileWidth) {
+      drawKingdomTile(ctx, 'turf', Math.round(pos - cam), GY - 7, tileWidth, 10);
+    }
+    ctx.fillStyle = this.isNight ? 'rgba(10, 15, 40, 0.34)' : 'rgba(55, 30, 20, 0.10)';
+    ctx.fillRect(0, GY - 7, W, 10);
+  }
+
+  // A grama é a superfície de caminhada. A água começa abaixo do barranco.
+  ctx.fillStyle = this.isNight ? '#30251f' : '#52392c';
+  ctx.fillRect(0, GY + 3, W, BANK_DEPTH - 3);
+  ctx.fillStyle = this.isNight ? '#423326' : '#6b4d36';
+  ctx.fillRect(0, GY + 3, W, 2);
+  for (let x = Math.floor(cam / 12) * 12; x < cam + W + 12; x += 12) {
+    const repeat = ((Math.floor(x / 12) % 5) + 5) % 5;
+    const sx = Math.round(x - cam);
+    ctx.fillStyle = this.isNight ? '#4b3e32' : '#80604a';
+    ctx.fillRect(sx + 1, GY + 5 + repeat, 3 + repeat % 2, 1);
+    ctx.fillStyle = this.isNight ? '#211d23' : '#3d302a';
+    ctx.fillRect(sx + 8, GY + 9 + repeat % 3, 3, 1);
+  }
+  ctx.fillStyle = this.isNight ? '#1d1d23' : '#372a26';
+  ctx.fillRect(0, GY + BANK_DEPTH - 2, W, 2);
 
   // Tufos de grama, seixos e pedras detalhadas
   const startTile = Math.floor(cam / 16) * 16;
@@ -572,34 +673,26 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
       ctx.fillRect(-11, -1, 22, 2);
     }
 
-    // Tronco sombreado com casca e raizes
-    ctx.fillStyle = tr.marked ? '#facc15' : this.theme.trunkColor;
-    ctx.fillRect(-3, -tr.h + 14, 6, tr.h - 14);
-    ctx.fillStyle = tr.marked ? '#fef08a' : '#7c5132';
-    ctx.fillRect(-2, -tr.h + 15, 2, tr.h - 16);
-    ctx.fillRect(-5, -3, 10, 3);
-
-    const lc = this.theme.leafColors;
-    if (tr.kind === 'pine') {
-      ctx.fillStyle = this.isNight ? '#0f291e' : lc[0];
-      ctx.fillRect(-14, -tr.h + 12, 28, 12);
-      ctx.fillRect(-11, -tr.h + 3, 22, 10);
-      ctx.fillStyle = this.isNight ? '#173d2c' : lc[1];
-      ctx.fillRect(-12, -tr.h + 12, 17, 9);
-      ctx.fillRect(-8, -tr.h - 3, 16, 8);
-      ctx.fillStyle = this.isNight ? '#1e4f38' : lc[2];
-      ctx.fillRect(-5, -tr.h - 7, 10, 6);
-      ctx.fillStyle = this.isNight ? '#266146' : lc[3];
-      ctx.fillRect(-2, -tr.h - 9, 4, 3);
-    } else {
-      ctx.fillStyle = this.isNight ? '#133121' : lc[0];
-      ctx.fillRect(-15, -tr.h + 3, 30, 18);
-      ctx.fillStyle = this.isNight ? '#1b452f' : lc[1];
-      ctx.fillRect(-13, -tr.h - 2, 24, 15);
-      ctx.fillStyle = this.isNight ? '#24593d' : lc[2];
-      ctx.fillRect(-9, -tr.h - 6, 16, 9);
-      ctx.fillStyle = this.isNight ? '#2e6e4d' : lc[3];
-      ctx.fillRect(-5, -tr.h - 7, 8, 4);
+    const crownWidth = Math.round(tr.h * 0.82);
+    const paintedOak = tr.kind !== 'pine' &&
+      drawKingdomTile(ctx, 'tree', -Math.round(crownWidth * 0.55), -tr.h - 5, crownWidth, tr.h + 5);
+    if (!paintedOak) {
+      ctx.fillStyle = this.isNight ? '#392c31' : '#584133';
+      ctx.fillRect(-2, -tr.h + 12, 5, tr.h - 12);
+      ctx.fillRect(-5, -2, 11, 2);
+      ctx.fillStyle = '#81624a';
+      ctx.fillRect(-2, -tr.h + 13, 1, tr.h - 15);
+      if (tr.kind === 'pine') {
+        drawPineCanopy(ctx, tr.h, Math.floor(tr.x / 10) % 2, this.isNight);
+      } else {
+        const lc = this.theme.leafColors;
+        ctx.fillStyle = this.isNight ? '#133121' : lc[0];
+        ctx.fillRect(-15, -tr.h + 3, 30, 18);
+        ctx.fillStyle = this.isNight ? '#1b452f' : lc[1];
+        ctx.fillRect(-13, -tr.h - 2, 24, 15);
+        ctx.fillStyle = this.isNight ? '#24593d' : lc[2];
+        ctx.fillRect(-9, -tr.h - 6, 16, 9);
+      }
     }
     if (this.themeId === 'mago' && !tr.falling) {
       ctx.fillStyle = '#38bdf8';
@@ -609,9 +702,9 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
 
     if (tr.marked && !tr.falling) {
       ctx.fillStyle = '#ef4444';
-      ctx.fillRect(-5, -15, 10, 3);
+      ctx.fillRect(-4, -8, 8, 3);
       ctx.fillStyle = '#fef08a';
-      ctx.fillRect(-4, -14, 8, 1);
+      ctx.fillRect(-3, -7, 6, 1);
     }
     ctx.restore();
   });
@@ -922,23 +1015,27 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
       ctx.fillRect(sx - 7, GY - 10, 11, 3);
     } else {
       const h = tw.level === 1 ? 40 : 54;
-      ctx.fillStyle = tw.level === 1 ? '#78350f' : '#475569';
-      ctx.fillRect(sx - 10, GY - h, 20, h);
-      ctx.fillStyle = tw.level === 1 ? '#5c280b' : '#334155';
-      ctx.fillRect(sx + 2, GY - h, 8, h);
-      // Escada de madeira
-      ctx.fillStyle = '#b45309';
-      ctx.fillRect(sx - 6, GY - h + 6, 1, h - 6);
-      ctx.fillRect(sx - 2, GY - h + 6, 1, h - 6);
-      for (let ly = GY - h + 9; ly < GY - 2; ly += 5) {
-        ctx.fillRect(sx - 6, ly, 5, 1);
+      const paintedTower = drawKingdomTile(ctx, 'tower', sx - 17, GY - h - 12, 34, h + 12);
+      if (!paintedTower) {
+        ctx.fillStyle = tw.level === 1 ? '#78350f' : '#475569';
+        ctx.fillRect(sx - 10, GY - h, 20, h);
+        ctx.fillStyle = tw.level === 1 ? '#5c280b' : '#334155';
+        ctx.fillRect(sx + 2, GY - h, 8, h);
+        // Escada de madeira
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(sx - 6, GY - h + 6, 1, h - 6);
+        ctx.fillRect(sx - 2, GY - h + 6, 1, h - 6);
+        for (let ly = GY - h + 9; ly < GY - 2; ly += 5) {
+          ctx.fillRect(sx - 6, ly, 5, 1);
+        }
+        // Plataforma
+        ctx.fillStyle = tw.level === 1 ? '#a16207' : '#64748b';
+        ctx.fillRect(sx - 13, GY - h - 5, 26, 5);
       }
-      // Plataforma
-      ctx.fillStyle = tw.level === 1 ? '#a16207' : '#64748b';
-      ctx.fillRect(sx - 13, GY - h - 5, 26, 5);
       // Vigia no topo (com visual do tema!)
       const archerSpr = 'villager_' + this.themeId + '_archer_idle';
-      K8.Sprites.draw(ctx, archerSpr, sx, GY - h - 5, sx < K8.CONFIG.CENTER_X ? -1 : 1, 1, 0);
+      const perch = paintedTower ? Math.round((h + 12) * 0.61) : h + 5;
+      K8.Sprites.draw(ctx, archerSpr, sx, GY - perch, sx < K8.CONFIG.CENTER_X ? -1 : 1, 1, 0);
       // Bandeirinha da torre
       const wave = Math.floor(tick * 6) % 2;
       ctx.fillStyle = '#cbd5e1';
@@ -961,6 +1058,7 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
       ctx.fillRect(sx - 8, GY - h, 16, h);
       ctx.fillStyle = wl.level === 1 ? '#5c280b' : '#1e293b';
       ctx.fillRect(sx + 1, GY - h, 7, h);
+      drawKingdomTile(ctx, wl.level === 1 ? 'timber' : 'stone', sx - 8, GY - h, 16, h);
 
       if (wl.level === 1) {
         // Pontas de madeira da palicada
@@ -1008,10 +1106,30 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
     const sx = Math.round(pt.x - cam);
     if (sx < -60 || sx > W + 60) return;
     if (pt.destroyed) {
-      ctx.fillStyle = '#3b0764';
-      ctx.fillRect(sx - 16, GY - 6, 32, 6);
-      ctx.fillStyle = '#581c87';
-      ctx.fillRect(sx - 10, GY - 9, 8, 3);
+      if (!drawKingdomTile(ctx, 'ruins', sx - 41, GY - 24, 82, 24)) {
+        ctx.fillStyle = '#3b0764';
+        ctx.fillRect(sx - 20, GY - 6, 41, 6);
+        ctx.fillRect(sx - 20, GY - 15, 7, 9);
+        ctx.fillRect(sx + 13, GY - 10, 8, 4);
+        ctx.fillStyle = '#581c87';
+        ctx.fillRect(sx - 10, GY - 9, 8, 3);
+      }
+      const age = tick - pt.destroyedAt;
+      if (age >= 0 && age < 2.1) {
+        const rise = Math.floor(age * 12);
+        ctx.save();
+        ctx.globalAlpha *= Math.min(1, (2.1 - age) * 2);
+        ctx.fillStyle = '#d946ef';
+        for (const side of [-1, 1]) {
+          ctx.fillRect(sx + side * 7 - 1, GY - 23 - rise, 3, 1);
+          ctx.fillRect(sx + side * 5 - 1, GY - 22 - rise, 2, 1);
+          ctx.fillRect(sx + side * 6 - 1, GY - 18 - rise, 2, 2);
+          ctx.fillRect(sx + side * 4 - 1, GY - 16 - rise, 3, 1);
+          ctx.fillRect(sx + side * (12 + rise), GY - 10 - rise, 1, 1);
+        }
+        ctx.fillRect(sx - 3, GY - 15 - rise, 6, 1);
+        ctx.restore();
+      }
       return;
     }
     const pulse = Math.round(Math.sin(tick * 6) * 2);
@@ -1019,23 +1137,43 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
     ctx.fillRect(sx - 28, GY - 60, 56, 60);
 
     // Arco de pedras corrompidas
-    ctx.fillStyle = pt.hitFlash > 0 ? '#ffffff' : '#1e1b4b';
-    ctx.fillRect(sx - 22, GY - 54, 44, 54);
-    ctx.fillStyle = pt.hitFlash > 0 ? '#ffffff' : '#4c1d95';
-    ctx.fillRect(sx - 19, GY - 50, 38, 50);
-    // Runas nos pilares
-    ctx.fillStyle = '#f0abfc';
-    ctx.fillRect(sx - 18, GY - 40, 2, 4);
-    ctx.fillRect(sx + 16, GY - 40, 2, 4);
-    ctx.fillRect(sx - 18, GY - 22, 2, 4);
-    ctx.fillRect(sx + 16, GY - 22, 2, 4);
-    // Vortice interior
-    ctx.fillStyle = '#7e22ce';
-    ctx.fillRect(sx - 13, GY - 44, 26, 44);
-    ctx.fillStyle = '#d946ef';
-    ctx.fillRect(sx - 8 - pulse / 2, GY - 36, 16 + pulse, 30);
-    ctx.fillStyle = '#fae8ff';
-    ctx.fillRect(sx - 3, GY - 28, 6, 16);
+    if (!drawKingdomTile(ctx, 'portal', sx - 34, GY - 58, 68, 58)) {
+      ctx.fillStyle = pt.hitFlash > 0 ? '#ffffff' : '#1e1b4b';
+      ctx.fillRect(sx - 22, GY - 54, 44, 54);
+      ctx.fillStyle = pt.hitFlash > 0 ? '#ffffff' : '#4c1d95';
+      ctx.fillRect(sx - 19, GY - 50, 38, 50);
+      // Runas nos pilares
+      ctx.fillStyle = '#f0abfc';
+      ctx.fillRect(sx - 18, GY - 40, 2, 4);
+      ctx.fillRect(sx + 16, GY - 40, 2, 4);
+      ctx.fillRect(sx - 18, GY - 22, 2, 4);
+      ctx.fillRect(sx + 16, GY - 22, 2, 4);
+      // Vortice interior
+      ctx.fillStyle = '#7e22ce';
+      ctx.fillRect(sx - 13, GY - 44, 26, 44);
+      ctx.fillStyle = '#d946ef';
+      ctx.fillRect(sx - 8 - pulse / 2, GY - 36, 16 + pulse, 30);
+      ctx.fillStyle = '#fae8ff';
+      ctx.fillRect(sx - 3, GY - 28, 6, 16);
+    } else {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = pt.hitFlash > 0 ? 'rgba(255,213,251,0.65)' : 'rgba(251,60,210,0.25)';
+      for (let i = 0; i < 27; i++) {
+        const radius = i / 27;
+        const angle = tick * 4 - radius * 8;
+        const x = Math.round(Math.cos(angle) * radius * 12);
+        const y = Math.round(Math.sin(angle) * radius * 17);
+        ctx.fillRect(sx + x, GY - 27 + y, 2, 2);
+      }
+      ctx.restore();
+    }
+    if (!pt.hitFlash) {
+      const ripple = Math.floor(tick * 12) % 25;
+      ctx.fillStyle = '#f0abfc';
+      ctx.fillRect(sx - 10, GY - 8 - ripple, 2, 1);
+      ctx.fillRect(sx + 8, GY - 8 - ((ripple + 13) % 25), 2, 1);
+    }
 
     // Vida do Portal
     ctx.fillStyle = '#09090b';
@@ -1090,7 +1228,10 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     ctx.fillRect(sx - 5, a.y - 1, 10, 2);
     const sizeKey = a.kind === 'deer' ? 'large' : 'small';
     const sprKey = 'animal_' + this.themeId + '_' + sizeKey;
-    K8.Sprites.draw(ctx, sprKey, sx, a.y, a.dir, 1, Math.sin(tick * 12) * (a.vx !== 0 ? 1 : 0));
+    const flying = this.themeId === 'mago';
+    const step = flying || a.vx ? K8.Sprites.walkFrame(tick, flying ? 18 : 13, Math.floor(a.x / 32)) : 'idle';
+    const hop = flying ? (step === 'idle' ? -3 : -5) : step === 'idle' ? 0 : -1;
+    K8.Sprites.draw(ctx, sprKey + (step === 'idle' ? '' : '_' + step), sx, a.y, a.dir, 1, hop);
   });
 
   // Aldeoes / Soldados tematicos com sombra e animacao de passo
@@ -1100,13 +1241,13 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     ctx.fillStyle = 'rgba(0,0,0,0.34)';
     ctx.fillRect(sx - 6, v.y - 1, 12, 2);
     const moving = Math.abs(v.vx) > 2;
-    const frame = moving && Math.floor(tick * 8 + v.id) % 2 === 0 ? 'walk1' : 'idle';
+    const frame = moving ? K8.Sprites.walkFrame(tick, 10, v.id) : 'idle';
     K8.Sprites.draw(ctx, 'villager_' + this.themeId + '_' + v.role + '_' + frame, sx, v.y, v.dir, 1, 0);
     if (v.hp < v.maxHp) {
       ctx.fillStyle = '#18181b';
-      ctx.fillRect(sx - 6, v.y - 20, 12, 2);
+      ctx.fillRect(sx - 6, v.y - 28, 12, 2);
       ctx.fillStyle = '#ef4444';
-      ctx.fillRect(sx - 6, v.y - 20, Math.round(12 * (v.hp / v.maxHp)), 2);
+      ctx.fillRect(sx - 6, v.y - 28, Math.round(12 * (v.hp / v.maxHp)), 2);
     }
   });
 
@@ -1116,17 +1257,20 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     if (sx < -30 || sx > W + 30) return;
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.fillRect(sx - 6, e.y - 1, 12, 2);
-    const bob = Math.round(Math.sin(tick * 12 + e.id) * 1);
-    K8.Sprites.draw(ctx, 'greed_' + e.kind, sx, e.y, e.dir, 1, bob);
+    const cadence = e.frozenTimer > 0 ? 4 : e.kind === 'breeder' ? 8 : 12;
+    const frame = e.walking ? K8.Sprites.walkFrame(tick, cadence, e.id) : 'idle';
+    const key = 'greed_' + e.kind + (frame === 'idle' ? '' : '_' + frame);
+    K8.Sprites.draw(ctx, key, sx, e.y, e.dir, 1, 0);
     if (e.frozenTimer > 0) {
       ctx.fillStyle = 'rgba(56, 189, 248, 0.5)';
       ctx.fillRect(sx - 6, e.y - 14, 12, 14);
     }
     if (e.hp < e.maxHp) {
       ctx.fillStyle = '#18181b';
-      ctx.fillRect(sx - 6, e.y - 17, 12, 2);
+      const barY = e.y - (e.kind === 'breeder' ? 28 : e.kind === 'masked' ? 24 : 20);
+      ctx.fillRect(sx - 6, barY, 12, 2);
       ctx.fillStyle = '#d946ef';
-      ctx.fillRect(sx - 6, e.y - 17, Math.max(1, Math.round(12 * (e.hp / e.maxHp))), 2);
+      ctx.fillRect(sx - 6, barY, Math.max(1, Math.round(12 * (e.hp / e.maxHp))), 2);
     }
   });
 
@@ -1141,9 +1285,17 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     const sy = Math.round(p.y);
     if (sx < -25 || sx > W + 25) return;
     if (p.kind === 'doll') {
+      for (let trail = 3; trail > 0; trail--) {
+        const delay = trail * 0.022;
+        const tx = Math.round(sx - p.vx * delay);
+        const ty = Math.round(sy - p.vy * delay);
+        ctx.fillStyle = ['#e78ded', '#9b40bc', 'rgba(92,38,142,0.63)'][trail - 1];
+        ctx.fillRect(tx - trail, ty - 1, 2 + trail, 3);
+      }
       ctx.save();
       ctx.translate(sx, sy);
-      ctx.rotate(tick * 11);
+      const angle = (Math.floor(tick * 16) % 8) * Math.PI / 4;
+      ctx.rotate(angle * (p.vx < 0 ? -1 : 1));
       K8.Sprites.draw(ctx, 'doll', 0, 6, 1, 1, 0);
       ctx.restore();
     } else if (p.kind === 'arrow' || p.kind === 'bolt') {
@@ -1173,7 +1325,8 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     const sx = Math.round(pt.x - cam);
     const sy = Math.round(pt.y);
     ctx.fillStyle = pt.color;
-    ctx.fillRect(sx, sy, pt.size, pt.size);
+    const size = pt.life < 0.16 ? 1 : pt.size;
+    ctx.fillRect(sx, sy, size, size);
   });
 
   // Iluminacao noturna sutil com halos quentes nas fogueiras
@@ -1201,33 +1354,39 @@ K8.World.prototype.renderWaterReflection = function (ctx, mainCanvas, tick) {
   const W = K8.CONFIG.WIDTH;
   const H = K8.CONFIG.HEIGHT;
   const GY = K8.CONFIG.GROUND_Y;
-  const waterH = H - GY;
+  const waterTop = GY + BANK_DEPTH;
+  const waterH = H - waterTop;
+  const sourceScale = mainCanvas.width / W;
+  const bufferScale = this.waterBuf.width / W;
 
   const wc = this.waterCtx;
-  wc.clearRect(0, 0, W, waterH);
+  wc.clearRect(0, 0, this.waterBuf.width, this.waterBuf.height);
   wc.save();
-  wc.translate(0, waterH);
+  wc.translate(0, this.waterBuf.height);
   wc.scale(1, -1);
-  wc.drawImage(mainCanvas, 0, GY - waterH, W, waterH, 0, 0, W, waterH);
+  wc.imageSmoothingEnabled = false;
+  wc.drawImage(mainCanvas, 0, (GY - waterH) * sourceScale, mainCanvas.width, waterH * sourceScale,
+    0, 0, this.waterBuf.width, this.waterBuf.height);
   wc.restore();
 
   ctx.fillStyle = this.isNight ? '#081221' : '#123654';
-  ctx.fillRect(0, GY, W, waterH);
+  ctx.fillRect(0, waterTop, W, waterH);
 
   ctx.save();
   ctx.globalAlpha = 0.58;
+  const waveTime = Math.floor(tick * 12) / 12;
   for (let y = 0; y < waterH; y += 2) {
-    const wave = Math.round(Math.sin(tick * 3.5 + y * 0.35) * (1 + y * 0.04));
-    ctx.drawImage(this.waterBuf, 0, y, W, 2, wave, GY + y, W, 2);
+    const wave = Math.round(Math.sin(waveTime * 3.5 + y * 0.35) * (1 + y * 0.04));
+    ctx.drawImage(this.waterBuf, 0, y * bufferScale, this.waterBuf.width, 2 * bufferScale, wave, waterTop + y, W, 2);
   }
   ctx.restore();
 
   // Linha de margem iluminada e brilhos na agua
   ctx.fillStyle = this.isNight ? 'rgba(148,163,184,0.2)' : 'rgba(255,255,255,0.28)';
-  ctx.fillRect(0, GY, W, 1);
+  ctx.fillRect(0, waterTop, W, 1);
   for (let i = 0; i < 16; i++) {
     const rx = Math.round(((i * 73 + tick * 12) % W));
-    const ry = GY + 4 + (i * 11) % (waterH - 8);
+    const ry = waterTop + 4 + (i * 11) % (waterH - 8);
     ctx.fillRect(rx, ry, 8 + (i % 3) * 4, 1);
   }
 };

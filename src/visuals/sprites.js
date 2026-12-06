@@ -5,6 +5,107 @@ window.K8 = window.K8 || {};
 
 K8.Sprites = (function () {
   const cache = {};
+  const wildlifeArt = new Image();
+  wildlifeArt.src = 'src/visuals/art/villagers-and-wildlife.png';
+  const commanderArt = new Image();
+  commanderArt.src = 'src/visuals/art/commander-and-greed.png';
+  const beastArt = new Image();
+  beastArt.src = 'src/visuals/art/knight-and-beasts.png';
+  // Source rectangle and standing height in world pixels.
+  const illustratedSprites = {
+    idle: [0, 0, 112, 130, 21],
+    builder: [113, 0, 126, 141, 22],
+    archer: [240, 0, 127, 143, 22],
+    rabbit: [0, 151, 103, 94, 10],
+    deer: [105, 151, 155, 186, 20],
+    horse: [261, 151, 194, 169, 22],
+  };
+  const archerWildlife = {
+    animal_arqueiro_small: illustratedSprites.rabbit,
+    animal_arqueiro_large: illustratedSprites.deer,
+    rabbit: illustratedSprites.rabbit,
+    deer: illustratedSprites.deer,
+    horse_idle: illustratedSprites.horse,
+    horse_gallop: illustratedSprites.horse,
+  };
+  const commanderFrames = {
+    idle: [77,75,207,366,36,.50],
+    windup: [355,14,345,429,42,.43],
+    throw: [683,98,345,343,34,.38],
+    hold: [63,499,280,357,35,.43],
+    summon: [363,454,462,404,40,.54],
+    taunt: [864,479,324,376,37,.42],
+  };
+  const greedArt = {
+    greed_greedling: [0,893,132,142,17],
+    greed_masked: [135,893,150,167,21],
+    greed_breeder: [288,893,253,177,25],
+    doll: [544,893,74,98,12],
+  };
+  const beastFrames = {
+    knight: [26,68,361,351,24],
+    animal_mago_small: [459,25,384,383,15],
+    animal_mago_large: [908,70,414,321,22],
+    bird: [1418,89,285,272,7],
+    animal_guerreiro_small: [20,592,403,220,13],
+    animal_guerreiro_large: [457,549,414,264,15],
+    animal_tank_small: [918,538,372,278,15],
+    animal_tank_large: [1334,538,432,278,19],
+  };
+
+  function drawArt(ctx, image, art, x, y, facing, scale, bob, stride, flap = 0) {
+    if (!image.naturalWidth) return false;
+    const [sx, sy, sw, sh, height, anchor = .5] = art;
+    const h = Math.round(height * scale);
+    const w = Math.round(h * sw / sh);
+    const left = -Math.round(w * anchor);
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y + bob));
+    ctx.scale(facing < 0 ? -1 : 1, 1);
+    ctx.imageSmoothingEnabled = false;
+    if (flap) {
+      const wingSource = Math.round(sh * .53);
+      const wing = Math.round(h * .53);
+      ctx.drawImage(image, sx, sy, sw, wingSource, left, -h + flap, w, wing - flap);
+      ctx.drawImage(image, sx, sy + wingSource, sw, sh - wingSource, left, -h + wing, w, h - wing);
+    } else if (stride) {
+      const step = Math.max(1, Math.round(scale));
+      const feet = Math.round(h * .28);
+      const footSource = Math.round(sh * .28);
+      ctx.drawImage(image, sx, sy, sw, sh - footSource, left, -h, w, h - feet);
+      const half = Math.floor(sw / 2);
+      const halfWidth = Math.floor(w / 2);
+      ctx.drawImage(image, sx, sy + sh - footSource, half, footSource, left - stride * step, -feet, halfWidth, feet);
+      ctx.drawImage(image, sx + half, sy + sh - footSource, sw - half, footSource, left + halfWidth + stride * step, -feet, w - halfWidth, feet);
+    } else {
+      ctx.drawImage(image, sx, sy, sw, sh, left, -h, w, h);
+    }
+    ctx.restore();
+    return true;
+  }
+
+  function drawIllustratedSprite(ctx, key, x, y, facing, scale, bob) {
+    const stride = key.endsWith('_walk1') || key.endsWith('_gallop') ? 1 : key.endsWith('_walk2') ? -1 : 0;
+    const base = key.replace(/_walk[12]$/, '');
+    const villager = /^villager_(?:(?:mago|arqueiro|guerreiro|tank)_)?(idle|builder|archer|knight)_(?:idle|walk[12])$/.exec(key);
+    if (villager?.[1] === 'knight') return drawArt(ctx, beastArt, beastFrames.knight, x, y, facing, scale, bob, stride);
+    if (villager) return drawArt(ctx, wildlifeArt, illustratedSprites[villager[1]], x, y, facing, scale, bob, stride);
+    if (archerWildlife[base]) return drawArt(ctx, wildlifeArt, archerWildlife[base], x, y, facing, scale, bob, stride);
+    if (key.startsWith('boss_careca_')) {
+      const frame = commanderFrames[key.slice('boss_careca_'.length)] || commanderFrames.idle;
+      return drawArt(ctx, commanderArt, frame, x, y, facing, scale, bob, stride);
+    }
+    if (greedArt[base]) return drawArt(ctx, commanderArt, greedArt[base], x, y, facing, scale, bob, stride);
+    if (key === 'bird1' || key === 'bird2') {
+      return drawArt(ctx, beastArt, beastFrames.bird, x, y, facing, scale, bob, 0, key === 'bird2' ? Math.round(2 * scale) : 0);
+    }
+    if (beastFrames[base]) {
+      const flying = base.startsWith('animal_mago_');
+      return drawArt(ctx, beastArt, beastFrames[base], x, y, facing, scale, bob, flying ? 0 : stride,
+        flying && stride ? Math.round(3 * scale) : 0);
+    }
+    return false;
+  }
 
   function shadeColor(hex, amt) {
     let c = hex.replace('#', '');
@@ -24,9 +125,11 @@ K8.Sprites = (function () {
     const cw = w + pad * 2;
     const ch = h + pad * 2;
     const c = document.createElement('canvas');
-    c.width = cw;
-    c.height = ch;
+    const detail = 2;
+    c.width = cw * detail;
+    c.height = ch * detail;
     const g = c.getContext('2d');
+    g.scale(detail, detail);
 
     const grid = [];
     for (let y = 0; y < h; y++) {
@@ -42,8 +145,6 @@ K8.Sprites = (function () {
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           if (!grid[y][x]) continue;
-          const dx = (flipX ? w - 1 - x : x) + pad;
-          const dy = y + pad;
           const nbs = [
             [x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1],
           ];
@@ -54,8 +155,6 @@ K8.Sprites = (function () {
               g.fillRect(ox, oy, 1, 1);
             }
           });
-          // Evitar lint unused
-          void dx; void dy;
         }
       }
     }
@@ -67,6 +166,14 @@ K8.Sprites = (function () {
         g.fillStyle = col;
         const drawX = (flipX ? w - 1 - x : x) + pad;
         g.fillRect(drawX, y + pad, 1, 1);
+        if (grid[y - 1]?.[x] !== col) {
+          g.fillStyle = 'rgba(255, 225, 180, 0.16)';
+          g.fillRect(drawX, y + pad, 1, 0.5);
+        }
+        if (grid[y + 1]?.[x] !== col) {
+          g.fillStyle = 'rgba(22, 12, 32, 0.20)';
+          g.fillRect(drawX + 0.5, y + pad + 0.5, 0.5, 0.5);
+        }
       }
     }
     return c;
@@ -79,26 +186,32 @@ K8.Sprites = (function () {
     cache[key] = {
       right: cR,
       left: cL,
-      w: cR.width,
-      h: cR.height,
+      w: cR.width / 2,
+      h: cR.height / 2,
     };
   }
 
-  // Gera variantes de caminhada (deslocando pernas e capa) para sprites 18x22
+  // Cada passada abre ou fecha os pés na mesma grade do quadro parado.
   function makeWalkFrames(baseRows) {
-    const f1 = baseRows.slice();
-    const f2 = baseRows.slice();
-    const h = baseRows.length;
-    // Alterna as 3 ultimas linhas (pernas e botas) para animar passo
-    if (h >= 20) {
-      f1[h - 3] = f1[h - 3].replace(/^(\.+)(.{2,4})\.\.(.{2,4})/, '$1.$2...$3');
-      f1[h - 2] = baseRows[h - 2].slice(1) + '.';
-      f1[h - 1] = baseRows[h - 1].slice(1) + '.';
+    const firstFootRow = baseRows.length - 2;
+    const stride = (direction) => baseRows.map((row, y) => {
+      if (y < firstFootRow) return row;
+      const middle = Math.floor(row.length / 2);
+      const pixels = Array(row.length).fill('.');
+      for (let x = 0; x < row.length; x++) {
+        if (row[x] === '.') continue;
+        const target = x + (x < middle ? -direction : direction);
+        if (target >= 0 && target < row.length) pixels[target] = row[x];
+      }
+      return pixels.join('');
+    });
+    return { idle: baseRows, walk1: stride(1), walk2: stride(-1) };
+  }
 
-      f2[h - 2] = '.' + baseRows[h - 2].slice(0, -1);
-      f2[h - 1] = '.' + baseRows[h - 1].slice(0, -1);
-    }
-    return { idle: baseRows, walk1: f1, walk2: f2 };
+  const walkCycle = ['walk1', 'idle', 'walk2', 'idle'];
+
+  function walkFrame(tick, cadence, offset = 0) {
+    return walkCycle[Math.floor(tick * cadence + offset) % walkCycle.length];
   }
 
   // Sprites ultra-detalhados 18x22 dos 4 herois unicos por categoria
@@ -230,9 +343,9 @@ K8.Sprites = (function () {
       '....SSESSES....',
       '.....SSSSs.....',
       '....TTTTTTT....',
-      '...TTTTTTTTT...',
+      '...TtTTTTTtT...',
       '...TTtCCCtTT...',
-      '...TTTTTTTTT...',
+      '...tTTTCTTTt...',
       '....TTTtTTT....',
       '....TT...TT....',
       '....tt...tt....',
@@ -242,7 +355,7 @@ K8.Sprites = (function () {
     archer: [
       '.....GGGGG.....',
       '....GGGGGGG....',
-      '...GGGGGGGGG...',
+      '...gGGGGGGGg...',
       '...GGSSSSSSg...',
       '...GGSESSESg...',
       '....gSSSSSs....',
@@ -297,7 +410,7 @@ K8.Sprites = (function () {
       '.....PP.....',
       '...PPPPPP...',
       '..PPPPPPPP..',
-      '..PPWPPWPP..',
+      '..PpWPPWpP..',
       '..PPPPPPPP..',
       '...PPWWPP...',
       '..PPPPPPPP..',
@@ -309,9 +422,9 @@ K8.Sprites = (function () {
     ],
     masked: [
       '....WWWW....',
-      '..WWWWWWWW..',
+      '..wWWWWWWw..',
       '..WWRPPRWW..',
-      '..WWWWWWWW..',
+      '..wWWwwWWw..',
       '...PPPPPP...',
       '..PPPPPPPP..',
       '.PPpPPPPpPP.',
@@ -427,12 +540,14 @@ K8.Sprites = (function () {
 
     // Aldeoes detalhados com contorno, animacao de caminhada e variantes por tema de reino
     const registerNpc = (prefix, role, grid, pal) => {
-      const f1 = grid.slice();
-      const h = f1.length;
-      f1[h - 2] = grid[h - 2].slice(1) + '.';
-      f1[h - 1] = grid[h - 1].slice(1) + '.';
-      registerSprite(prefix + role + '_idle', grid, pal, true);
-      registerSprite(prefix + role + '_walk1', f1, pal, true);
+      const frames = makeWalkFrames(grid);
+      const softPalette = Object.fromEntries(Object.entries(pal).map(([key, color]) => {
+        const rgb = color.slice(1).match(/../g).map((channel) => parseInt(channel, 16));
+        const tone = Math.round(rgb[0] * 0.32 + rgb[1] * 0.54 + rgb[2] * 0.14);
+        const grade = rgb.map((channel, index) => Math.round((channel * 0.68 + tone * 0.32) * 0.90 + [12, 7, 6][index]));
+        return [key, 'rgb(' + grade.join(',') + ')'];
+      }));
+      Object.keys(frames).forEach((frame) => registerSprite(prefix + role + '_' + frame, frames[frame], softPalette, true));
     };
 
     const baseNpcPals = {
@@ -481,15 +596,22 @@ K8.Sprites = (function () {
     });
 
     // Ganancia detalhada com contorno
-    registerSprite('greed_greedling', GREED_GRIDS.greedling, {
+    const registerGreed = (kind, palette) => {
+      const key = 'greed_' + kind;
+      const frames = makeWalkFrames(GREED_GRIDS[kind]);
+      registerSprite(key, frames.idle, palette, true);
+      registerSprite(key + '_walk1', frames.walk1, palette, true);
+      registerSprite(key + '_walk2', frames.walk2, palette, true);
+    };
+    registerGreed('greedling', {
       P: '#9333ea', p: '#581c87', W: '#f0abfc',
-    }, true);
-    registerSprite('greed_masked', GREED_GRIDS.masked, {
-      P: '#6b21a8', p: '#3b0764', W: '#f8fafc', R: '#ef4444',
-    }, true);
-    registerSprite('greed_breeder', GREED_GRIDS.breeder, {
+    });
+    registerGreed('masked', {
+      P: '#6b21a8', p: '#3b0764', W: '#f8fafc', w: '#a8a2b7', R: '#ef4444',
+    });
+    registerGreed('breeder', {
       P: '#581c87', p: '#2e1065', W: '#fb7185',
-    }, true);
+    });
 
     // Cavalo (idle + galope) e animais
     const horsePal = { H: '#92400e', C: '#451a03', T: '#facc15', W: '#fef08a', B: '#1c1917' };
@@ -503,68 +625,74 @@ K8.Sprites = (function () {
 
     // Animais tematicos por reino
     const WOLF_ROWS = [
-      '......W.W..',
-      '.....WWWWW.',
-      '....WWWEWWW',
-      '.WWWWWWWWw.',
-      'WWWWWWWW...',
-      '.WW...WW...',
-      '.BB...BB...',
+      '.........W.W....',
+      '.........WWwW...',
+      '...WWWWWWWWEWW..',
+      '..WWWWWWwWWwwwW.',
+      'WWwwWWwwwwww....',
+      'W..wwwWWwwww....',
+      '...ww...Ww......',
+      '..BB....BB......',
     ];
     const BOAR_ROWS = [
-      '....HHHHH....',
-      '..HHHHHHHH...',
-      '.HHHHHHHHHT..',
-      'HHHHHHHHWWWT.',
-      '.HHHHHHHHHH..',
-      '..HH....HH...',
-      '..BB....BB...',
+      '.....HHHHHH......',
+      '...HHHHHHHHHH....',
+      '.hHHhHHHHHHHhH...',
+      'hhHHHHHHHHHhHhHH.',
+      '.hHHHHhHHHHWhhHT.',
+      '..hhhhhhhhhhhh...',
+      '..hhh......hhh...',
+      '..BB.......BB....',
     ];
     const RAM_ROWS = [
-      '.....TT.TT.',
-      '....TWWWWWT',
-      '...WWWEWWWW',
-      '.WWWWWWWWW.',
-      '.WWWWWWWW..',
-      '..WW...WW..',
-      '..BB...BB..',
+      '.........TTT...',
+      '.......TTHHTT..',
+      '...WWWWWHHEHHT.',
+      '..WWwWWWwHHHHT.',
+      '.WWWWWWwWwHHH..',
+      '..wwwwWwww.....',
+      '...wB...wB.....',
+      '...BB...BB.....',
     ];
     const BEAR_ROWS = [
-      '..HH...HH....',
-      '.HHHHHHHHH...',
-      'HHHHHHHHHHH..',
-      'HHHEHHHHHHH..',
-      '.HHHHHHHHHH..',
-      '.HHH...HHH...',
-      '.BBB...BBB...',
+      '............HH.HH..',
+      '....HHHHHHHHHHhHH..',
+      '..HHHHHHHHHHHHhHHH.',
+      '.hHHHHhHHHHHHHHEHH.',
+      '.hHHHHHHHhHHHhHHHh.',
+      '..hhhhhhHHhhhhhhHh.',
+      '..hHH.....HHh......',
+      '..BBB.....BBB......',
     ];
     const PHOENIX_ROWS = [
-      '..TT...TT.',
-      '.TTRR.RRTT',
-      '..RRRRRRR.',
-      '..RRERYRR.',
-      '...RRRRR..',
-      '..TT.R.TT.',
+      '..TTT...TTT..',
+      '.TTYR...RYTT.',
+      '..TYRRYRRYT..',
+      '...RRRYRREY..',
+      '....RrRRRY...',
+      '...TTrRrR....',
+      '..TYT.R.T....',
     ];
     const DRAGON_ROWS = [
-      '..WW......WW..',
-      '.WWWW....WWWW.',
-      '..WWGGGGGGWW..',
-      '...GGGGGGGGGG.',
-      '..GGGGGEGGGGT.',
-      '..GGGGGGGGGG..',
-      '...GG....GG...',
-      '..BB......BB..',
+      '.....WW..WW.......',
+      '....WwWWWWwW......',
+      '...WwwWGGWwwW.GG..',
+      '..WWwWgGGGwWWGGEG.',
+      '.GGGgGGGGGGgGGGGGT',
+      'GggggGGGGggGGGGgg.',
+      '..Gg.gGGggggGg....',
+      '.....gg...gg......',
+      '.....BB...BB......',
     ];
 
     registerSprite('animal_arqueiro_small', RABBIT_ROWS, rabbitPal, true);
     registerSprite('animal_arqueiro_large', DEER_ROWS, deerPal, true);
-    registerSprite('animal_guerreiro_small', WOLF_ROWS, { W: '#94a3b8', w: '#64748b', E: '#facc15', B: '#334155' }, true);
-    registerSprite('animal_guerreiro_large', BOAR_ROWS, { H: '#57534e', W: '#fef3c7', T: '#ef4444', B: '#1c1917' }, true);
-    registerSprite('animal_tank_small', RAM_ROWS, { W: '#e2e8f0', T: '#facc15', E: '#1e293b', B: '#475569' }, true);
-    registerSprite('animal_tank_large', BEAR_ROWS, { H: '#475569', E: '#38bdf8', B: '#1e293b' }, true);
-    registerSprite('animal_mago_small', PHOENIX_ROWS, { R: '#ef4444', T: '#fde047', E: '#ffffff', Y: '#fb923c' }, true);
-    registerSprite('animal_mago_large', DRAGON_ROWS, { G: '#9333ea', W: '#c084fc', E: '#fde047', T: '#fb923c', B: '#4c1d95' }, true);
+    registerSprite('animal_guerreiro_small', WOLF_ROWS, { W: '#8c939e', w: '#525a6b', E: '#ddae5c', B: '#34313d' }, true);
+    registerSprite('animal_guerreiro_large', BOAR_ROWS, { H: '#796457', h: '#493c36', W: '#e2d2aa', T: '#a37d71', B: '#292027' }, true);
+    registerSprite('animal_tank_small', RAM_ROWS, { W: '#d4c9b6', w: '#a49589', H: '#796058', T: '#a88761', E: '#24232e', B: '#494653' }, true);
+    registerSprite('animal_tank_large', BEAR_ROWS, { H: '#625d72', h: '#3d384b', E: '#b29368', B: '#262533' }, true);
+    registerSprite('animal_mago_small', PHOENIX_ROWS, { R: '#c55e47', r: '#7f3948', T: '#e6bd75', E: '#fff1ce', Y: '#e18c53' }, true);
+    registerSprite('animal_mago_large', DRAGON_ROWS, { G: '#81509f', g: '#503462', W: '#af7abd', w: '#744e93', E: '#f3d67c', T: '#d88779', B: '#372642' }, true);
 
     // BOSS TESTE: Personagem careca com farda verde militar
     const BOSS_IDLE = [
@@ -631,6 +759,8 @@ K8.Sprites = (function () {
     };
     registerSprite('boss_careca_idle', BOSS_IDLE, bossPal, true);
     registerSprite('boss_careca_walk', BOSS_WALK, bossPal, true);
+    registerSprite('boss_careca_walk1', BOSS_WALK, bossPal, true);
+    registerSprite('boss_careca_walk2', makeWalkFrames(BOSS_IDLE).walk2, bossPal, true);
     registerSprite('boss_careca_throw', BOSS_THROW, bossPal, true);
 
     // Boneca arremessada pelo Boss Teste
@@ -667,9 +797,11 @@ K8.Sprites = (function () {
   }
 
   function draw(ctx, key, x, y, facing, scale, bobY) {
+    if (drawIllustratedSprite(ctx, key, x, y, facing, scale || 1, bobY || 0)) return;
     init();
     // Fallback para hero_* se chamado sem sufixo
-    const spr = cache[key] || cache[key + '_idle'];
+    const fallbackKey = key.startsWith('boss_careca_') ? 'boss_careca_idle' : key.replace(/_walk[12]$/, '');
+    const spr = cache[key] || cache[key + '_idle'] || cache[fallbackKey];
     if (!spr) return;
     const s = scale || 1;
     const img = facing < 0 ? spr.left : spr.right;
@@ -683,5 +815,5 @@ K8.Sprites = (function () {
     return cache[key] || cache[key + '_idle'] || { w: 20, h: 22 };
   }
 
-  return { init, draw, getSize };
+  return { init, draw, getSize, walkFrame };
 })();
