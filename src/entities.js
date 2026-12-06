@@ -416,7 +416,7 @@ K8.Villager.prototype.update = function (dt, world) {
       return;
     }
 
-    const markedTree = !world.isNight && world.trees.find((t) => t.alive && t.marked);
+    const markedTree = !world.isNight && world.trees.find((t) => t.alive && !t.falling && t.marked);
     if (markedTree) {
       this.moveToward(markedTree.x, 50, dt);
       if (Math.abs(this.x - markedTree.x) < 12 && this.cd <= 0) {
@@ -424,9 +424,11 @@ K8.Villager.prototype.update = function (dt, world) {
         markedTree.chopProgress += 1;
         world.spawnParticles(markedTree.x, this.y - 10, '#a16207', 4, 45);
         if (markedTree.chopProgress >= 3) {
-          markedTree.alive = false;
+          markedTree.falling = true;
+          markedTree.fallDir = markedTree.x >= this.x ? 1 : -1;
+          markedTree.fallAngle = 0;
+          markedTree.fallVel = 0.35;
           K8.Audio.play('build');
-          for (let i = 0; i < 3; i++) world.spawnCoin(markedTree.x, this.y - 18);
         }
       }
       return;
@@ -539,27 +541,28 @@ K8.Villager.prototype.moveToward = function (tx, spd, dt) {
 // ============================================================
 // INIMIGO GANANCIA (GREED)
 // ============================================================
-K8.Enemy = function (kind, x, side, dayScale) {
+K8.Enemy = function (kind, x, side, dayScale, guardian) {
   this.id = NEXT_UID++;
   this.kind = kind || 'greedling'; // greedling | masked | breeder
   this.x = x;
   this.y = K8.CONFIG.GROUND_Y;
   this.dir = side < 0 ? 1 : -1;
   this.vx = 0;
+  this.guardian = !!guardian;
 
-  const mult = 1 + (dayScale - 1) * 0.16;
+  const mult = 1 + (dayScale - 1) * 0.28;
   if (this.kind === 'greedling') {
-    this.maxHp = Math.round(28 * mult);
-    this.speed = 62;
-    this.damage = 10;
+    this.maxHp = Math.round(44 * mult);
+    this.speed = 74;
+    this.damage = 14;
   } else if (this.kind === 'masked') {
-    this.maxHp = Math.round(58 * mult);
-    this.speed = 52;
-    this.damage = 16;
+    this.maxHp = Math.round(95 * mult);
+    this.speed = 62;
+    this.damage = 22;
   } else {
-    this.maxHp = Math.round(140 * mult);
-    this.speed = 36;
-    this.damage = 25;
+    this.maxHp = Math.round(240 * mult);
+    this.speed = 44;
+    this.damage = 34;
   }
   this.hp = this.maxHp;
   this.atkCd = 0;
@@ -576,8 +579,8 @@ K8.Enemy.prototype.update = function (dt, world, player) {
   this.x += this.vx * dt;
   this.vx *= Math.pow(0.05, dt);
 
-  // De dia, sobreviventes fogem de volta para o portal mais proximo
-  if (!world.isNight) {
+  // De dia, invasores noturnos fogem de volta para o portal (guardioes do portal ficam!)
+  if (!world.isNight && !this.guardian) {
     const targetPortal = this.x < K8.CONFIG.CENTER_X ? world.portals[0] : world.portals[1];
     this.dir = targetPortal.x >= this.x ? 1 : -1;
     this.x += this.dir * this.speed * 1.3 * dt;
@@ -589,7 +592,8 @@ K8.Enemy.prototype.update = function (dt, world, player) {
   }
 
   const slow = this.frozenTimer > 0 ? 0.35 : 1;
-  const targetX = K8.CONFIG.CENTER_X;
+  // Guardiao foca no jogador ou aldeoes proximos ao portal
+  const targetX = this.guardian ? player.x : K8.CONFIG.CENTER_X;
   const toCenter = targetX >= this.x ? 1 : -1;
   this.dir = toCenter;
 

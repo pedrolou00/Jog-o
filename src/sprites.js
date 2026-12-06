@@ -323,64 +323,72 @@ K8.Sprites = (function () {
 
   const VILLAGER_GRIDS = {
     idle: [
-      '....HHHH....',
-      '...HHHHHH...',
-      '..HHHHHHHH..',
-      '...SSSSSS...',
-      '...SESSES...',
-      '....SSSS....',
-      '...TTTTTT...',
-      '..TTTTTTTT..',
-      '..TTTtTTTT..',
-      '...TTTTTT...',
-      '...TT..TT...',
-      '...BB..BB...',
-      '..BBB..BBB..',
+      '.....HHHHH.....',
+      '....HHHHHHH....',
+      '..HHHHHHHHHHH..',
+      '....SSSSSSs....',
+      '....SSESSES....',
+      '.....SSSSs.....',
+      '....TTTTTTT....',
+      '...TTTTTTTTT...',
+      '...TTtCCCtTT...',
+      '...TTTTTTTTT...',
+      '....TTTtTTT....',
+      '....TT...TT....',
+      '....tt...tt....',
+      '....BB...BB....',
+      '...BBB...BBB...',
     ],
     archer: [
-      '....GGGG....',
-      '...GGGGGG...',
-      '..GGGGGGGG..',
-      '...SSSSSS...',
-      '...SESSES...',
-      '....SSSS....',
-      '...TTTTTT.w.',
-      '..TTTTTTTT.w',
-      '..TTTtTTTT.w',
-      '...TTTTTT.w.',
-      '...TT..TT...',
-      '...BB..BB...',
-      '..BBB..BBB..',
+      '.....GGGGG.....',
+      '....GGGGGGG....',
+      '...GGGGGGGGG...',
+      '...GGSSSSSSg...',
+      '...GGSESSESg...',
+      '....gSSSSSs....',
+      '..CCGGGGGGG.ww.',
+      '..CCGGGtGGGw..w',
+      '...GGGGtGGGw..w',
+      '...GGGGGGGGw..w',
+      '....GGGgGGG.ww.',
+      '....GG...GG....',
+      '....gg...gg....',
+      '....BB...BB....',
+      '...BBB...BBB...',
     ],
     builder: [
-      '....YYYY....',
-      '...YYYYYY...',
-      '..YYYYYYYY..',
-      '...SSSSSS...',
-      '...SESSES...',
-      '....SSSS....',
-      '...TTTTTT.G.',
-      '..TTTTTTTTG.',
-      '..TTTtTTTTw.',
-      '...TTTTTT.w.',
-      '...TT..TT...',
-      '...BB..BB...',
-      '..BBB..BBB..',
+      '.....YYYYY.....',
+      '....YYYYYYY....',
+      '...YYYYYYYYY...',
+      '....SSSSSSs....',
+      '....SSESSES....',
+      '.....SSSSs.....',
+      '...TTTTTTTT.GG.',
+      '...TTCCCCCT.GG.',
+      '...TTCCCCCTw...',
+      '...TTTTTTTTw...',
+      '....TTTtTTT....',
+      '....TT...TT....',
+      '....tt...tt....',
+      '....BB...BB....',
+      '...BBB...BBB...',
     ],
     knight: [
-      '.....RR.....',
-      '...MMMMMM...',
-      '..MMMMMMMM..',
-      '..MMSSSSMM..',
-      '..MMSESSMM..',
-      '...MMMMMM...',
-      '..TTTTTTTTW.',
-      '..TTTTTTTMMW',
-      '..TTTtTTTMMW',
-      '...TTTTTTMM.',
-      '...TT..TT...',
-      '...BB..BB...',
-      '..BBB..BBB..',
+      '.....RRRRR.....',
+      '....MMMMMMM....',
+      '...MMMMMMMMM...',
+      '...MMSSSSSMm...',
+      '...MMSESSESm...',
+      '....MMMMMMm....',
+      '..TTRRRRRRRT.W.',
+      '..RRRRtRRRMM.W.',
+      '..RRRRtRRRMGMW.',
+      '...RRRRRRRMMMw.',
+      '....RRRrrRMM...',
+      '....RR...RR....',
+      '....rr...rr....',
+      '....BB...BB....',
+      '...BBB...BBB...',
     ],
   };
 
@@ -512,19 +520,28 @@ K8.Sprites = (function () {
       });
     });
 
-    // Aldeoes detalhados com contorno
-    registerSprite('villager_idle', VILLAGER_GRIDS.idle, {
-      H: '#a16207', S: '#f3c6a5', E: '#1e1b4b', T: '#a8a29e', t: '#78716c', B: '#44403c',
-    }, true);
-    registerSprite('villager_archer', VILLAGER_GRIDS.archer, {
-      G: '#16a34a', S: '#f3c6a5', E: '#1e1b4b', T: '#166534', t: '#14532d', w: '#d97706', B: '#44403c',
-    }, true);
-    registerSprite('villager_builder', VILLAGER_GRIDS.builder, {
-      Y: '#eab308', S: '#f3c6a5', E: '#1e1b4b', T: '#92400e', t: '#78350f', G: '#cbd5e1', w: '#a16207', B: '#44403c',
-    }, true);
-    registerSprite('villager_knight', VILLAGER_GRIDS.knight, {
-      R: '#ef4444', M: '#cbd5e1', S: '#f3c6a5', E: '#1e1b4b', T: '#b91c1c', t: '#7f1d1d', W: '#f1f5f9', B: '#334155',
-    }, true);
+    // Aldeoes detalhados com contorno e animacao de caminhada
+    const registerNpc = (role, grid, pal) => {
+      const f1 = grid.slice();
+      const h = f1.length;
+      f1[h - 2] = grid[h - 2].slice(1) + '.';
+      f1[h - 1] = grid[h - 1].slice(1) + '.';
+      registerSprite('villager_' + role + '_idle', grid, pal, true);
+      registerSprite('villager_' + role + '_walk1', f1, pal, true);
+    };
+
+    registerNpc('idle', VILLAGER_GRIDS.idle, {
+      H: '#ca8a04', S: '#f3c6a5', s: '#d6a482', E: '#1e1b4b', T: '#a8a29e', t: '#78716c', C: '#78350f', B: '#44403c',
+    });
+    registerNpc('archer', VILLAGER_GRIDS.archer, {
+      G: '#16a34a', g: '#14532d', S: '#f3c6a5', s: '#d6a482', E: '#1e1b4b', T: '#166534', t: '#14532d', C: '#92400e', w: '#d97706', B: '#44403c',
+    });
+    registerNpc('builder', VILLAGER_GRIDS.builder, {
+      Y: '#eab308', S: '#f3c6a5', s: '#d6a482', E: '#1e1b4b', T: '#b45309', t: '#78350f', C: '#713f12', G: '#cbd5e1', w: '#92400e', B: '#44403c',
+    });
+    registerNpc('knight', VILLAGER_GRIDS.knight, {
+      R: '#dc2626', r: '#7f1d1d', M: '#cbd5e1', m: '#64748b', S: '#f3c6a5', E: '#1e1b4b', T: '#facc15', t: '#991b1b', G: '#facc15', W: '#f1f5f9', w: '#78350f', B: '#334155',
+    });
 
     // Ganancia detalhada com contorno
     registerSprite('greed_greedling', GREED_GRIDS.greedling, {
