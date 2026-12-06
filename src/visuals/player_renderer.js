@@ -19,8 +19,20 @@ K8.PlayerRenderer = (function () {
     if (player.invuln > 0 && Math.floor(tick * 20) % 2 === 0) return;
 
     const moving = Math.abs(player.vx) > 5;
+    const sprinting = Math.abs(player.vx) > 95;
     const stepFrame = moving ? (Math.floor(tick * 10) % 2 === 0 ? 'walk1' : 'walk2') : 'idle';
     const bob = moving ? Math.round(Math.sin(tick * 16) * 1) : 0;
+
+    // Poeira 8-bit nos pes / cascos ao correr ou cavalgar
+    if (moving && (sprinting || player.mounted)) {
+      for (let d = 0; d < 3; d++) {
+        const phase = (tick * 4 + d * 0.33) % 1;
+        const dx = sx - player.dir * Math.round(4 + phase * 14);
+        const dy = sy - Math.round(1 + phase * 5);
+        ctx.fillStyle = phase < 0.5 ? 'rgba(203, 213, 225, 0.55)' : 'rgba(148, 163, 184, 0.3)';
+        ctx.fillRect(dx, dy, phase < 0.6 ? 2 : 1, phase < 0.6 ? 2 : 1);
+      }
+    }
 
     // Rastro espectral durante a Investida
     if (player.dashTimer > 0) {
@@ -47,6 +59,11 @@ K8.PlayerRenderer = (function () {
     if (player.mounted) {
       const hKey = moving && Math.floor(tick * 12) % 2 === 0 ? 'horse_gallop' : 'horse_idle';
       K8.Sprites.draw(ctx, hKey, sx, sy, player.dir, 1, bob);
+      // Sela / manta na cor da classe do heroi
+      ctx.fillStyle = player.char.palette.robe;
+      ctx.fillRect(sx - 5, sy - 12 + bob, 10, 4);
+      ctx.fillStyle = player.char.palette.trim;
+      ctx.fillRect(sx - 5, sy - 9 + bob, 10, 1);
       K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_idle', sx - player.dir * 2, sy - 7, player.dir, 1, bob);
     } else {
       K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + stepFrame, sx, sy, player.dir, 1, 0);
@@ -79,17 +96,24 @@ K8.PlayerRenderer = (function () {
       ctx.fillRect(sx + sp, sy - 27 + yOff, 2, 2);
     }
 
-    // Efeito visual de escudo ou frenesi
+    // Efeito visual de escudo ou frenesi com particulas orbitando
     if (player.shieldTimer > 0) {
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 1;
       ctx.strokeRect(sx - 12, sy - 25, 24, 25);
       ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
       ctx.fillRect(sx - 11, sy - 24, 22, 23);
+      const orbX = sx + Math.round(Math.cos(tick * 6) * 13);
+      const orbY = sy - 13 + Math.round(Math.sin(tick * 6) * 6);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(orbX, orbY, 2, 2);
     }
     if (player.frenzyTimer > 0) {
       ctx.strokeStyle = '#ef4444';
       ctx.strokeRect(sx - 11, sy - 24, 22, 24);
+      const spX = sx + Math.round(Math.sin(tick * 12) * 11);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(spX, sy - 26, 2, 2);
     }
 
     // Arco de golpe corpo a corpo ou brilho de magia
@@ -97,14 +121,18 @@ K8.PlayerRenderer = (function () {
       if (player.cls.id === 'guerreiro' || player.cls.id === 'tank') {
         const progress = 1 - player.swingTimer / 0.22;
         ctx.fillStyle = '#ffffff';
-        const ax = player.dir > 0 ? sx + 10 : sx - 26;
-        const ay = sy - 20 + Math.round(progress * 10);
-        ctx.fillRect(ax, ay, 16, 2);
+        const ax = player.dir > 0 ? sx + 10 : sx - 28;
+        const ay = sy - 21 + Math.round(progress * 11);
+        ctx.fillRect(ax, ay, 18, 2);
         ctx.fillStyle = player.char.palette.trim;
-        ctx.fillRect(ax + (player.dir > 0 ? 3 : 0), ay + 2, 13, 5);
+        ctx.fillRect(ax + (player.dir > 0 ? 3 : 0), ay + 2, 15, 5);
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.fillRect(ax + (player.dir > 0 ? 6 : 2), ay - 2, 10, 2);
       } else {
         ctx.fillStyle = player.char.palette.gem;
-        ctx.fillRect(sx + player.dir * 11, sy - 14, 4, 4);
+        ctx.fillRect(sx + player.dir * 11, sy - 14 + yOff, 4, 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(sx + player.dir * 13, sy - 13 + yOff, 2, 2);
       }
     }
   }

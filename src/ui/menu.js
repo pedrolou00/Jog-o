@@ -25,7 +25,8 @@ K8.UI.Menu = (function () {
 
   const BTN_SELECT_BACK = { x: 34, y: 18, w: 164, h: 38 };
   const BTN_SELECT_CFG = { x: UW - 198, y: 18, w: 164, h: 38 };
-  const BTN_SELECT_START = { x: UW / 2 - 205, y: 642, w: 410, h: 56 };
+  const BTN_SELECT_RANDOM = { x: UW / 2 - 332, y: 642, w: 176, h: 56 };
+  const BTN_SELECT_START = { x: UW / 2 - 140, y: 642, w: 410, h: 56 };
 
   function ensureHoverListener() {
     if (hoverBound) return;
@@ -237,10 +238,11 @@ K8.UI.Menu = (function () {
     );
     T.text(uiCtx, 'CONFIGS [O]', BTN_TITLE_CFG.x + BTN_TITLE_CFG.w / 2, 43, 14, hovCfg ? '#fef08a' : '#cbd5e1', 'center', '800');
 
-    // Aviso temporario ao clicar em ONLINE
+    // Aviso estilizado ao clicar em ONLINE
     if (onlineNoticeTimer > 0) {
-      T.box(uiCtx, UW / 2 - 245, 522, 490, 42, 'rgba(15, 23, 42, 0.95)', '#a855f7', 8);
-      T.text(uiCtx, 'MODO ONLINE EM DESENVOLVIMENTO — EM BREVE!', UW / 2, 549, 15, '#e9d5ff', 'center', '800');
+      T.box(uiCtx, UW / 2 - 280, 492, 560, 74, 'rgba(15, 23, 42, 0.96)', '#a855f7', 10);
+      T.text(uiCtx, 'MODO CO-OP & ONLINE EM DESENVOLVIMENTO', UW / 2, 522, 16, '#f3e8ff', 'center', '900');
+      T.text(uiCtx, 'Em breve você poderá defender o reino com amigos!', UW / 2, 548, 13, '#cbd5e1', 'center', '600');
     }
 
     // Botao UM JOGADOR
@@ -362,9 +364,10 @@ K8.UI.Menu = (function () {
         10
       );
 
-      // Cabecalho da classe
+      // Cabecalho da classe + atalho [1-4]
       T.box(uiCtx, cx + 12, cy + 12, cw - 24, 38, active ? cls.color : '#1e293b', active ? '#fef08a' : '#475569', 6);
       T.text(uiCtx, cls.name.toUpperCase(), cx + cw / 2, cy + 38, 19, active ? '#09090b' : cls.color, 'center', '900');
+      T.text(uiCtx, '[' + (i + 1) + ']', cx + cw - 24, cy + 36, 12, active ? '#09090b' : '#94a3b8', 'right', '800');
 
       // Vitrine iluminada (sprite 8-bit 5x nitido diretamente no uiCtx)
       T.box(uiCtx, cx + 24, cy + 60, cw - 48, 138, active ? '#091124' : '#0b1020', active ? '#64748b' : '#1e293b', 8);
@@ -377,12 +380,27 @@ K8.UI.Menu = (function () {
       uiCtx.fillStyle = glow;
       uiCtx.fillRect(cx + 26, cy + 62, cw - 52, 134);
 
+      // Particulas tematicas da classe quando ativo ou em hover
+      if (active || hovered) {
+        const pCol = ch.id === 'ignis' ? '#fb923c' : (ch.id === 'kael' ? '#a3e635' : (ch.id === 'theron' ? '#fde047' : '#38bdf8'));
+        for (let p = 0; p < 6; p++) {
+          const life = (tick * 0.9 + p * 0.17) % 1;
+          const px = cxMid + Math.sin(tick * 3 + p * 1.9) * 54;
+          const py = pedY - 12 - life * 104;
+          uiCtx.fillStyle = pCol;
+          uiCtx.globalAlpha = (1 - life) * 0.85;
+          uiCtx.fillRect(Math.round(px), Math.round(py), 4, 4);
+        }
+        uiCtx.globalAlpha = 1;
+      }
+
       uiCtx.fillStyle = active ? '#eab308' : '#475569';
       uiCtx.fillRect(cxMid - 48, pedY, 96, 6);
       uiCtx.fillStyle = '#334155';
       uiCtx.fillRect(cxMid - 56, pedY + 6, 112, 6);
 
-      const frame = (active || hovered) && Math.floor(tick * 5) % 2 === 1 ? 'walk1' : 'idle';
+      const animStep = Math.floor(tick * 6) % 3;
+      const frame = (active || hovered) ? (animStep === 0 ? 'idle' : (animStep === 1 ? 'walk1' : 'walk2')) : 'idle';
       const scale = (ch.visual && ch.visual.uiScale) || 5;
       uiCtx.save();
       uiCtx.imageSmoothingEnabled = false;
@@ -422,6 +440,17 @@ K8.UI.Menu = (function () {
     T.text(uiCtx, 'OBJETIVO: Evolua a Fogueira, recrute aldeões, derrube árvores [E], erga muralhas e destrua os 2 Portais!', UW / 2, 572, 16, '#fde047', 'center', '700');
     T.text(uiCtx, 'A/D ou ←/→: Mover / Escolher  |  SHIFT: Correr  |  E / S: Construir & Recrutar  |  ESPAÇO / J: Atacar  |  K: Especial  |  B: Boss Teste', UW / 2, 602, 14, '#cbd5e1', 'center', '600');
 
+    const hovRandom = inRect(hoverX, hoverY, BTN_SELECT_RANDOM);
+    drawBevelButton(
+      uiCtx,
+      BTN_SELECT_RANDOM,
+      hovRandom ? '#334155' : '#1e293b',
+      hovRandom ? '#fef08a' : '#38bdf8',
+      8,
+      hovRandom
+    );
+    T.text(uiCtx, 'ALEATÓRIO', BTN_SELECT_RANDOM.x + BTN_SELECT_RANDOM.w / 2, 677, 16, '#e0f2fe', 'center', '900');
+
     const hovStart = inRect(hoverX, hoverY, BTN_SELECT_START);
     drawBevelButton(
       uiCtx,
@@ -431,9 +460,9 @@ K8.UI.Menu = (function () {
       8,
       hovStart
     );
-    T.text(uiCtx, 'INICIAR AVENTURA [ENTER]', UW / 2, 678, 22, '#ffffff', 'center', '900');
+    T.text(uiCtx, 'INICIAR AVENTURA [ENTER]', BTN_SELECT_START.x + BTN_SELECT_START.w / 2, 678, 21, '#ffffff', 'center', '900');
 
-    setCursor(hovBack || hovCfg || hovAnyCard || hovStart);
+    setCursor(hovBack || hovCfg || hovAnyCard || hovRandom || hovStart);
   }
 
   function handleSelectClick(mx, my, classes, actions) {
@@ -456,6 +485,13 @@ K8.UI.Menu = (function () {
           if (actions && actions.selectClass) actions.selectClass(i);
         }
       });
+    }
+    if (inRect(mx, my, BTN_SELECT_RANDOM)) {
+      if (actions && actions.selectClass && classes.length > 0) {
+        const randIdx = Math.floor(Math.random() * classes.length);
+        actions.selectClass(randIdx);
+      }
+      return;
     }
     if (inRect(mx, my, BTN_SELECT_START)) {
       if (actions && actions.startGame) actions.startGame();

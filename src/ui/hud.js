@@ -10,8 +10,20 @@ K8.UI.HUD = (function () {
   const UW = W * S;
   const UH = K8.CONFIG.HEIGHT * S;
 
+  function renderLowHpVignette(uiCtx, player) {
+    if (!player || player.hp <= 0 || player.hp / player.maxHp > 0.28) return;
+    const pulse = 0.22 + 0.14 * Math.sin(performance.now() * 0.008);
+    const grad = uiCtx.createRadialGradient(UW / 2, UH / 2, UH * 0.34, UW / 2, UH / 2, UW * 0.62);
+    grad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+    grad.addColorStop(1, `rgba(220, 38, 38, ${pulse.toFixed(3)})`);
+    uiCtx.fillStyle = grad;
+    uiCtx.fillRect(0, 0, UW, UH);
+  }
+
   function renderWorldOverlays(uiCtx, world, player, nearbyPrompt, bannerText, bannerTimer) {
     const T = K8.UI.Theme;
+
+    renderLowHpVignette(uiCtx, player);
 
     // Textos flutuantes nitidos em 1280x720
     world.floatingTexts.forEach((ft) => {
@@ -54,31 +66,52 @@ K8.UI.HUD = (function () {
   function renderPanels(uiCtx, world, player) {
     const T = K8.UI.Theme;
 
-    // Painel esquerdo: Heroi, Vida, Especial, Stamina
-    T.box(uiCtx, 14, 12, 340, 80, 'rgba(9,9,11,0.82)', player.cls.color, 8);
-    T.text(uiCtx, player.char.name.split(',')[0] + ' (' + player.cls.name + ')', 26, 33, 16, '#f8fafc', 'left', '800');
+    // Painel esquerdo: Retrato 8-bit + Heroi, Vida, Especial, Stamina
+    const specReady = player.specCd <= 0;
+    const hasBuff = player.shieldTimer > 0 || player.frenzyTimer > 0 || world.shrineBuffTimer > 0;
+    const panelBorder = player.frenzyTimer > 0 ? '#ef4444' : (player.shieldTimer > 0 ? '#38bdf8' : player.cls.color);
+    T.box(uiCtx, 14, 12, 396, 86, 'rgba(9,9,11,0.86)', panelBorder, 8);
+
+    // Retrato 8-bit do heroi
+    const portBorder = specReady ? '#facc15' : (hasBuff ? '#38bdf8' : '#475569');
+    T.box(uiCtx, 22, 20, 66, 68, '#091124', portBorder, 6);
+    uiCtx.save();
+    uiCtx.imageSmoothingEnabled = false;
+    K8.Sprites.draw(uiCtx, 'hero_' + player.char.id + '_idle', 55, 80, 1, 2.5, 0);
+    uiCtx.restore();
+
+    const px = 98;
+    T.text(uiCtx, player.char.name.split(',')[0] + ' (' + player.cls.name + ')', px, 33, 15, '#f8fafc', 'left', '800');
+
+    // Badge de buff ativo
+    if (player.shieldTimer > 0) {
+      T.text(uiCtx, 'ESCUDO', 398, 33, 11, '#38bdf8', 'right', '800');
+    } else if (player.frenzyTimer > 0) {
+      T.text(uiCtx, 'FRENESI', 398, 33, 11, '#f87171', 'right', '800');
+    } else if (world.shrineBuffTimer > 0) {
+      T.text(uiCtx, 'BÊNÇÃO', 398, 33, 11, '#fde047', 'right', '800');
+    }
 
     uiCtx.fillStyle = '#27272a';
-    uiCtx.fillRect(26, 42, 210, 13);
-    uiCtx.fillStyle = '#ef4444';
-    uiCtx.fillRect(26, 42, Math.max(0, Math.round(210 * (player.hp / player.maxHp))), 13);
-    T.text(uiCtx, Math.ceil(player.hp) + '/' + player.maxHp, 246, 53, 13, '#ffffff', 'left', '700');
+    uiCtx.fillRect(px, 42, 210, 13);
+    uiCtx.fillStyle = player.hp / player.maxHp <= 0.28 ? '#f87171' : '#ef4444';
+    uiCtx.fillRect(px, 42, Math.max(0, Math.round(210 * (player.hp / player.maxHp))), 13);
+    T.text(uiCtx, Math.ceil(player.hp) + '/' + player.maxHp, px + 218, 53, 13, '#ffffff', 'left', '700');
 
-    const specReady = player.specCd <= 0;
     const specPct = specReady ? 1 : 1 - player.specCd / player.char.specialCooldown;
     uiCtx.fillStyle = '#27272a';
-    uiCtx.fillRect(26, 61, 140, 9);
+    uiCtx.fillRect(px, 61, 145, 9);
     uiCtx.fillStyle = specReady ? '#38bdf8' : '#64748b';
-    uiCtx.fillRect(26, 61, Math.round(140 * specPct), 9);
-    T.text(uiCtx, specReady ? '[K] ESPECIAL PRONTO' : 'ESP: ' + Math.ceil(player.specCd) + 's', 176, 70, 12, specReady ? '#38bdf8' : '#94a3b8', 'left', '700');
+    uiCtx.fillRect(px, 61, Math.round(145 * specPct), 9);
+    T.text(uiCtx, specReady ? '[K] ESPECIAL PRONTO' : 'ESP: ' + Math.ceil(player.specCd) + 's', px + 153, 70, 12, specReady ? '#38bdf8' : '#94a3b8', 'left', '700');
 
     uiCtx.fillStyle = '#27272a';
-    uiCtx.fillRect(26, 76, 140, 5);
+    uiCtx.fillRect(px, 76, 145, 5);
     uiCtx.fillStyle = '#facc15';
-    uiCtx.fillRect(26, 76, Math.round(140 * (player.stamina / player.maxStamina)), 5);
+    uiCtx.fillRect(px, 76, Math.round(145 * (player.stamina / player.maxStamina)), 5);
 
     // Painel central: Dia + Minimapa do Reino
-    T.box(uiCtx, UW / 2 - 175, 12, 350, 80, 'rgba(9,9,11,0.82)', '#475569', 8);
+    T.box(uiCtx, UW / 2 - 175, 12, 350, 86, 'rgba(9,9,11,0.84)', '#475569', 8);
     const phaseColor = world.isNight ? (world.isBloodMoon ? '#f43f5e' : '#93c5fd') : '#fde047';
     const phaseTxt = world.isNight ? (world.isBloodMoon ? 'LUA DE SANGUE' : 'NOITE') : 'DIA';
     T.text(uiCtx, 'DIA ' + world.day + '  •  ' + phaseTxt, UW / 2, 33, 16, phaseColor, 'center', '800');
@@ -89,6 +122,18 @@ K8.UI.HUD = (function () {
     const toMap = (wx) => mx + Math.round((wx / K8.CONFIG.WORLD_WIDTH) * mw);
     uiCtx.fillStyle = '#facc15';
     uiCtx.fillRect(toMap(world.base.x) - 3, my + 2, 6, 14);
+    if (world.shrine) {
+      uiCtx.fillStyle = '#fef08a';
+      uiCtx.fillRect(toMap(world.shrine.x) - 2, my + 4, 4, 10);
+    }
+    if (world.towers) {
+      world.towers.forEach((tw) => {
+        if (tw.level > 0) {
+          uiCtx.fillStyle = '#38bdf8';
+          uiCtx.fillRect(toMap(tw.x) - 1, my + 3, 3, 12);
+        }
+      });
+    }
     world.walls.forEach((wl) => {
       if (wl.level > 0 && wl.hp > 0) {
         uiCtx.fillStyle = '#cbd5e1';
@@ -112,6 +157,7 @@ K8.UI.HUD = (function () {
     uiCtx.fillRect(mx, 69, mw, 7);
     uiCtx.fillStyle = world.isNight ? '#818cf8' : '#fbbf24';
     uiCtx.fillRect(mx, 69, Math.round(mw * world.timeOfDay), 7);
+    T.text(uiCtx, 'BASE   •   PORTAIS   •   VOCÊ', UW / 2, 89, 10, '#94a3b8', 'center', '600');
 
     // Painel direito: Moedas & Exercito
     T.box(uiCtx, UW - 354, 12, 340, 80, 'rgba(9,9,11,0.82)', '#eab308', 8);
