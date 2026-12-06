@@ -1,19 +1,22 @@
 // ============================================================
-// KINGDOM 8-BIT: NOVAS TERRAS - Loop Principal, UI e Interações
+// REINO 8-BIT: NOVAS TERRAS - Loop Principal, UI HD e Boss Teste
 // ============================================================
 window.K8 = window.K8 || {};
 
 K8.Game = (function () {
-  const W = K8.CONFIG.WIDTH;
-  const H = K8.CONFIG.HEIGHT;
-  const GY = K8.CONFIG.GROUND_Y;
+  const W = K8.CONFIG.WIDTH;       // 640
+  const H = K8.CONFIG.HEIGHT;      // 360
+  const GY = K8.CONFIG.GROUND_Y;   // 278
+  const UW = W * K8.CONFIG.UI_SCALE; // 1280
+  const UH = H * K8.CONFIG.UI_SCALE; // 720
+  const S = K8.CONFIG.UI_SCALE;      // 2
 
   let canvas, ctx;
+  let uiCanvas, uiCtx;
   let state = 'title'; // 'title' | 'select' | 'play' | 'pause' | 'victory' | 'gameover'
   let tick = 0;
   let lastTime = 0;
 
-  // Selecao de classe/personagem
   let selClassIdx = 0;
   let selCharIdx = 0;
 
@@ -22,7 +25,6 @@ K8.Game = (function () {
   let bannerText = '';
   let bannerTimer = 0;
 
-  // Input
   const keys = {};
   const input = {
     left: false,
@@ -37,7 +39,22 @@ K8.Game = (function () {
 
   function showBanner(txt, dur) {
     bannerText = txt;
-    bannerTimer = dur || 2.8;
+    bannerTimer = dur || 3.0;
+  }
+
+  function spawnTestBoss() {
+    if (state !== 'play' || !world || !player) return;
+    if (world.boss && world.boss.hp > 0) {
+      world.addText(world.boss.x, world.boss.y - 38, 'O CHEFE JÁ ESTÁ EM CAMPO!', '#4ade80');
+      return;
+    }
+    const spawnSide = player.x > K8.CONFIG.CENTER_X ? -1 : 1;
+    const bx = Math.max(150, Math.min(K8.CONFIG.WORLD_WIDTH - 150, player.x + spawnSide * 210));
+    world.boss = new K8.Boss(bx);
+    world.shake = 0.4;
+    K8.Audio.play('bossSpawn');
+    world.spawnParticles(bx, GY - 18, '#4ade80', 22, 110);
+    showBanner('BOSS TESTE APARECEU: COMANDANTE CARECA!', 3.4);
   }
 
   function startNewGame() {
@@ -46,11 +63,9 @@ K8.Game = (function () {
     world = new K8.World();
     player = new K8.Player(cls, ch);
 
-    // Comeca com 2 aldeoes iniciais perto da fogueira
     world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X - 24));
     world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X + 24));
 
-    // Coelhos e cervos iniciais
     for (let i = 0; i < 6; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       world.animals.push(new K8.Animal(i % 3 === 0 ? 'deer' : 'rabbit', K8.CONFIG.CENTER_X + side * (260 + i * 110)));
@@ -61,24 +76,20 @@ K8.Game = (function () {
     K8.Audio.startMusic();
     K8.Audio.setMood('day');
     K8.Audio.play('dawn');
-    showBanner('DIA 1 — ACENDA A FOGUEIRA E EXPANDA SEU REINO!', 3.6);
+    showBanner('DIA 1 — ACENDA A FOGUEIRA OU APERTE [B] PARA O BOSS TESTE!', 4.0);
   }
 
   // ============================================================
-  // SISTEMA DE INTERAÇÃO ESTILO KINGDOM (Gastar Moedas com E / S)
+  // INTERAÇÃO ESTILO KINGDOM (Gastar Moedas com E / S)
   // ============================================================
   function getNearbyPrompt() {
     if (!world || !player) return null;
     const px = player.x;
 
-    // 1. Acampamentos de Errantes (1 moeda -> 1 aldeao)
     for (const c of world.camps) {
       if (c.available > 0 && Math.abs(px - c.x) < 26) {
         return {
-          x: c.x,
-          y: GY - 34,
-          cost: 1,
-          label: 'Recrutar Aldeão',
+          x: c.x, y: GY - 34, cost: 1, label: 'Recrutar Aldeão',
           action: () => {
             c.available--;
             world.villagers.push(new K8.Villager('idle', c.x));
@@ -89,14 +100,11 @@ K8.Game = (function () {
       }
     }
 
-    // 2. Base Central (Fogueira -> Cidadela)
     if (Math.abs(px - world.base.x) < 30) {
       const tier = K8.BASE_TIERS[world.base.level];
       if (tier.cost > 0) {
         return {
-          x: world.base.x,
-          y: GY - 38 - world.base.level * 8,
-          cost: tier.cost,
+          x: world.base.x, y: GY - 40 - world.base.level * 8, cost: tier.cost,
           label: 'Evoluir: ' + K8.BASE_TIERS[world.base.level + 1].name,
           action: () => {
             world.base.level++;
@@ -111,15 +119,11 @@ K8.Game = (function () {
       }
     }
 
-    // 3. Bancadas de Ferramentas
     for (const st of world.stands) {
       if (st.reqBase && world.base.level < st.reqBase) continue;
       if (Math.abs(px - st.x) < 22 && st.stock < 4) {
         return {
-          x: st.x,
-          y: GY - 28,
-          cost: st.cost,
-          label: 'Forjar ' + st.label,
+          x: st.x, y: GY - 28, cost: st.cost, label: 'Forjar ' + st.label,
           action: () => {
             st.stock++;
             K8.Audio.play('build');
@@ -129,16 +133,12 @@ K8.Game = (function () {
       }
     }
 
-    // 4. Muralhas
     for (const wl of world.walls) {
       if (Math.abs(px - wl.x) < 22) {
         const tier = K8.WALL_TIERS[wl.level];
         if (wl.level > 0 && wl.hp < wl.maxHp * 0.85) {
           return {
-            x: wl.x,
-            y: GY - 36,
-            cost: 2,
-            label: 'Reparar Muralha',
+            x: wl.x, y: GY - 38, cost: 2, label: 'Reparar Muralha',
             action: () => {
               wl.hp = wl.maxHp;
               K8.Audio.play('build');
@@ -148,9 +148,7 @@ K8.Game = (function () {
         }
         if (tier.cost > 0 && world.base.level >= tier.reqBase) {
           return {
-            x: wl.x,
-            y: GY - 34,
-            cost: tier.cost,
+            x: wl.x, y: GY - 36, cost: tier.cost,
             label: 'Erguer ' + K8.WALL_TIERS[wl.level + 1].name,
             action: () => {
               wl.level++;
@@ -165,15 +163,12 @@ K8.Game = (function () {
       }
     }
 
-    // 5. Torres de Arqueiro
     for (const tw of world.towers) {
       if (Math.abs(px - tw.x) < 22) {
         const tier = K8.TOWER_TIERS[tw.level];
         if (tier.cost > 0 && world.base.level >= tier.reqBase) {
           return {
-            x: tw.x,
-            y: GY - 48,
-            cost: tier.cost,
+            x: tw.x, y: GY - 50, cost: tier.cost,
             label: 'Construir ' + K8.TOWER_TIERS[tw.level + 1].name,
             action: () => {
               tw.level++;
@@ -185,13 +180,10 @@ K8.Game = (function () {
       }
     }
 
-    // 6. Fazenda
     if (Math.abs(px - world.farm.x) < 24 && world.farm.level < 2 && world.base.level >= 1) {
       const cost = world.farm.level === 0 ? 4 : 7;
       return {
-        x: world.farm.x,
-        y: GY - 32,
-        cost,
+        x: world.farm.x, y: GY - 34, cost,
         label: world.farm.level === 0 ? 'Construir Fazenda' : 'Melhorar Moinho',
         action: () => {
           world.farm.level++;
@@ -201,12 +193,9 @@ K8.Game = (function () {
       };
     }
 
-    // 7. Estabulo (Cavalo)
     if (!world.stable.unlocked && Math.abs(px - world.stable.x) < 26 && world.base.level >= 1) {
       return {
-        x: world.stable.x,
-        y: GY - 34,
-        cost: world.stable.cost,
+        x: world.stable.x, y: GY - 34, cost: world.stable.cost,
         label: 'Montaria: Cavalo Real',
         action: () => {
           world.stable.unlocked = true;
@@ -217,12 +206,9 @@ K8.Game = (function () {
       };
     }
 
-    // 8. Santuario Real
     if (Math.abs(px - world.shrine.x) < 24 && world.shrine.cooldown <= 0 && world.base.level >= 1) {
       return {
-        x: world.shrine.x,
-        y: GY - 34,
-        cost: world.shrine.cost,
+        x: world.shrine.x, y: GY - 34, cost: world.shrine.cost,
         label: 'Bênção do Santuário (+Dano & Cura)',
         action: () => {
           world.shrine.cooldown = 45;
@@ -234,13 +220,10 @@ K8.Game = (function () {
       };
     }
 
-    // 9. Marcar arvore para corte (1 moeda -> gera 3 moedas)
     for (const tr of world.trees) {
       if (tr.alive && !tr.marked && Math.abs(px - tr.x) < 18) {
         return {
-          x: tr.x,
-          y: GY - tr.h - 10,
-          cost: 1,
+          x: tr.x, y: GY - tr.h - 10, cost: 1,
           label: 'Derrubar Árvore (+3 Moedas)',
           action: () => {
             tr.marked = true;
@@ -262,12 +245,12 @@ K8.Game = (function () {
       prompt.action();
     } else {
       K8.Audio.play('hit');
-      world.addText(player.x, player.y - 24, 'PRECISA DE ' + prompt.cost + ' MOEDAS!', '#fca5a5');
+      world.addText(player.x, player.y - 26, 'PRECISA DE ' + prompt.cost + ' MOEDAS!', '#fca5a5');
     }
   }
 
   // ============================================================
-  // UPDATE DO MUNDO
+  // UPDATE DO JOGO
   // ============================================================
   function updatePlay(dt) {
     if (bannerTimer > 0) bannerTimer -= dt;
@@ -275,7 +258,6 @@ K8.Game = (function () {
     if (world.shrine.cooldown > 0) world.shrine.cooldown -= dt;
     if (world.shrineBuffTimer > 0) world.shrineBuffTimer -= dt;
 
-    // Avancar ciclo Dia/Noite
     const prevNight = world.isNight;
     world.timeOfDay += dt / K8.CONFIG.DAY_DURATION;
     if (world.timeOfDay >= 1) {
@@ -286,7 +268,6 @@ K8.Game = (function () {
       K8.Audio.setMood('day');
       showBanner('AMANHECER DO DIA ' + world.day, 2.6);
 
-      // Renda matinal da Base + Fazenda
       const baseInc = K8.BASE_TIERS[world.base.level].income;
       const farmInc = world.farm.level * 4;
       const totalInc = baseInc + farmInc;
@@ -294,7 +275,7 @@ K8.Game = (function () {
         for (let i = 0; i < totalInc; i++) {
           world.spawnCoin(world.base.x + (Math.random() - 0.5) * 26, GY - 22);
         }
-        world.addText(world.base.x, GY - 42, '+' + totalInc + ' MOEDAS (RENDA)', '#fde047');
+        world.addText(world.base.x, GY - 44, '+' + totalInc + ' MOEDAS (RENDA)', '#fde047');
       }
     }
 
@@ -307,14 +288,11 @@ K8.Game = (function () {
       } else {
         showBanner('ANOITECEU! DEFENDA AS MURALHAS!', 2.8);
       }
-      // Agendar spawns dos portais
       world.portals.forEach((p) => { p.spawnTimer = 1.0; });
     }
 
-    // Atualizar jogador
     player.update(dt, input, world);
 
-    // Ataque corpo a corpo do jogador tambem caca animais
     if (input.attack && (player.cls.id === 'guerreiro' || player.cls.id === 'tank') && player.swingTimer > 0.16) {
       world.animals.forEach((a) => {
         if (Math.abs(a.x - player.x) < 40) a.hp -= 20;
@@ -326,11 +304,9 @@ K8.Game = (function () {
       input.interactPressed = false;
     }
 
-    // Atualizar camera suave seguindo jogador
     const targetCam = Math.max(0, Math.min(K8.CONFIG.WORLD_WIDTH - W, player.x - W / 2));
     world.cameraX += (targetCam - world.cameraX) * Math.min(1, dt * 8);
 
-    // Reabastecer acampamentos de errantes lentamente
     world.camps.forEach((c) => {
       if (c.available < 2) {
         c.timer -= dt;
@@ -341,7 +317,6 @@ K8.Game = (function () {
       }
     });
 
-    // Arbustos geram coelhos de dia
     if (!world.isNight && world.animals.length < 12) {
       world.bushes.forEach((b) => {
         b.timer -= dt;
@@ -354,7 +329,6 @@ K8.Game = (function () {
       });
     }
 
-    // Portais geram inimigos a noite
     if (world.isNight) {
       const waveRate = Math.max(1.8, 5.2 - world.day * 0.35) * (world.isBloodMoon ? 0.65 : 1);
       world.portals.forEach((pt) => {
@@ -371,7 +345,6 @@ K8.Game = (function () {
       });
     }
 
-    // Atualizar flash dos portais
     world.portals.forEach((pt) => {
       if (pt.hitFlash > 0) pt.hitFlash -= dt;
       if (pt.hitCool > 0) pt.hitCool -= dt;
@@ -385,19 +358,32 @@ K8.Game = (function () {
       }
     });
 
-    // Checar vitoria (ambos os portais destruidos)
     if (world.portals.every((pt) => pt.destroyed)) {
       state = 'victory';
       K8.Audio.play('victory');
       return;
     }
 
-    // Torres de arqueiro disparam automaticamente quando construidas
+    // Atualizar Boss Teste (Comandante Careca)
+    if (world.boss) {
+      if (world.boss.hp > 0) {
+        world.boss.update(dt, world, player);
+      } else {
+        K8.Audio.play('bossDefeat');
+        world.shake = 0.5;
+        world.spawnParticles(world.boss.x, GY - 16, '#4ade80', 30, 140);
+        for (let i = 0; i < 15; i++) world.spawnCoin(world.boss.x, GY - 20);
+        showBanner('BOSS TESTE DERROTADO! +15 MOEDAS!', 3.2);
+        world.boss = null;
+      }
+    }
+
     world.towers.forEach((tw) => {
       if (tw.level <= 0) return;
       tw.cd = (tw.cd || 0) - dt;
       if (tw.cd <= 0) {
-        const target = world.enemies.find((e) => Math.abs(e.x - tw.x) < 190);
+        const target = world.enemies.find((e) => Math.abs(e.x - tw.x) < 220) ||
+          (world.boss && Math.abs(world.boss.x - tw.x) < 220 ? world.boss : null);
         if (target) {
           tw.cd = tw.level === 1 ? 1.15 : 0.65;
           const dir = target.x >= tw.x ? 1 : -1;
@@ -417,11 +403,9 @@ K8.Game = (function () {
       }
     });
 
-    // Atualizar aldeoes
     world.villagers.forEach((v) => v.update(dt, world));
     world.villagers = world.villagers.filter((v) => v.hp > 0);
 
-    // Atualizar animais
     world.animals.forEach((a) => a.update(dt));
     for (let i = world.animals.length - 1; i >= 0; i--) {
       const a = world.animals[i];
@@ -433,7 +417,6 @@ K8.Game = (function () {
       }
     }
 
-    // Atualizar inimigos
     world.enemies.forEach((e) => e.update(dt, world, player));
     for (let i = world.enemies.length - 1; i >= 0; i--) {
       const e = world.enemies[i];
@@ -448,21 +431,24 @@ K8.Game = (function () {
       }
     }
 
-    // Atualizar projeteis
+    // Atualizar projeteis (inclui boneca do Boss Teste)
     for (let i = world.projectiles.length - 1; i >= 0; i--) {
       const p = world.projectiles[i];
       p.life -= dt;
       if (p.gravity) p.vy += p.gravity * dt;
 
-      // Homing arcano de Lyra
-      if (p.homing && world.enemies.length > 0) {
-        let best = null, bd = 130;
+      if (p.homing && (world.enemies.length > 0 || world.boss)) {
+        let best = null, bd = 150;
         world.enemies.forEach((e) => {
           const d = Math.hypot(e.x - p.x, (e.y - 8) - p.y);
           if (d < bd) { bd = d; best = e; }
         });
+        if (world.boss && world.boss.hp > 0) {
+          const d = Math.hypot(world.boss.x - p.x, (world.boss.y - 14) - p.y);
+          if (d < bd) best = world.boss;
+        }
         if (best) {
-          const ang = Math.atan2((best.y - 8) - p.y, best.x - p.x);
+          const ang = Math.atan2((best.y - 10) - p.y, best.x - p.x);
           p.vx += Math.cos(ang) * 420 * dt;
           p.vy += Math.sin(ang) * 420 * dt;
         }
@@ -473,48 +459,82 @@ K8.Game = (function () {
 
       let remove = p.life <= 0;
 
-      // Impacto no chao (meteoros)
-      if (p.y >= GY) {
-        if (p.aoe) explodeAOE(p.x, GY, p.aoe, p.damage);
-        remove = true;
-      }
+      // Projetil inimigo (Boneca do Boss Careca!)
+      if (!p.fromPlayer) {
+        if (Math.abs(p.x - player.x) < 13 && Math.abs(p.y - (player.y - 12)) < 16) {
+          if (player.shieldTimer > 0) {
+            K8.Audio.play('hammer');
+            world.addText(player.x, player.y - 28, 'BONECA BLOQUEADA!', '#38bdf8');
+          } else if (player.invuln <= 0) {
+            player.hp -= p.damage;
+            player.invuln = 0.65;
+            world.shake = 0.25;
+            K8.Audio.play('playerHit');
+            world.addText(player.x, player.y - 26, '-' + p.damage + ' VIDA', '#f472b6');
+          }
+          world.spawnParticles(p.x, p.y, '#ec4899', 10, 90);
+          remove = true;
+        } else if (p.y >= GY - 2) {
+          world.spawnParticles(p.x, GY - 4, '#f472b6', 8, 70);
+          remove = true;
+        }
+      } else {
+        if (p.y >= GY) {
+          if (p.aoe) explodeAOE(p.x, GY, p.aoe, p.damage);
+          remove = true;
+        }
 
-      if (!remove && p.fromPlayer) {
-        // Acerta inimigos
-        for (const e of world.enemies) {
-          if (Math.abs(e.x - p.x) < 10 && Math.abs((e.y - 7) - p.y) < 12) {
-            if (p.aoe) {
-              explodeAOE(p.x, p.y, p.aoe, p.damage);
-              remove = true;
-              break;
-            } else {
-              e.hp -= p.damage;
-              e.vx = (p.vx >= 0 ? 1 : -1) * 45;
-              world.spawnParticles(p.x, p.y, '#fde047', 4, 55);
-              world.addText(e.x, e.y - 16, '-' + p.damage, '#fca5a5');
-              K8.Audio.play('hit');
-              p.pierce = (p.pierce || 1) - 1;
-              if (p.pierce <= 0) { remove = true; break; }
+        if (!remove) {
+          for (const e of world.enemies) {
+            if (Math.abs(e.x - p.x) < 10 && Math.abs((e.y - 7) - p.y) < 12) {
+              if (p.aoe) {
+                explodeAOE(p.x, p.y, p.aoe, p.damage);
+                remove = true;
+                break;
+              } else {
+                e.hp -= p.damage;
+                e.vx = (p.vx >= 0 ? 1 : -1) * 45;
+                world.spawnParticles(p.x, p.y, '#fde047', 4, 55);
+                world.addText(e.x, e.y - 18, '-' + p.damage, '#fca5a5');
+                K8.Audio.play('hit');
+                p.pierce = (p.pierce || 1) - 1;
+                if (p.pierce <= 0) { remove = true; break; }
+              }
             }
           }
         }
 
-        // Acerta portais
+        // Acerta o Boss Teste
+        if (!remove && world.boss && world.boss.hp > 0) {
+          const b = world.boss;
+          if (Math.abs(b.x - p.x) < 14 && p.y > GY - 30) {
+            if (p.aoe) {
+              explodeAOE(p.x, p.y, p.aoe, p.damage);
+            } else {
+              b.hp -= p.damage;
+              b.hitFlash = 0.1;
+              world.spawnParticles(p.x, p.y, '#fde047', 6, 70);
+              world.addText(b.x, b.y - 32, '-' + p.damage, '#fca5a5');
+              K8.Audio.play('hit');
+            }
+            remove = true;
+          }
+        }
+
         if (!remove) {
           for (const pt of world.portals) {
-            if (!pt.destroyed && Math.abs(pt.x - p.x) < 16 && p.y > GY - 44) {
+            if (!pt.destroyed && Math.abs(pt.x - p.x) < 16 && p.y > GY - 46) {
               pt.hp -= p.damage;
               pt.hitFlash = 0.12;
               K8.Audio.play('portalHit');
               world.spawnParticles(p.x, p.y, '#e879f9', 5, 70);
-              world.addText(pt.x, GY - 42, '-' + p.damage, '#f0abfc');
+              world.addText(pt.x, GY - 48, '-' + p.damage, '#f0abfc');
               remove = true;
               break;
             }
           }
         }
 
-        // Acerta animais (caça)
         if (!remove) {
           for (const a of world.animals) {
             if (Math.abs(a.x - p.x) < 9 && Math.abs((a.y - 5) - p.y) < 10) {
@@ -529,7 +549,6 @@ K8.Game = (function () {
       if (remove) world.projectiles.splice(i, 1);
     }
 
-    // Atualizar moedas (fisica + coleta)
     for (let i = world.coins.length - 1; i >= 0; i--) {
       const c = world.coins[i];
       c.age += dt;
@@ -549,7 +568,6 @@ K8.Game = (function () {
       }
     }
 
-    // Particulas e textos
     for (let i = world.particles.length - 1; i >= 0; i--) {
       const pt = world.particles[i];
       pt.life -= dt;
@@ -565,7 +583,6 @@ K8.Game = (function () {
       if (ft.life <= 0) world.floatingTexts.splice(i, 1);
     }
 
-    // Derrota se jogador perder toda vida
     if (player.hp <= 0) {
       state = 'gameover';
       K8.Audio.play('gameover');
@@ -583,78 +600,97 @@ K8.Game = (function () {
         world.addText(e.x, e.y - 16, '-' + dmg, '#fb923c');
       }
     });
+    if (world.boss && world.boss.hp > 0 && Math.abs(world.boss.x - x) <= radius + 14) {
+      world.boss.hp -= dmg;
+      world.boss.hitFlash = 0.14;
+      world.addText(world.boss.x, world.boss.y - 32, '-' + dmg, '#fb923c');
+    }
     world.portals.forEach((pt) => {
       if (!pt.destroyed && Math.abs(pt.x - x) <= radius + 12) {
         pt.hp -= dmg;
         pt.hitFlash = 0.14;
-        world.addText(pt.x, GY - 42, '-' + dmg, '#f0abfc');
+        world.addText(pt.x, GY - 48, '-' + dmg, '#f0abfc');
       }
     });
   }
 
   // ============================================================
-  // RENDERIZAÇÃO DAS TELAS E HUD 8-BIT
+  // AUXILIARES DE UI NITIDA EM 1280x720 (uiCtx)
   // ============================================================
-  function drawPixelBox(x, y, w, h, bg, border) {
-    ctx.fillStyle = bg || 'rgba(15, 23, 42, 0.88)';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = border || '#facc15';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  function uiBox(x, y, w, h, bg, border, radius) {
+    const r = radius || 6;
+    uiCtx.fillStyle = bg || 'rgba(10, 15, 30, 0.88)';
+    uiCtx.strokeStyle = border || '#facc15';
+    uiCtx.lineWidth = 2;
+    uiCtx.beginPath();
+    uiCtx.roundRect(x, y, w, h, r);
+    uiCtx.fill();
+    uiCtx.stroke();
   }
 
+  function uiText(txt, x, y, size, color, align, weight) {
+    uiCtx.font = `${weight || '700'} ${size}px "Segoe UI", Tahoma, sans-serif`;
+    uiCtx.textAlign = align || 'center';
+    uiCtx.fillStyle = 'rgba(0,0,0,0.85)';
+    uiCtx.fillText(txt, x + 2, y + 2);
+    uiCtx.fillStyle = color || '#f8fafc';
+    uiCtx.fillText(txt, x, y);
+  }
+
+  // ============================================================
+  // RENDERIZAÇÃO DAS TELAS (Mundo 640x360 + UI HD 1280x720)
+  // ============================================================
   function renderTitle() {
-    // Fundo pixelado atmosferico noturno com estrelas e castelo
+    // Mundo 8-bit 640x360
     const grad = ctx.createLinearGradient(0, 0, 0, GY);
-    grad.addColorStop(0, '#090d1e');
-    grad.addColorStop(1, '#261f52');
+    grad.addColorStop(0, '#070b1a');
+    grad.addColorStop(1, '#261d52');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, GY);
 
-    // Estrelas cintilantes
-    for (let i = 0; i < 40; i++) {
-      const sx = (i * 53) % W;
-      const sy = 10 + (i * 29) % 120;
+    for (let i = 0; i < 60; i++) {
+      const sx = (i * 67) % W;
+      const sy = 12 + (i * 37) % 165;
       if (Math.floor(tick * 3 + i) % 3 !== 0) {
-        ctx.fillStyle = 'rgba(255,255,230,0.75)';
+        ctx.fillStyle = 'rgba(255,255,230,0.8)';
         ctx.fillRect(sx, sy, 1, 1);
       }
     }
 
-    // Lua cheia com halo
+    // Lua cheia
     ctx.fillStyle = 'rgba(254,240,138,0.16)';
-    ctx.fillRect(W / 2 - 22, 16, 44, 44);
+    ctx.fillRect(W / 2 - 26, 20, 52, 52);
     ctx.fillStyle = '#fef08a';
-    ctx.fillRect(W / 2 - 14, 24, 28, 28);
+    ctx.fillRect(W / 2 - 16, 30, 32, 32);
     ctx.fillStyle = '#fde047';
-    ctx.fillRect(W / 2 - 10, 28, 20, 20);
+    ctx.fillRect(W / 2 - 11, 35, 22, 22);
 
-    // Montanhas e pinheiros silhueta
+    // Montanhas e floresta
     ctx.fillStyle = '#141736';
-    for (let i = 0; i < 4; i++) {
-      const mx = i * 130 - 10;
+    for (let i = 0; i < 5; i++) {
+      const mx = i * 145 - 20;
       ctx.beginPath();
       ctx.moveTo(mx, GY);
-      ctx.lineTo(mx + 65, GY - 65);
-      ctx.lineTo(mx + 140, GY);
+      ctx.lineTo(mx + 75, GY - 82);
+      ctx.lineTo(mx + 160, GY);
       ctx.closePath();
       ctx.fill();
     }
-    ctx.fillStyle = '#143326';
-    ctx.fillRect(0, GY - 18, W, 18);
+    ctx.fillStyle = '#133124';
+    ctx.fillRect(0, GY - 22, W, 22);
     ctx.fillStyle = '#1e4d2b';
-    ctx.fillRect(0, GY - 5, W, 5);
+    ctx.fillRect(0, GY - 6, W, 6);
 
-    // Fogueira central na tela inicial com halo quente
+    // Fogueira
     const f = Math.floor(tick * 10) % 3;
-    ctx.fillStyle = 'rgba(251,146,60,0.18)';
-    ctx.fillRect(W / 2 - 42, GY - 48, 84, 48);
+    ctx.fillStyle = 'rgba(251,146,60,0.22)';
+    ctx.fillRect(W / 2 - 52, GY - 56, 104, 56);
     ctx.fillStyle = '#ea580c';
-    ctx.fillRect(W / 2 - 6, GY - 14 - f, 12, 10 + f);
+    ctx.fillRect(W / 2 - 7, GY - 15 - f, 14, 11 + f);
     ctx.fillStyle = '#fde047';
-    ctx.fillRect(W / 2 - 3, GY - 10, 6, 6);
+    ctx.fillRect(W / 2 - 3, GY - 11, 6, 7);
 
-    // Desenhar os 4 arquetipos animados ao redor da fogueira
+    // 4 classes + Boss Teste espreitando a direita!
     const previewChars = [
       K8.CLASSES[0].characters[0],
       K8.CLASSES[1].characters[0],
@@ -662,7 +698,7 @@ K8.Game = (function () {
       K8.CLASSES[3].characters[0],
     ];
     previewChars.forEach((ch, idx) => {
-      const px = idx < 2 ? 120 + idx * 58 : 244 + (idx - 2) * 58;
+      const px = idx < 2 ? 150 + idx * 72 : 418 + (idx - 2) * 72;
       const facing = idx < 2 ? 1 : -1;
       const frame = Math.floor(tick * 5 + idx) % 2 === 0 ? 'idle' : 'walk1';
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -670,33 +706,22 @@ K8.Game = (function () {
       K8.Sprites.draw(ctx, 'hero_' + ch.id + '_' + frame, px, GY - 5, facing, 2, 0);
     });
 
-    // Agua refletindo a fogueira e o ceu
+    // Agua refletindo
     ctx.fillStyle = '#081221';
     ctx.fillRect(0, GY, W, H - GY);
     ctx.fillStyle = 'rgba(251,146,60,0.22)';
-    for (let y = 2; y < 34; y += 4) {
-      const wave = Math.round(Math.sin(tick * 4 + y) * 4);
-      ctx.fillRect(W / 2 - 18 + wave, GY + y, 36 - y, 2);
+    for (let y = 2; y < 44; y += 4) {
+      const wave = Math.round(Math.sin(tick * 4 + y) * 5);
+      ctx.fillRect(W / 2 - 22 + wave, GY + y, 44 - y * 0.8, 2);
     }
 
-    // Titulo 8-bit
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 20px monospace';
-    ctx.fillStyle = '#09090b';
-    ctx.fillText('REINO 8-BIT', W / 2 + 2, 78);
-    ctx.fillStyle = '#facc15';
-    ctx.fillText('REINO 8-BIT', W / 2, 76);
+    // Textos nitidos em 1280x720
+    uiText('REINO 8-BIT', UW / 2, 185, 62, '#facc15', 'center', '900');
+    uiText('NOVAS TERRAS  •  4 CLASSES, 8 HERÓIS & BOSS TESTE', UW / 2, 224, 22, '#e2e8f0', 'center', '700');
 
-    ctx.font = 'bold 9px monospace';
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText('NOVAS TERRAS  •  4 CLASSES & 8 HERÓIS', W / 2, 94);
-
-    // Botao iniciar piscante
     if (Math.floor(tick * 2.5) % 2 === 0) {
-      drawPixelBox(W / 2 - 104, 224, 208, 24, '#1e293b', '#facc15');
-      ctx.font = 'bold 9px monospace';
-      ctx.fillStyle = '#fef08a';
-      ctx.fillText('PRESSIONE ENTER OU CLIQUE', W / 2, 239);
+      uiBox(UW / 2 - 220, 610, 440, 52, 'rgba(15, 23, 42, 0.92)', '#facc15', 8);
+      uiText('PRESSIONE ENTER OU CLIQUE PARA JOGAR', UW / 2, 643, 20, '#fef08a', 'center', '800');
     }
   }
 
@@ -704,92 +729,65 @@ K8.Game = (function () {
     ctx.fillStyle = '#070b14';
     ctx.fillRect(0, 0, W, H);
 
-    // Cabecalho
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 11px monospace';
-    ctx.fillStyle = '#facc15';
-    ctx.fillText('ESCOLHA SUA CLASSE E PERSONAGEM', W / 2, 18);
+    uiText('ESCOLHA SUA CLASSE E PERSONAGEM', UW / 2, 48, 30, '#facc15', 'center', '900');
 
-    // Abas das 4 classes
+    // Abas das 4 classes (em coords 1280x720)
     K8.CLASSES.forEach((cls, i) => {
-      const bx = 22 + i * 112;
+      const bx = 60 + i * 295;
       const active = i === selClassIdx;
-      drawPixelBox(bx, 26, 102, 22, active ? '#1e293b' : '#0f172a', active ? cls.color : '#334155');
-      ctx.font = 'bold 8px monospace';
-      ctx.fillStyle = active ? cls.color : '#94a3b8';
-      ctx.fillText(cls.name.toUpperCase(), bx + 51, 40);
+      uiBox(bx, 72, 275, 50, active ? '#1e293b' : '#0f172a', active ? cls.color : '#334155', 6);
+      uiText(cls.name.toUpperCase(), bx + 137, 105, 20, active ? cls.color : '#94a3b8', 'center', '800');
     });
 
     const curCls = K8.CLASSES[selClassIdx];
 
     // Cards dos 2 personagens da classe
     curCls.characters.forEach((ch, ci) => {
-      const cx = 22 + ci * 222;
+      const cx = 60 + ci * 590;
       const active = ci === selCharIdx;
-      drawPixelBox(cx, 54, 214, 134, active ? '#152244' : '#0f172a', active ? '#facc15' : '#334155');
+      uiBox(cx, 142, 570, 360, active ? '#132042' : '#0f172a', active ? '#facc15' : '#334155', 10);
 
-      // Pedestal do boneco
-      ctx.fillStyle = active ? 'rgba(250,204,21,0.14)' : 'rgba(148,163,184,0.08)';
-      ctx.fillRect(cx + 12, 128, 56, 8);
-
-      // Sprite ampliado 3x animado quando selecionado
+      // Pedestal e sprite pixelado 3x no canvas base (coordenadas em 640x360)
+      const px = (cx + 100) / S;
+      const py = 330 / S;
+      ctx.fillStyle = active ? 'rgba(250,204,21,0.16)' : 'rgba(148,163,184,0.08)';
+      ctx.fillRect(px - 26, py - 4, 52, 8);
       const frame = active && Math.floor(tick * 5) % 2 === 1 ? 'walk1' : 'idle';
-      K8.Sprites.draw(ctx, 'hero_' + ch.id + '_' + frame, cx + 40, 132, 1, 3, 0);
+      K8.Sprites.draw(ctx, 'hero_' + ch.id + '_' + frame, px, py, 1, 3, 0);
 
-      ctx.textAlign = 'left';
-      ctx.font = 'bold 8px monospace';
-      ctx.fillStyle = active ? '#fef08a' : '#cbd5e1';
-      ctx.fillText(ch.name, cx + 74, 70);
+      uiText(ch.name, cx + 195, 182, 22, active ? '#fef08a' : '#cbd5e1', 'left', '800');
+      uiText(ch.title, cx + 195, 210, 16, curCls.color, 'left', '700');
 
-      ctx.font = '7px monospace';
-      ctx.fillStyle = curCls.color;
-      ctx.fillText(ch.title, cx + 74, 81);
-
-      // Barras visuais de atributos em portugues
       const stats = [
         ['VIDA', ch.hp / 240, '#ef4444', ch.hp],
         ['DANO', ch.damage / 38, '#f97316', ch.damage],
-        ['VEL ', ch.speed / 130, '#22c55e', ch.speed],
-        ['ALC ', ch.range / 260, '#38bdf8', ch.range],
+        ['VELOC', ch.speed / 130, '#22c55e', ch.speed],
+        ['ALCANCE', ch.range / 260, '#38bdf8', ch.range],
       ];
       stats.forEach(([lbl, pct, col, val], si) => {
-        const sy = 92 + si * 11;
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(lbl, cx + 74, sy + 5);
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(cx + 98, sy, 84, 5);
-        ctx.fillStyle = col;
-        ctx.fillRect(cx + 98, sy, Math.min(84, Math.round(84 * pct)), 5);
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillText(val, cx + 186, sy + 5);
+        const sy = 232 + si * 28;
+        uiText(lbl, cx + 195, sy + 14, 14, '#cbd5e1', 'left', '700');
+        uiCtx.fillStyle = '#1e293b';
+        uiCtx.fillRect(cx + 275, sy + 3, 210, 12);
+        uiCtx.fillStyle = col;
+        uiCtx.fillRect(cx + 275, sy + 3, Math.min(210, Math.round(210 * pct)), 12);
+        uiText(String(val), cx + 500, sy + 14, 14, '#f8fafc', 'left', '700');
       });
 
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillText('ESPECIAL: ' + ch.specialName, cx + 10, 152);
-      ctx.fillStyle = '#94a3b8';
-      const words = ch.specialDesc.split(' ');
-      let l1 = '', l2 = '';
-      words.forEach((w) => {
-        if ((l1 + w).length < 34) l1 += w + ' ';
-        else l2 += w + ' ';
-      });
-      ctx.fillText(l1, cx + 10, 165);
-      ctx.fillText(l2, cx + 10, 176);
+      uiText('ESPECIAL: ' + ch.specialName, cx + 26, 392, 18, '#38bdf8', 'left', '800');
+      uiText(ch.specialDesc, cx + 26, 424, 15, '#cbd5e1', 'left', '600');
+      if (active) {
+        uiText('✓ SELECIONADO', cx + 544, 482, 14, '#facc15', 'right', '800');
+      }
     });
 
-    // Rodape controles + objetivo
-    drawPixelBox(22, 194, 436, 38, '#0f172a', '#475569');
-    ctx.textAlign = 'center';
-    ctx.font = '7px monospace';
-    ctx.fillStyle = '#fde047';
-    ctx.fillText('OBJETIVO: Evolua a Fogueira, recrute aldeões, erga muralhas e destrua os 2 Portais!', W / 2, 206);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('A/D: Mover | SHIFT: Correr | E/S: Gastar Moeda | ESPAÇO/J: Atacar | K: Especial', W / 2, 222);
+    uiBox(60, 522, 1160, 96, '#0f172a', '#475569', 8);
+    uiText('OBJETIVO: Evolua a Fogueira, recrute aldeões, erga muralhas e destrua os 2 Portais!', UW / 2, 554, 17, '#fde047', 'center', '700');
+    uiText('A/D: Mover  |  SHIFT: Correr  |  E / S: Construir e Recrutar  |  ESPAÇO / J: Atacar  |  K: Especial  |  B: Boss Teste', UW / 2, 584, 15, '#cbd5e1', 'center', '600');
+    uiText('Use as setas ←/→ para trocar de classe e ↑/↓ para alternar o personagem', UW / 2, 608, 13, '#94a3b8', 'center', '600');
 
-    drawPixelBox(W / 2 - 84, 239, 168, 22, '#15803d', '#facc15');
-    ctx.font = 'bold 9px monospace';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText('INICIAR AVENTURA [ENTER]', W / 2, 253);
+    uiBox(UW / 2 - 190, 636, 380, 54, '#15803d', '#facc15', 8);
+    uiText('INICIAR AVENTURA [ENTER]', UW / 2, 670, 21, '#ffffff', 'center', '900');
   }
 
   function renderPlay() {
@@ -802,176 +800,163 @@ K8.Game = (function () {
     world.renderStructures(ctx, tick);
     world.renderEntitiesAndEffects(ctx, tick);
     player.render(ctx, world, tick);
-
-    // Prompt de interacao flutuante (moedas estilo Kingdom)
-    const prompt = getNearbyPrompt();
-    if (prompt) {
-      const sx = Math.round(prompt.x - world.cameraX);
-      const sy = Math.round(prompt.y);
-      const bw = Math.max(84, prompt.label.length * 4.6 + 24);
-      drawPixelBox(sx - bw / 2, sy - 22, bw, 20, 'rgba(9,9,11,0.88)', player.coins >= prompt.cost ? '#facc15' : '#ef4444');
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 7px monospace';
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText('[E] ' + prompt.label, sx, sy - 13);
-      // Bolinhas de moeda
-      for (let i = 0; i < Math.min(prompt.cost, 12); i++) {
-        ctx.fillStyle = i < player.coins ? '#fde047' : '#52525b';
-        ctx.fillRect(sx - (Math.min(prompt.cost, 12) * 4) / 2 + i * 4, sy - 8, 3, 3);
-      }
-      if (prompt.cost > 12) {
-        ctx.fillStyle = '#fde047';
-        ctx.fillText('x' + prompt.cost, sx + 30, sy - 5);
-      }
-    }
-
     ctx.restore();
 
     // Agua com reflexo em tempo real!
     world.renderWaterReflection(ctx, canvas, tick);
 
-    // HUD 8-bit superior
+    // Textos flutuantes nitidos em 1280x720 (uiCtx)
+    world.floatingTexts.forEach((ft) => {
+      const sx = (ft.x - world.cameraX) * S;
+      const sy = ft.y * S;
+      if (sx < -80 || sx > UW + 80) return;
+      uiText(ft.text, sx, sy, 16, ft.color, 'center', '800');
+    });
+
+    // Prompt de interacao flutuante nitido
+    const prompt = getNearbyPrompt();
+    if (prompt) {
+      const sx = (prompt.x - world.cameraX) * S;
+      const sy = prompt.y * S;
+      const bw = Math.max(210, prompt.label.length * 10 + 56);
+      uiBox(sx - bw / 2, sy - 58, bw, 50, 'rgba(9,9,11,0.92)', player.coins >= prompt.cost ? '#facc15' : '#ef4444', 6);
+      uiText('[E] ' + prompt.label, sx, sy - 33, 15, '#f8fafc', 'center', '700');
+
+      const dots = Math.min(prompt.cost, 12);
+      const startX = sx - (dots * 12) / 2;
+      for (let i = 0; i < dots; i++) {
+        uiCtx.fillStyle = i < player.coins ? '#fde047' : '#52525b';
+        uiCtx.fillRect(startX + i * 12, sy - 21, 8, 8);
+      }
+      if (prompt.cost > 12) {
+        uiText('x' + prompt.cost, sx + dots * 6 + 18, sy - 13, 13, '#fde047', 'left', '800');
+      }
+    }
+
     renderHUD();
 
-    // Banner central de eventos
+    // Barra do Boss Teste quando ativo!
+    if (world.boss && world.boss.hp > 0) {
+      const b = world.boss;
+      uiBox(UW / 2 - 260, 626, 520, 66, 'rgba(9, 20, 14, 0.92)', '#4ade80', 8);
+      uiText('BOSS TESTE: ' + b.name + '  (' + Math.ceil(b.hp) + '/' + b.maxHp + ')', UW / 2, 650, 17, '#86efac', 'center', '800');
+      uiCtx.fillStyle = '#1e293b';
+      uiCtx.fillRect(UW / 2 - 230, 662, 460, 16);
+      uiCtx.fillStyle = '#22c55e';
+      uiCtx.fillRect(UW / 2 - 230, 662, Math.max(0, Math.round(460 * (b.hp / b.maxHp))), 16);
+      uiCtx.strokeStyle = '#14532d';
+      uiCtx.lineWidth = 2;
+      uiCtx.strokeRect(UW / 2 - 230, 662, 460, 16);
+    }
+
     if (bannerTimer > 0) {
-      drawPixelBox(W / 2 - 140, 44, 280, 18, 'rgba(9,9,11,0.85)', '#facc15');
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 7px monospace';
-      ctx.fillStyle = '#fef08a';
-      ctx.fillText(bannerText, W / 2, 56);
+      uiBox(UW / 2 - 360, 102, 720, 44, 'rgba(9,9,11,0.88)', '#facc15', 8);
+      uiText(bannerText, UW / 2, 130, 18, '#fef08a', 'center', '800');
     }
 
     if (state === 'pause') {
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(0, 0, W, H);
-      drawPixelBox(W / 2 - 90, H / 2 - 30, 180, 60, '#0f172a', '#facc15');
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 11px monospace';
-      ctx.fillStyle = '#facc15';
-      ctx.fillText('JOGO PAUSADO', W / 2, H / 2 - 6);
-      ctx.font = '7px monospace';
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillText('ESC: Continuar  |  R: Reiniciar', W / 2, H / 2 + 14);
+      uiCtx.fillStyle = 'rgba(0,0,0,0.62)';
+      uiCtx.fillRect(0, 0, UW, UH);
+      uiBox(UW / 2 - 220, UH / 2 - 80, 440, 160, '#0f172a', '#facc15', 10);
+      uiText('JOGO PAUSADO', UW / 2, UH / 2 - 20, 28, '#facc15', 'center', '900');
+      uiText('ESC: Continuar  |  R: Trocar Herói', UW / 2, UH / 2 + 28, 17, '#e2e8f0', 'center', '600');
     }
   }
 
   function renderHUD() {
     // Painel esquerdo: Heroi, Vida, Especial, Stamina
-    drawPixelBox(6, 5, 146, 33, 'rgba(9,9,11,0.78)', player.cls.color);
-    ctx.textAlign = 'left';
-    ctx.font = 'bold 7px monospace';
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(player.char.name.split(',')[0] + ' (' + player.cls.name + ')', 11, 14);
+    uiBox(14, 12, 340, 80, 'rgba(9,9,11,0.82)', player.cls.color, 8);
+    uiText(player.char.name.split(',')[0] + ' (' + player.cls.name + ')', 26, 33, 16, '#f8fafc', 'left', '800');
 
-    // Barra HP
-    ctx.fillStyle = '#27272a';
-    ctx.fillRect(11, 17, 92, 5);
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(11, 17, Math.max(0, Math.round(92 * (player.hp / player.maxHp))), 5);
-    ctx.font = '6px monospace';
-    ctx.fillStyle = '#fff';
-    ctx.fillText(Math.ceil(player.hp) + '/' + player.maxHp, 107, 22);
+    // Barra VIDA
+    uiCtx.fillStyle = '#27272a';
+    uiCtx.fillRect(26, 42, 210, 13);
+    uiCtx.fillStyle = '#ef4444';
+    uiCtx.fillRect(26, 42, Math.max(0, Math.round(210 * (player.hp / player.maxHp))), 13);
+    uiText(Math.ceil(player.hp) + '/' + player.maxHp, 246, 53, 13, '#ffffff', 'left', '700');
 
     // Barra Especial
     const specReady = player.specCd <= 0;
     const specPct = specReady ? 1 : 1 - player.specCd / player.char.specialCooldown;
-    ctx.fillStyle = '#27272a';
-    ctx.fillRect(11, 25, 62, 4);
-    ctx.fillStyle = specReady ? '#38bdf8' : '#64748b';
-    ctx.fillRect(11, 25, Math.round(62 * specPct), 4);
-    ctx.fillStyle = specReady ? '#38bdf8' : '#94a3b8';
-    ctx.fillText(specReady ? '[K] PRONTO' : Math.ceil(player.specCd) + 's', 77, 29);
+    uiCtx.fillStyle = '#27272a';
+    uiCtx.fillRect(26, 61, 140, 9);
+    uiCtx.fillStyle = specReady ? '#38bdf8' : '#64748b';
+    uiCtx.fillRect(26, 61, Math.round(140 * specPct), 9);
+    uiText(specReady ? '[K] ESPECIAL PRONTO' : 'ESP: ' + Math.ceil(player.specCd) + 's', 176, 70, 12, specReady ? '#38bdf8' : '#94a3b8', 'left', '700');
 
     // Stamina
-    ctx.fillStyle = '#27272a';
-    ctx.fillRect(11, 32, 62, 2);
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(11, 32, Math.round(62 * (player.stamina / player.maxStamina)), 2);
+    uiCtx.fillStyle = '#27272a';
+    uiCtx.fillRect(26, 76, 140, 5);
+    uiCtx.fillStyle = '#facc15';
+    uiCtx.fillRect(26, 76, Math.round(140 * (player.stamina / player.maxStamina)), 5);
 
     // Painel central: Dia + Minimapa do Reino
-    drawPixelBox(W / 2 - 74, 5, 148, 33, 'rgba(9,9,11,0.78)', '#475569');
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 7px monospace';
-    ctx.fillStyle = world.isNight ? (world.isBloodMoon ? '#f43f5e' : '#93c5fd') : '#fde047';
+    uiBox(UW / 2 - 175, 12, 350, 80, 'rgba(9,9,11,0.82)', '#475569', 8);
+    const phaseColor = world.isNight ? (world.isBloodMoon ? '#f43f5e' : '#93c5fd') : '#fde047';
     const phaseTxt = world.isNight ? (world.isBloodMoon ? 'LUA DE SANGUE' : 'NOITE') : 'DIA';
-    ctx.fillText('DIA ' + world.day + ' • ' + phaseTxt, W / 2, 14);
+    uiText('DIA ' + world.day + '  •  ' + phaseTxt, UW / 2, 33, 16, phaseColor, 'center', '800');
 
-    // Minimapa
-    const mx = W / 2 - 64, my = 20, mw = 128;
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(mx, my, mw, 8);
+    const mx = UW / 2 - 150, my = 43, mw = 300;
+    uiCtx.fillStyle = '#1e293b';
+    uiCtx.fillRect(mx, my, mw, 18);
     const toMap = (wx) => mx + Math.round((wx / K8.CONFIG.WORLD_WIDTH) * mw);
-    // Base
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(toMap(world.base.x) - 1, my + 1, 3, 6);
-    // Muralhas
+    uiCtx.fillStyle = '#facc15';
+    uiCtx.fillRect(toMap(world.base.x) - 3, my + 2, 6, 14);
     world.walls.forEach((wl) => {
       if (wl.level > 0 && wl.hp > 0) {
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(toMap(wl.x), my + 2, 1, 4);
+        uiCtx.fillStyle = '#cbd5e1';
+        uiCtx.fillRect(toMap(wl.x) - 1, my + 4, 3, 10);
       }
     });
-    // Portais
     world.portals.forEach((pt) => {
       if (!pt.destroyed) {
-        ctx.fillStyle = '#d946ef';
-        ctx.fillRect(toMap(pt.x) - 1, my + 1, 3, 6);
+        uiCtx.fillStyle = '#d946ef';
+        uiCtx.fillRect(toMap(pt.x) - 3, my + 2, 6, 14);
       }
     });
-    // Jogador
-    ctx.fillStyle = '#4ade80';
-    ctx.fillRect(toMap(player.x) - 1, my, 2, 8);
+    if (world.boss && world.boss.hp > 0) {
+      uiCtx.fillStyle = '#22c55e';
+      uiCtx.fillRect(toMap(world.boss.x) - 3, my + 1, 6, 16);
+    }
+    uiCtx.fillStyle = '#38bdf8';
+    uiCtx.fillRect(toMap(player.x) - 2, my, 4, 18);
 
-    // Barra de tempo do dia
-    ctx.fillStyle = '#09090b';
-    ctx.fillRect(mx, 31, mw, 3);
-    ctx.fillStyle = world.isNight ? '#818cf8' : '#fbbf24';
-    ctx.fillRect(mx, 31, Math.round(mw * world.timeOfDay), 3);
+    uiCtx.fillStyle = '#09090b';
+    uiCtx.fillRect(mx, 69, mw, 7);
+    uiCtx.fillStyle = world.isNight ? '#818cf8' : '#fbbf24';
+    uiCtx.fillRect(mx, 69, Math.round(mw * world.timeOfDay), 7);
 
     // Painel direito: Moedas & Exercito
-    drawPixelBox(W - 152, 5, 146, 33, 'rgba(9,9,11,0.78)', '#eab308');
-    ctx.textAlign = 'left';
-    ctx.font = 'bold 8px monospace';
-    ctx.fillStyle = '#fef08a';
-    ctx.fillText('MOEDAS: ' + player.coins, W - 146, 15);
+    uiBox(UW - 354, 12, 340, 80, 'rgba(9,9,11,0.82)', '#eab308', 8);
+    uiText('MOEDAS: ' + player.coins, UW - 340, 34, 18, '#fef08a', 'left', '800');
 
     const cnt = { idle: 0, archer: 0, builder: 0, knight: 0 };
     world.villagers.forEach((v) => cnt[v.role]++);
-    ctx.font = '6px monospace';
-    ctx.fillStyle = '#4ade80';
-    ctx.fillText('ARQ:' + cnt.archer, W - 146, 26);
-    ctx.fillStyle = '#facc15';
-    ctx.fillText('CON:' + cnt.builder, W - 110, 26);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText('CAV:' + cnt.knight, W - 74, 26);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('ALD:' + cnt.idle, W - 38, 26);
+    uiText('ARQ: ' + cnt.archer, UW - 340, 56, 13, '#4ade80', 'left', '700');
+    uiText('CON: ' + cnt.builder, UW - 260, 56, 13, '#facc15', 'left', '700');
+    uiText('CAV: ' + cnt.knight, UW - 180, 56, 13, '#38bdf8', 'left', '700');
+    uiText('ALD: ' + cnt.idle, UW - 100, 56, 13, '#cbd5e1', 'left', '700');
 
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText('[M] Som: ' + (K8.Audio.isMuted() ? 'DESL' : 'LIG') + '   [ESC] Pausa', W - 146, 34);
+    uiText('[B] Boss Teste  •  [M] Som: ' + (K8.Audio.isMuted() ? 'DESL' : 'LIG') + '  •  [ESC] Pausa', UW - 340, 77, 12, '#94a3b8', 'left', '600');
   }
 
   function renderEnd(isWin) {
-    ctx.fillStyle = 'rgba(9, 9, 11, 0.88)';
-    ctx.fillRect(0, 0, W, H);
-    drawPixelBox(W / 2 - 150, H / 2 - 58, 300, 116, '#0f172a', isWin ? '#facc15' : '#ef4444');
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 14px monospace';
-    ctx.fillStyle = isWin ? '#facc15' : '#ef4444';
-    ctx.fillText(isWin ? 'REINO LIBERTADO!' : 'A COROA CAIU...', W / 2, H / 2 - 28);
-
-    ctx.font = '8px monospace';
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(
+    uiCtx.fillStyle = 'rgba(9, 9, 11, 0.85)';
+    uiCtx.fillRect(0, 0, UW, UH);
+    uiBox(UW / 2 - 360, UH / 2 - 130, 720, 260, '#0f172a', isWin ? '#facc15' : '#ef4444', 12);
+    uiText(isWin ? 'REINO LIBERTADO!' : 'A COROA CAIU...', UW / 2, UH / 2 - 55, 34, isWin ? '#facc15' : '#ef4444', 'center', '900');
+    uiText(
       isWin
         ? 'Você destruiu os Portais da Ganância em ' + world.day + ' dias!'
         : 'Você sobreviveu por ' + world.day + ' dias com ' + player.char.name + '.',
-      W / 2,
-      H / 2 - 4
+      UW / 2,
+      UH / 2 + 5,
+      20,
+      '#e2e8f0',
+      'center',
+      '600'
     );
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText('Pressione ENTER ou R para escolher outro herói', W / 2, H / 2 + 24);
+    uiText('Pressione ENTER ou R para escolher outro herói', UW / 2, UH / 2 + 65, 17, '#94a3b8', 'center', '700');
   }
 
   // ============================================================
@@ -990,6 +975,8 @@ K8.Game = (function () {
 
     if (state === 'play') updatePlay(dt);
 
+    uiCtx.clearRect(0, 0, UW, UH);
+
     if (state === 'title') renderTitle();
     else if (state === 'select') renderSelect();
     else if (state === 'play' || state === 'pause') renderPlay();
@@ -1000,24 +987,22 @@ K8.Game = (function () {
   }
 
   function handleSelectClick(mx, my) {
-    // Clique nas abas de classe
-    if (my >= 30 && my <= 52) {
+    // Coordenadas em 1280x720
+    if (my >= 72 && my <= 122) {
       K8.CLASSES.forEach((_, i) => {
-        const bx = 22 + i * 112;
-        if (mx >= bx && mx <= bx + 102) {
+        const bx = 60 + i * 295;
+        if (mx >= bx && mx <= bx + 275) {
           selClassIdx = i;
           selCharIdx = 0;
           K8.Audio.play('select');
         }
       });
     }
-    // Clique nos cards de personagem
-    if (my >= 60 && my <= 188) {
-      if (mx >= 22 && mx <= 236) { selCharIdx = 0; K8.Audio.play('select'); }
-      if (mx >= 244 && mx <= 458) { selCharIdx = 1; K8.Audio.play('select'); }
+    if (my >= 142 && my <= 502) {
+      if (mx >= 60 && mx <= 630) { selCharIdx = 0; K8.Audio.play('select'); }
+      if (mx >= 650 && mx <= 1220) { selCharIdx = 1; K8.Audio.play('select'); }
     }
-    // Clique no botao iniciar
-    if (my >= 236 && mx >= W / 2 - 80 && mx <= W / 2 + 80) {
+    if (my >= 630 && mx >= UW / 2 - 190 && mx <= UW / 2 + 190) {
       startNewGame();
     }
   }
@@ -1028,6 +1013,12 @@ K8.Game = (function () {
     canvas.height = H;
     ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
+
+    uiCanvas = document.getElementById('uiCanvas');
+    uiCanvas.width = UW;
+    uiCanvas.height = UH;
+    uiCtx = uiCanvas.getContext('2d');
+
     K8.Sprites.init();
 
     window.addEventListener('keydown', (e) => {
@@ -1067,6 +1058,8 @@ K8.Game = (function () {
       if (state === 'play') {
         if (e.code === 'KeyE' || e.code === 'KeyS' || e.code === 'ArrowDown') {
           input.interactPressed = true;
+        } else if (e.code === 'KeyB') {
+          spawnTestBoss();
         } else if (e.code === 'Escape') {
           state = 'pause';
         }
@@ -1085,8 +1078,8 @@ K8.Game = (function () {
     canvas.addEventListener('mousedown', (e) => {
       K8.Audio.unlock();
       const rect = canvas.getBoundingClientRect();
-      const mx = ((e.clientX - rect.left) / rect.width) * W;
-      const my = ((e.clientY - rect.top) / rect.height) * H;
+      const mx = ((e.clientX - rect.left) / rect.width) * UW;
+      const my = ((e.clientY - rect.top) / rect.height) * UH;
 
       if (state === 'title') {
         state = 'select';
@@ -1113,7 +1106,7 @@ K8.Game = (function () {
     requestAnimationFrame(loop);
   }
 
-  return { init };
+  return { init, spawnTestBoss };
 })();
 
 window.addEventListener('DOMContentLoaded', () => {
