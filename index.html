@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reino 8-Bit: Novas Terras</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background: #04060c;
+      color: #f8fafc;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      overflow: hidden;
+    }
+    .frame {
+      border: 4px solid #334155;
+      box-shadow: 0 0 42px rgba(250, 204, 21, 0.18), 0 0 0 2px #0f172a;
+      background: #000;
+      position: relative;
+      width: min(96vw, calc(86vh * 16 / 9));
+      aspect-ratio: 16 / 9;
+    }
+    #gameCanvas, #uiCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #gameCanvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      z-index: 1;
+    }
+    #uiCanvas {
+      z-index: 2;
+      pointer-events: none;
+    }
+    .toolbar {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .btn {
+      background: #0f172a;
+      color: #fde047;
+      border: 2px solid #475569;
+      border-radius: 4px;
+      padding: 6px 14px;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .btn:hover {
+      border-color: #facc15;
+      background: #1e293b;
+    }
+    .btn-boss {
+      color: #86efac;
+      border-color: #16a34a;
+    }
+    .btn-boss:hover {
+      border-color: #4ade80;
+      background: #14532d;
+    }
+  </style>
+</head>
+<body>
+  <div class="frame" id="gameFrame">
+    <canvas id="gameCanvas" width="640" height="360"></canvas>
+    <canvas id="uiCanvas" width="1280" height="720"></canvas>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn" id="btnFullscreen">TELA CHEIA [F11]</button>
+    <button class="btn" id="btnMute">SOM: LIGADO [M]</button>
+    <button class="btn btn-boss" id="btnBoss">INVOCAR BOSS TESTE [B]</button>
+    <span>Controles: A/D Mover • Shift Correr • E/S Construir • Espaço/J Atacar • K Especial</span>
+  </div>
+
+  <script src="src/data.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/sprites.js"></script>
+  <script src="src/world.js"></script>
+  <script src="src/entities.js"></script>
+  <script src="src/game.js"></script>
+  <script>
+    document.getElementById('btnFullscreen').addEventListener('click', () => {
+      const el = document.getElementById('gameFrame');
+      if (!document.fullscreenElement) {
+        el.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+    const muteBtn = document.getElementById('btnMute');
+    muteBtn.addEventListener('click', () => {
+      const muted = K8.Audio.toggleMute();
+      muteBtn.textContent = 'SOM: ' + (muted ? 'DESLIGADO' : 'LIGADO') + ' [M]';
+    });
+    document.getElementById('btnBoss').addEventListener('click', () => {
+      if (K8.Game && K8.Game.spawnTestBoss) K8.Game.spawnTestBoss();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyM') {
+        setTimeout(() => {
+          muteBtn.textContent = 'SOM: ' + (K8.Audio.isMuted() ? 'DESLIGADO' : 'LIGADO') + ' [M]';
+        }, 10);
+      }
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+    });
+  </script>
+</body>
+</html>
