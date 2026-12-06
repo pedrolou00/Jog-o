@@ -46,31 +46,57 @@
       z-index: 2;
       pointer-events: none;
     }
+    .crt-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      display: none;
+      background:
+        repeating-linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0) 0px,
+          rgba(0, 0, 0, 0) 2px,
+          rgba(0, 0, 0, 0.24) 3px,
+          rgba(0, 0, 0, 0.24) 4px
+        ),
+        radial-gradient(circle at center, rgba(0,0,0,0) 62%, rgba(0,0,0,0.45) 100%);
+    }
+    .frame.crt-active .crt-overlay {
+      display: block;
+    }
     .toolbar {
       margin-top: 10px;
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       align-items: center;
       justify-content: center;
       font-size: 13px;
       color: #cbd5e1;
+      max-width: 96vw;
     }
     .btn {
       background: #0f172a;
       color: #fde047;
       border: 2px solid #475569;
-      border-radius: 4px;
-      padding: 6px 14px;
+      border-radius: 6px;
+      padding: 6px 13px;
       font-family: inherit;
       font-weight: 700;
       font-size: 12px;
       cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
     }
     .btn:hover {
       border-color: #facc15;
       background: #1e293b;
+      transform: translateY(-1px);
+    }
+    .btn-crt.active {
+      color: #38bdf8;
+      border-color: #38bdf8;
+      background: #0c2340;
     }
     .btn-boss {
       color: #86efac;
@@ -86,11 +112,13 @@
   <div class="frame" id="gameFrame">
     <canvas id="gameCanvas" width="640" height="360"></canvas>
     <canvas id="uiCanvas" width="1280" height="720"></canvas>
+    <div class="crt-overlay" id="crtOverlay"></div>
   </div>
 
   <div class="toolbar">
     <button class="btn" id="btnFullscreen">TELA CHEIA [F11]</button>
     <button class="btn" id="btnMute">SOM: LIGADO [M]</button>
+    <button class="btn btn-crt" id="btnCrt">CRT: DESLIGADO [C]</button>
     <button class="btn" id="btnSettings">CONFIGS [O]</button>
     <button class="btn btn-boss" id="btnBoss">INVOCAR BOSS TESTE [B]</button>
     <span>A/D Mover • Shift Correr • E/S Construir • Espaço/J Atacar • K Especial • F Diálogo</span>
@@ -133,6 +161,9 @@
       K8.Audio.toggleMute();
       if (K8.UI && K8.UI.Settings) K8.UI.Settings.syncButtons();
     });
+    document.getElementById('btnCrt').addEventListener('click', () => {
+      if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleCrt();
+    });
     document.getElementById('btnSettings').addEventListener('click', () => {
       if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleOpen();
     });
@@ -144,6 +175,9 @@
         setTimeout(() => {
           if (K8.UI && K8.UI.Settings) K8.UI.Settings.syncButtons();
         }, 10);
+      }
+      if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleCrt();
       }
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault();
