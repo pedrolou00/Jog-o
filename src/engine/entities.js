@@ -118,8 +118,8 @@ K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, 
 
   if (world.boss && world.boss.hp > 0) {
     const b = world.boss;
-    if (b.x >= minX - 10 && b.x <= maxX + 10 && !b.hitCool) {
-      b.hp -= dmg;
+    const reach = b.tankMode ? 25 : 10;
+    if (b.x >= minX - reach && b.x <= maxX + reach && !b.hitCool && b.takeDamage(dmg, world)) {
       b.vx = this.dir * (knockback * 0.35);
       b.hitCool = 0.16;
       b.hitFlash = 0.12;
@@ -210,8 +210,7 @@ K8.Player.prototype.performSpecial = function (world) {
         world.addText(e.x, e.y - 16, 'CONGELADO', '#38bdf8');
       }
     });
-    if (world.boss && world.boss.hp > 0 && Math.abs(world.boss.x - this.x) < 125) {
-      world.boss.hp -= 30;
+    if (world.boss && Math.abs(world.boss.x - this.x) < 125 && world.boss.takeDamage(30, world)) {
       world.boss.frozenTimer = 2.5;
       world.boss.hitFlash = 0.15;
       world.addText(world.boss.x, world.boss.y - 34, '-30 CONGELADO', '#38bdf8');
@@ -280,8 +279,7 @@ K8.Player.prototype.performSpecial = function (world) {
         e.vx = (e.x >= this.x ? 1 : -1) * 140;
       }
     });
-    if (world.boss && world.boss.hp > 0 && Math.abs(world.boss.x - this.x) < 110) {
-      world.boss.hp -= 35;
+    if (world.boss && Math.abs(world.boss.x - this.x) < 110 && world.boss.takeDamage(35, world)) {
       world.boss.frozenTimer = 1.6;
       world.boss.hitFlash = 0.15;
       world.addText(world.boss.x, world.boss.y - 34, '-35', '#fbbf24');
@@ -654,12 +652,44 @@ K8.Boss = function (x) {
   this.throwCd = 1.4;
   this.throwAnim = 0;
   this.throwWindup = 0;
+  this.tankMode = false;
+  this.tankIntro = 0;
   this.hitFlash = 0;
   this.hitCool = 0;
   this.frozenTimer = 0;
 };
 
+K8.Boss.prototype.beginTankPhase = function (world) {
+  if (this.tankMode || this.hp > this.maxHp / 2) return;
+  this.tankMode = true;
+  this.tankIntro = 1.15;
+  this.subtitle = 'Fase 2 • Comandante no Tanque';
+  this.hp = this.maxHp;
+  this.throwWindup = 0;
+  this.throwAnim = 0;
+  this.throwCd = 1.8;
+  this.vx = 0;
+  this.frozenTimer = 0;
+  world.shake = 0.45;
+  world.spawnParticles(this.x, this.y - 8, '#caa581', 24, 100);
+  world.addText(this.x, this.y - 56, 'MODO TANQUE!', '#fbbf24');
+  K8.Events?.emit('boss:tank', { x: this.x });
+};
+
+K8.Boss.prototype.takeDamage = function (amount, world) {
+  if (this.hp <= 0 || this.tankIntro > 0) return false;
+  this.hp -= amount;
+  this.beginTankPhase(world);
+  return true;
+};
+
 K8.Boss.prototype.update = function (dt, world, player) {
+  if (this.tankIntro > 0) {
+    this.tankIntro = Math.max(0, this.tankIntro - dt);
+    this.vx = 0;
+    this.frozenTimer = 0;
+    return;
+  }
   if (this.throwCd > 0) this.throwCd -= dt;
   if (this.throwAnim > 0) this.throwAnim -= dt;
   if (this.hitFlash > 0) this.hitFlash -= dt;
@@ -679,7 +709,10 @@ K8.Boss.prototype.update = function (dt, world, player) {
   if (this.throwWindup > 0) {
     this.walking = false;
     this.throwWindup = Math.max(0, this.throwWindup - dt * slow);
-    if (this.throwWindup === 0) this.releaseDoll(world, player);
+    if (this.throwWindup === 0) {
+      if (this.tankMode) this.fireTankShell(world, player);
+      else this.releaseDoll(world, player);
+    }
     return;
   }
 
@@ -695,9 +728,21 @@ K8.Boss.prototype.update = function (dt, world, player) {
   // Arremessa uma boneca na direcao do jogador!
   if (this.throwCd <= 0 && dist < 340) {
     this.throwCd = this.hp < this.maxHp * 0.45 ? 1.45 : 2.1;
-    this.throwWindup = 0.42;
-    world.addText(this.x, this.y - 36, 'LÁ VAI A BONECA!', '#f472b6');
+    this.throwWindup = this.tankMode ? 0.58 : 0.42;
+    world.addText(this.x, this.y - (this.tankMode ? 55 : 36), this.tankMode ? 'PREPARAR… FOGO!' : 'LÁ VAI A BONECA!', '#f472b6');
   }
+};
+
+K8.Boss.prototype.fireTankShell = function (world, player) {
+  this.throwAnim = 0.24;
+  const x = this.x + this.dir * Math.min(32, Math.abs(player.x - this.x) * 0.75);
+  const y = this.y - 27;
+  const dx = player.x - x;
+  const flight = Math.max(0.16, Math.abs(dx) / 270);
+  K8.Audio.play('tankShell');
+  world.shake = 0.22;
+  world.projectiles.push({ fromPlayer: false, kind: 'tankShell', x, y, vx: dx / flight,
+    vy: (player.y - 10 - y) / flight, damage: 22, life: 1.4 });
 };
 
 K8.Boss.prototype.releaseDoll = function (world, player) {
@@ -726,6 +771,15 @@ K8.Boss.prototype.render = function (ctx, world, tick) {
   const sx = Math.round(this.x - cam);
   const sy = Math.round(this.y);
   if (sx < -60 || sx > K8.CONFIG.WIDTH + 60) return;
+
+  if (this.tankMode) {
+    const frame = this.tankIntro > 0.55 ? 'charge' : this.tankIntro > 0 ? 'intro'
+      : this.throwAnim > 0 ? 'fire' : this.hitFlash > 0 ? 'hit'
+        : this.hp <= this.maxHp * 0.23 ? 'burning' : this.walking ? 'charge' : 'idle';
+    const recoil = this.throwAnim > 0 ? this.dir * 2 : 0;
+    K8.Sprites.draw(ctx, 'boss_tank_' + frame, sx - recoil, sy, this.dir, 1, 0);
+    return;
+  }
 
   // Sombra grande no chao
   ctx.fillStyle = 'rgba(0,0,0,0.45)';

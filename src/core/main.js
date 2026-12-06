@@ -287,8 +287,7 @@ K8.Game = (function () {
         world.addText(e.x, e.y - 16, '-' + dmg, '#fb923c');
       }
     });
-    if (world.boss && world.boss.hp > 0 && Math.abs(world.boss.x - x) <= radius + 14) {
-      world.boss.hp -= dmg;
+    if (world.boss && Math.abs(world.boss.x - x) <= radius + (world.boss.tankMode ? 28 : 14) && world.boss.takeDamage(dmg, world)) {
       world.boss.hitFlash = 0.14;
       world.addText(world.boss.x, world.boss.y - 32, '-' + dmg, '#fb923c');
     }
@@ -454,6 +453,7 @@ K8.Game = (function () {
     }
 
     if (world.boss) {
+      world.boss.beginTankPhase(world);
       if (world.boss.hp > 0) {
         world.boss.update(dt, world, player);
       } else {
@@ -556,7 +556,7 @@ K8.Game = (function () {
         if (Math.abs(p.x - player.x) < 13 && Math.abs(p.y - (player.y - 12)) < 16) {
           if (player.shieldTimer > 0) {
             K8.Audio.play('hammer');
-            world.addText(player.x, player.y - 28, 'BONECA BLOQUEADA!', '#38bdf8');
+            world.addText(player.x, player.y - 28, p.kind === 'tankShell' ? 'DISPARO BLOQUEADO!' : 'BONECA BLOQUEADA!', '#38bdf8');
           } else if (player.invuln <= 0) {
             player.hp -= p.damage;
             player.invuln = 0.65;
@@ -564,10 +564,10 @@ K8.Game = (function () {
             K8.Audio.play('playerHit');
             world.addText(player.x, player.y - 26, '-' + p.damage + ' VIDA', '#f472b6');
           }
-          world.spawnParticles(p.x, p.y, '#ec4899', 10, 90);
+          world.spawnParticles(p.x, p.y, p.kind === 'tankShell' ? '#fb923c' : '#ec4899', 10, 90);
           remove = true;
         } else if (p.y >= GY - 2) {
-          world.spawnParticles(p.x, GY - 4, '#f472b6', 8, 70);
+          world.spawnParticles(p.x, GY - 4, p.kind === 'tankShell' ? '#fb923c' : '#f472b6', 8, 70);
           remove = true;
         }
       } else {
@@ -598,11 +598,10 @@ K8.Game = (function () {
 
         if (!remove && world.boss && world.boss.hp > 0) {
           const b = world.boss;
-          if (Math.abs(b.x - p.x) < 14 && p.y > GY - 30) {
+          if (Math.abs(b.x - p.x) < (b.tankMode ? 28 : 14) && p.y > GY - (b.tankMode ? 49 : 30)) {
             if (p.aoe) {
               explodeAOE(p.x, p.y, p.aoe, p.damage);
-            } else {
-              b.hp -= p.damage;
+            } else if (b.takeDamage(p.damage, world)) {
               b.hitFlash = 0.1;
               world.spawnParticles(p.x, p.y, '#fde047', 6, 70);
               world.addText(b.x, b.y - 32, '-' + p.damage, '#fca5a5');

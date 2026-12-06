@@ -13,6 +13,9 @@ K8.Sprites = (function () {
   beastArt.src = 'src/visuals/art/knight-and-beasts.png';
   const approvedArt = new Image();
   approvedArt.src = 'src/visuals/art/theron-and-wildlife.png';
+  const tankArt = new Image();
+  tankArt.src = 'src/visuals/art/commander-tank.png';
+  const tankFrames = { idle: 0, fire: 1, intro: 2, charge: 3, hit: 4, burning: 5 };
   // Source rectangle and standing height in world pixels.
   const illustratedSprites = {
     idle: [0, 0, 112, 130, 21],
@@ -98,6 +101,10 @@ K8.Sprites = (function () {
   }
 
   function drawIllustratedSprite(ctx, key, x, y, facing, scale, bob) {
+    if (key.startsWith('boss_tank_')) {
+      const frame = tankFrames[key.slice('boss_tank_'.length)] ?? 0;
+      return drawArt(ctx, tankArt, [frame % 3 * 144, Math.floor(frame / 3) * 120, 144, 120, 60], x, y, facing, scale, bob, 0);
+    }
     const stride = key.endsWith('_walk1') || key.endsWith('_gallop') ? 1 : key.endsWith('_walk2') ? -1 : 0;
     const base = key.replace(/_walk[12]$/, '');
     const approvedKey = key === 'bird1' || key === 'bird2' ? 'bird' : base.replace(/_idle$/, '');
@@ -821,7 +828,7 @@ K8.Sprites = (function () {
     if (drawIllustratedSprite(ctx, key, x, y, facing, scale || 1, bobY || 0)) return;
     init();
     // Fallback para hero_* se chamado sem sufixo
-    const fallbackKey = key.startsWith('boss_careca_') ? 'boss_careca_idle' : key.replace(/_walk[12]$/, '');
+    const fallbackKey = key.startsWith('boss_careca_') || key.startsWith('boss_tank_') ? 'boss_careca_idle' : key.replace(/_walk[12]$/, '');
     const spr = cache[key] || cache[key + '_idle'] || cache[fallbackKey];
     if (!spr) return;
     const s = scale || 1;

@@ -1298,6 +1298,14 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
       ctx.rotate(angle * (p.vx < 0 ? -1 : 1));
       K8.Sprites.draw(ctx, 'doll', 0, 6, 1, 1, 0);
       ctx.restore();
+    } else if (p.kind === 'tankShell') {
+      const d = Math.sign(p.vx) || 1;
+      ctx.fillStyle = '#f59345';
+      ctx.fillRect(sx - d * 10 - 2, sy, 5, 2);
+      ctx.fillStyle = '#36313b';
+      ctx.fillRect(sx - 4, sy - 2, 8, 5);
+      ctx.fillStyle = '#d1bb87';
+      ctx.fillRect(sx - 3, sy - 1, 6, 2);
     } else if (p.kind === 'arrow' || p.kind === 'bolt') {
       ctx.fillStyle = p.kind === 'bolt' ? '#fb7185' : '#fef08a';
       ctx.fillRect(sx - 4, sy, 8, 1);

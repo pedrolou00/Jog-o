@@ -77,6 +77,8 @@ K8.Story = (function () {
       speakKingdom('Chefe Derrotado', 'O Comandante Careca foi derrotado! Pegue suas moedas!', '#4ade80', 4.5);
     });
 
+    K8.Events.on('boss:tank', () => K8.Dialogues?.playTankIntro());
+
     K8.Events.on('portal:destroyed', (payload) => {
       K8.Dialogues?.playPortalLaugh();
       if (payload && payload.remaining > 0) {

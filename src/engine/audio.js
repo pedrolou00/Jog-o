@@ -155,6 +155,10 @@ K8.Audio = (function () {
       tone(620, 0.09, 'triangle', 0.07, 940);
       tone(880, 0.11, 'square', 0.05, 520, 0.08);
     },
+    tankShell: () => {
+      tone(85, 0.26, 'triangle', 0.13, 36);
+      noise(0.20, 0.10, 480);
+    },
     bossDefeat: () => {
       const notes = [261.63, 329.63, 392, 523.25, 659.25, 783.99];
       notes.forEach((n, i) => tone(n, 0.18, 'square', 0.08, null, i * 0.09));

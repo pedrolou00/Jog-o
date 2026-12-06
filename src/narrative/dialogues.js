@@ -16,7 +16,7 @@ K8.Dialogues = (function () {
     villain: [0.58, 0.86],
   };
   let utterance = null;
-  let portalLaugh = null;
+  const clips = new Map();
   let deferredLine = null;
   let muteCheck = null;
 
@@ -26,14 +26,18 @@ K8.Dialogues = (function () {
     synth.cancel();
   }
 
+  function clipIsPlaying() {
+    return Array.from(clips.values()).some((clip) => !clip.paused && !clip.ended);
+  }
+
   function watchMute() {
     if (muteCheck !== null) return;
     muteCheck = window.setInterval(() => {
       if (K8.Audio?.isMuted()) {
         stopSpeech();
-        portalLaugh?.pause();
+        clips.forEach((clip) => clip.pause());
       }
-      if (!utterance && (!portalLaugh || portalLaugh.paused || portalLaugh.ended)) {
+      if (!utterance && !clipIsPlaying()) {
         window.clearInterval(muteCheck);
         muteCheck = null;
       }
@@ -45,7 +49,7 @@ K8.Dialogues = (function () {
     deferredLine = null;
     const profile = voices[current?.voiceId];
     if (!profile || !synth || !window.SpeechSynthesisUtterance || K8.Audio?.isMuted()) return;
-    if (portalLaugh && !portalLaugh.paused && !portalLaugh.ended) {
+    if (clipIsPlaying()) {
       deferredLine = current;
       return;
     }
@@ -64,18 +68,20 @@ K8.Dialogues = (function () {
     watchMute();
   }
 
-  function playPortalLaugh() {
+  function playClip(file, volume) {
     if (!window.Audio || K8.Audio?.isMuted()) return;
     stopSpeech();
-    if (!portalLaugh) {
-      portalLaugh = new window.Audio('src/narrative/audio/portal-laugh.wav');
-      portalLaugh.volume = 0.85;
-      portalLaugh.onended = () => {
-        if (deferredLine && current === deferredLine) speakCurrent();
+    if (!clips.has(file)) {
+      const clip = new window.Audio('src/narrative/audio/' + file);
+      clip.volume = volume;
+      clip.onended = () => {
+        if (!clipIsPlaying() && deferredLine && current === deferredLine) speakCurrent();
       };
+      clips.set(file, clip);
     }
-    portalLaugh.currentTime = 0;
-    portalLaugh.play().catch(() => {});
+    const clip = clips.get(file);
+    clip.currentTime = 0;
+    clip.play().catch(() => {});
     watchMute();
   }
 
@@ -104,7 +110,7 @@ K8.Dialogues = (function () {
     current = null;
     deferredLine = null;
     stopSpeech();
-    portalLaugh?.pause();
+    clips.forEach((clip) => clip.pause());
   }
 
   function update(dt) {
@@ -125,6 +131,7 @@ K8.Dialogues = (function () {
     clear,
     update,
     getCurrent,
-    playPortalLaugh,
+    playPortalLaugh: () => playClip('portal-laugh.wav', 0.85),
+    playTankIntro: () => playClip('commander-tank.ogg', 1),
   };
 })();
