@@ -24,6 +24,8 @@ K8.Player = function (cls, charDef) {
   this.swingTimer = 0;
   this.swingDuration = 0;
   this.swingDir = 1;
+  this.specialDir = 1;
+  this.kaelShots = [];
   this.walkDistance = 0;
   this.specialPoseTimer = 0;
   this.shieldTimer = 0; // Bram special
@@ -80,6 +82,17 @@ K8.Player.prototype.update = function (dt, input, world) {
   this.walkDistance = (this.walkDistance + Math.abs(this.x - dashStart)) % 144;
   this.y = GY;
   if (dashing) this.damageNearbyMelee(world, this.char.damage * 1.4, 34, 65, true, this.dashHits, dashStart);
+
+  if (this.kaelShots.length) {
+    this.kaelShots = this.kaelShots.filter((shot) => {
+      shot.delay -= dt;
+      if (shot.delay > 0) return true;
+      for (const arrow of shot.arrows) arrow.x += this.x - shot.originX;
+      if (shot.bowSound) K8.Audio.play('bow');
+      world.projectiles.push(...shot.arrows);
+      return false;
+    });
+  }
 
   if (isSprinting && Math.random() < 0.35) {
     world.spawnParticles(this.x - this.dir * 5, GY - 1, '#a8a29e', 1, 22);
@@ -185,8 +198,7 @@ K8.Player.prototype.performAttack = function (world) {
       life: this.char.range / 230,
     });
   } else if (w === 'arrow' || w === 'bolt') {
-    K8.Audio.play('bow');
-    world.projectiles.push({
+    const arrow = {
       fromPlayer: true,
       kind: w,
       x: this.x + this.dir * 8,
@@ -197,7 +209,13 @@ K8.Player.prototype.performAttack = function (world) {
       damage: dmg,
       pierce: w === 'bolt' ? 2 : 1,
       life: 1.1,
-    });
+    };
+    if (this.char.id === 'kael' && !this.mounted && K8.Sprites.hasKaelArt()) {
+      this.kaelShots.push({ delay: this.swingDuration / 2, originX: this.x, bowSound: true, arrows: [arrow] });
+    } else {
+      K8.Audio.play('bow');
+      world.projectiles.push(arrow);
+    }
   } else {
     // Corpo a corpo (Guerreiro / Tank)
     K8.Audio.play(w === 'hammer' || w === 'greatshield' ? 'hammer' : 'slash');
@@ -210,6 +228,7 @@ K8.Player.prototype.performAttack = function (world) {
 K8.Player.prototype.performSpecial = function (world) {
   this.specCd = this.char.specialCooldown;
   this.specialPoseTimer = 0.42;
+  this.specialDir = this.dir;
   K8.Audio.play('special');
   const id = this.char.id;
 
@@ -249,8 +268,9 @@ K8.Player.prototype.performSpecial = function (world) {
   } else if (id === 'kael') {
     // Saraivada Real (6 flechas)
     world.addText(this.x, this.y - 26, 'SARAIVADA REAL!', '#a3e635');
+    const arrows = [];
     for (let i = 0; i < 6; i++) {
-      world.projectiles.push({
+      arrows.push({
         fromPlayer: true,
         kind: 'arrow',
         x: this.x + this.dir * 6,
@@ -262,6 +282,11 @@ K8.Player.prototype.performSpecial = function (world) {
         pierce: 1,
         life: 1.2,
       });
+    }
+    if (!this.mounted && K8.Sprites.hasKaelArt()) {
+      this.kaelShots.push({ delay: this.specialPoseTimer / 2, originX: this.x, arrows });
+    } else {
+      world.projectiles.push(...arrows);
     }
   } else if (id === 'vesper') {
     // Virote Explosivo

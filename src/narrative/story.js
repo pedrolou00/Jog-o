@@ -64,8 +64,8 @@ K8.Story = (function () {
     K8.Events.on('night:started', (payload) => {
       if (payload && payload.isBloodMoon) {
         speakKingdom('Lua de Sangue', 'Os portais pulsam com fúria redobrada esta noite!', '#f43f5e', 4.6);
-        speakHero(activeHero?.quotes?.night, 4.6);
-      }
+        speakHero(activeHero?.quotes?.bloodMoon, 4.6);
+      } else if (payload?.day === 1) speakHero(activeHero?.quotes?.night, 4.6);
     });
 
     K8.Events.on('boss:spawned', () => {
@@ -76,6 +76,7 @@ K8.Story = (function () {
 
     K8.Events.on('boss:defeated', () => {
       speakKingdom('Chefe Derrotado', 'O Comandante Careca foi derrotado! Pegue suas moedas!', '#4ade80', 4.5);
+      speakHero(activeHero?.quotes?.bossDefeated, 4.5);
     });
 
     K8.Events.on('boss:tank', () => K8.Dialogues?.playTankIntro());

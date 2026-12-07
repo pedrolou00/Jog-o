@@ -72,12 +72,14 @@ K8.PlayerRenderer = (function () {
     const hitFlash = player.invuln > 0 && player.dashTimer <= 0 && Math.floor(tick * 20) % 2 === 0;
 
     const moving = Math.abs(player.vx) > 5;
-    const sprinting = Math.abs(player.vx) > 95;
+    const sprinting = Math.abs(player.vx) > player.char.speed * (player.mounted ? 1.38 : 1) * 1.35;
     const stepFrame = moving ? K8.Sprites.walkFrame(tick, sprinting ? 16 : 12) : 'idle';
     const illustrated = K8.Sprites.hasHeroArt(player.char.id);
+    const animatedKael = player.char.id === 'kael' && !player.mounted && K8.Sprites.hasKaelArt();
     const attacking = player.swingTimer > 0;
     const attackProgress = attacking ? 1 - player.swingTimer / (player.swingDuration || 0.22) : 0;
-    const facing = attacking ? player.swingDir || player.dir : player.dir;
+    const volleyPose = animatedKael && player.specialPoseTimer > 0;
+    const facing = volleyPose ? player.specialDir : attacking ? player.swingDir || player.dir : player.dir;
     // O ciclo segue a distância percorrida, sem reiniciar quando o relógio muda.
     const gaitPhase = Math.floor((player.walkDistance || 0) / 6) % 4;
     const bob = moving && stepFrame !== 'idle' && (!illustrated || player.mounted) ? -1 : 0;
@@ -90,6 +92,12 @@ K8.PlayerRenderer = (function () {
       else if (player.dashTimer > 0) heroFrame = 'sprint';
       else if (moving) heroFrame = gait[gaitPhase] || 'ready';
       else heroFrame = 'ready';
+    }
+    if (animatedKael) {
+      if (volleyPose) heroFrame = 'volley' + Math.min(3, Math.floor((1 - player.specialPoseTimer / 0.42) * 4));
+      else if (attacking) heroFrame = 'shot' + Math.min(3, Math.floor(attackProgress * 4));
+      else if (moving) heroFrame = (sprinting ? 'run' : 'walk') + gaitPhase;
+      else heroFrame = 'walk0';
     }
 
     // Poeira 8-bit nos pes / cascos ao correr ou cavalgar
@@ -190,9 +198,10 @@ K8.PlayerRenderer = (function () {
     }
 
     // Arco de golpe corpo a corpo ou brilho de magia
-    if (attacking && illustrated) {
+    // O arco e o clarão do Kael já fazem parte do atlas.
+    if (attacking && illustrated && !animatedKael) {
       renderWeapon(ctx, player.char.id, sx, sy + yOff, facing, attackProgress, player.mounted, player.char.range);
-    } else if (attacking) {
+    } else if (attacking && !illustrated && !animatedKael) {
       if (player.cls.id === 'guerreiro' || player.cls.id === 'tank' || player.cls.id === 'assassino') {
         const frame = Math.min(4, Math.floor(attackProgress * 5));
         for (let part = 0; part <= frame; part++) {

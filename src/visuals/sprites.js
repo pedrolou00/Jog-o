@@ -17,6 +17,8 @@ K8.Sprites = (function () {
   tankArt.src = 'src/visuals/art/commander-tank.png';
   const heroArt = new Image();
   heroArt.src = 'src/visuals/art/hero-poses.png';
+  const kaelArt = new Image();
+  kaelArt.src = 'src/visuals/art/kael-animation.png';
   const heroRows = { ignis: 0, kael: 2, bram: 4, theron: 6, assassino: 8 };
   const heroPoses = { idle: 0, ready: 1, walk1: 2, walk2: 3, attack: 4, special: 5, sprint: 6, mounted: 7 };
   // Escala única por herói, calibrada pela silhueta em pé no quadro ready.
@@ -115,6 +117,21 @@ K8.Sprites = (function () {
 
   function drawIllustratedSprite(ctx, key, x, y, facing, scale, bob) {
     const hero = /^hero_([^_]+)_(\w+)$/.exec(key);
+    if (hero?.[1] === 'kael' && hasKaelArt()) {
+      const pose = /^(walk|run|shot|volley)([0-3])$/.exec(hero[2]);
+      if (pose) {
+        const row = ['walk', 'run', 'shot', 'volley'].indexOf(pose[1]);
+        const pixelScale = (28 / 334) * scale;
+        ctx.save();
+        ctx.translate(x, y + bob);
+        ctx.scale(facing < 0 ? -1 : 1, 1);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(kaelArt, Number(pose[2]) * 420, row * 410, 420, 410,
+          -210 * pixelScale, -400 * pixelScale, 420 * pixelScale, 410 * pixelScale);
+        ctx.restore();
+        return true;
+      }
+    }
     if (hero && hasHeroArt(hero[1])) {
       const alternateStep = hero[2] === 'walk2' && (hero[1] === 'kael' || hero[1] === 'theron');
       const pose = alternateStep ? heroPoses.walk1 : heroPoses[hero[2]] ?? heroPoses.idle;
@@ -169,6 +186,10 @@ K8.Sprites = (function () {
 
   function hasHeroArt(id) {
     return Object.hasOwn(heroRows, id) && Boolean(heroArt.naturalWidth);
+  }
+
+  function hasKaelArt() {
+    return kaelArt.naturalWidth === 1680 && kaelArt.naturalHeight === 1640;
   }
 
   function shadeColor(hex, amt) {
@@ -879,5 +900,5 @@ K8.Sprites = (function () {
     return cache[key] || cache[key + '_idle'] || { w: 20, h: 22 };
   }
 
-  return { init, draw, getSize, walkFrame, hasHeroArt };
+  return { init, draw, getSize, walkFrame, hasHeroArt, hasKaelArt };
 })();
