@@ -1438,10 +1438,13 @@ K8.PennywiseBoss = function (x) {
   this.y = K8.CONFIG.GROUND_Y;
   this.vx = 0;
   this.dir = -1;
-  this.maxHp = 2200;
-  this.hp = 2200;
-  this.speed = 56;
+  this.maxHp = 3500;
+  this.hp = 3500;
+  this.speed = 60;
   this.skillIdx = 0;
+  this.enraged = false;
+  this.comboSkill = null;
+  this.comboRemaining = 0;
   this.actionCd = 1.2;
   this.action = null; // 'grab' | 'balloon' | 'deadlights' | 'dash' | 'bite'
   this.actionTimer = 0;
@@ -1482,7 +1485,7 @@ K8.PennywiseBoss.prototype.speakAndWait = function (voiceName, fallbackSec) {
   }
 };
 
-K8.PennywiseBoss.prototype.startGiantChase = function (world) {
+K8.PennywiseBoss.prototype.startGiantChase = function (world, withVoice = true) {
   this.giantTimer = 3.8;
   this.giantScale = 1.65;
   this.stepSoundCd = 0;
@@ -1491,14 +1494,14 @@ K8.PennywiseBoss.prototype.startGiantChase = function (world) {
     () => {
       this.giantTimer = 0;
       this.giantScale = 1;
-      this.actionCd = 1.1;
+      this.actionCd = this.enraged ? 0.45 : 1.1;
     },
     (dur) => {
       if (this.giantTimer > 0) this.giantTimer = dur;
     }
   );
   world.shake = 0.45;
-  world.addText(this.x, this.y - 54, 'EU VOU TE COMER!', '#ef4444');
+  if (withVoice) world.addText(this.x, this.y - 54, 'EU VOU TE COMER!', '#ef4444');
 };
 
 K8.PennywiseBoss.prototype.beginTankPhase = function () {};
@@ -1632,13 +1635,14 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
   }
   this.y = K8.CONFIG.GROUND_Y;
 
-  // Poder: Crescer gigante e correr rapido atras do jogador fazendo barulho!
+  // Poder: Crescer gigante e correr muito rapido atras do jogador fazendo barulho!
   if (this.giantTimer > 0) {
     this.giantTimer = Math.max(0, this.giantTimer - dt);
     this.giantScale = 1.65;
     this.dir = dx >= 0 ? 1 : -1;
     this.walking = true;
-    this.x += this.dir * 158 * slow * dt;
+    const chaseSpd = this.enraged ? 230 : 195;
+    this.x += this.dir * chaseSpd * slow * dt;
     this.x = Math.max(120, Math.min(K8.CONFIG.WORLD_WIDTH - 120, this.x));
     this.stepSoundCd -= dt;
     if (this.stepSoundCd <= 0) {
@@ -1793,51 +1797,75 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
     return;
   }
 
-  // Movimento perseguindo o jogador
+  // Movimento perseguindo o jogador (muito mais rapido apos sair da ilusao)
   const prevX = this.x;
+  const moveSpd = this.enraged ? 86 : this.speed;
   if (dist > 62) {
-    this.x += this.dir * this.speed * slow * dt;
+    this.x += this.dir * moveSpd * slow * dt;
   }
   this.x = Math.max(120, Math.min(K8.CONFIG.WORLD_WIDTH - 120, this.x));
   this.walking = this.x !== prevX;
 
-  // Faz o proximo golpe e fala ao mesmo tempo (quando terminar a fala anterior)
-  if (this.actionCd <= 0 && dist < 245 && !K8.Dialogues?.isCommanderSpeaking?.()) {
-    const skills = ['leapGrab', 'grab', 'balloon', 'giantChase', 'dash', 'deadlights'];
-    const skill = skills[this.skillIdx % skills.length];
-    this.skillIdx++;
+  // Faz o proximo golpe e fala ao mesmo tempo (apos a ilusao: combos duplos falando so uma vez!)
+  const canRepeatCombo = this.comboRemaining > 0 && this.actionCd <= 0;
+  if ((canRepeatCombo || (this.actionCd <= 0 && !K8.Dialogues?.isCommanderSpeaking?.())) && dist < 265) {
+    let skill;
+    let speakNow = true;
+    if (canRepeatCombo) {
+      skill = this.comboSkill;
+      this.comboRemaining--;
+      speakNow = false; // Na duplicidade fala apenas uma vez
+    } else {
+      const skills = ['leapGrab', 'grab', 'balloon', 'giantChase', 'dash', 'deadlights'];
+      skill = skills[this.skillIdx % skills.length];
+      this.skillIdx++;
+      if (this.enraged && skill !== 'grab' && skill !== 'deadlights') {
+        this.comboSkill = skill;
+        this.comboRemaining = 1;
+      } else {
+        this.comboSkill = null;
+        this.comboRemaining = 0;
+      }
+    }
 
     if (skill === 'leapGrab' && !player.grabbedByBoss) {
       this.dir = dx >= 0 ? 1 : -1;
-      const flight = 0.65;
+      const flight = this.enraged ? 0.52 : 0.65;
       this.leapTimer = flight;
-      this.leapVx = Math.max(-280, Math.min(280, dx / flight));
+      this.leapVx = Math.max(-340, Math.min(340, dx / flight));
       this.leapVy = -0.5 * 720 * flight;
+      this.actionCd = this.comboRemaining > 0 ? 0.28 : (this.enraged ? 0.85 : 1.2);
       K8.Audio.play('pennywiseLeap');
       K8.Audio.play('pennywiseScream');
-      K8.Dialogues?.playPennywiseVoice?.('leap_grab');
-      world.addText(this.x, this.y - 46, 'TE PEGUEI!', '#ef4444');
+      if (speakNow) {
+        K8.Dialogues?.playPennywiseVoice?.('leap_grab');
+        world.addText(this.x, this.y - 46, 'TE PEGUEI!', '#ef4444');
+      }
     } else if (skill === 'giantChase' && !player.grabbedByBoss) {
-      this.startGiantChase(world);
+      this.startGiantChase(world, speakNow);
     } else if (skill === 'grab' && !player.grabbedByBoss && dist > 35 && dist < 225) {
       this.grabState = 'extend';
       this.armReach = 12;
       this.action = 'grab';
       K8.Audio.play('pennywiseLaugh');
-      K8.Dialogues?.playPennywiseVoice?.('grab');
-      world.addText(this.x, this.y - 44, 'EU VOU TE PEGAR!', '#ef4444');
+      if (speakNow) {
+        K8.Dialogues?.playPennywiseVoice?.('grab');
+        world.addText(this.x, this.y - 44, 'EU VOU TE PEGAR!', '#ef4444');
+      }
     } else if (skill === 'balloon') {
       this.action = 'balloon';
-      this.actionTimer = 0.65;
-      this.actionCd = 1.6;
+      this.actionTimer = 0.5;
+      this.actionCd = this.comboRemaining > 0 ? 0.35 : (this.enraged ? 0.95 : 1.6);
       K8.Audio.play('pennywiseLaugh');
-      K8.Dialogues?.playPennywiseVoice?.('balloon');
+      if (speakNow) {
+        K8.Dialogues?.playPennywiseVoice?.('balloon');
+        world.addText(this.x, this.y - 44, 'FLUTUE COM OS BALÕES!', '#ef4444');
+      }
       for (let b = 0; b < 30; b++) {
         const bx = this.x + (Math.random() - 0.5) * 20;
         const by = this.y - 18 - (b % 4) * 5;
         let vx, vy;
         if (b < 14) {
-          // Vao diretamente na direcao do personagem
           const tdx = player.x - bx;
           const tdy = (player.y - 12) - by;
           const len = Math.max(1, Math.hypot(tdx, tdy));
@@ -1845,7 +1873,6 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
           vx = (tdx / len) * spd + (Math.random() - 0.5) * 24;
           vy = (tdy / len) * spd + (Math.random() - 0.5) * 18;
         } else {
-          // Outros voam em linha reta
           const dirSign = b % 2 === 0 ? this.dir : -this.dir;
           vx = dirSign * (115 + Math.random() * 95);
           vy = 0;
@@ -1862,21 +1889,22 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
           life: 4.5 + Math.random() * 0.7,
         });
       }
-      world.addText(this.x, this.y - 44, 'FLUTUE COM OS BALÕES!', '#ef4444');
     } else if (skill === 'dash') {
       this.action = 'dash';
-      this.actionTimer = 0.55;
-      this.actionCd = 1.25;
-      this.vx = this.dir * 220;
+      this.actionTimer = 0.45;
+      this.actionCd = this.comboRemaining > 0 ? 0.25 : (this.enraged ? 0.75 : 1.25);
+      this.vx = this.dir * (this.enraged ? 380 : 330);
       K8.Audio.play('pennywiseGrab');
     } else {
       this.action = 'deadlights';
-      this.actionTimer = 1.25;
-      this.actionCd = 1.5;
+      this.actionTimer = 1.15;
+      this.actionCd = this.enraged ? 0.95 : 1.5;
       K8.Audio.play('pennywiseLaugh');
-      K8.Dialogues?.playPennywiseVoice?.('deadlights');
+      if (speakNow) {
+        K8.Dialogues?.playPennywiseVoice?.('deadlights');
+        world.addText(this.x, this.y - 46, 'LUZES DA MORTE!', '#f87171');
+      }
       world.spawnParticles(this.x, this.y - 20, '#ef4444', 18, 95);
-      world.addText(this.x, this.y - 46, 'LUZES DA MORTE!', '#f87171');
     }
   }
 };

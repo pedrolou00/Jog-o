@@ -180,7 +180,11 @@ K8.Game = (function () {
     state = 'play';
     if (won) {
       K8.Audio.play('marioWin');
-      showBanner('VOCÊ ESCAPOU DO PESADELO! CONTINUE A LUTA!', 3.2);
+      if (world && world.boss && world.boss.isPennywise) {
+        world.boss.enraged = true;
+        world.boss.subtitle = 'A Coisa • Fúria Descontrolada';
+      }
+      showBanner('VOCÊ ESCAPOU DO PESADELO! PENNYWISE ESTÁ FURIOSO!', 3.2);
     } else if (world && world.boss && world.boss.isPennywise) {
       player.hp = 0;
       world.boss.startDevour(player, world);
