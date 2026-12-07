@@ -4,13 +4,7 @@
 window.K8 = window.K8 || {};
 
 K8.PlayerRenderer = (function () {
-  const gaits = {
-    ignis: ['walk1', 'ready', 'walk2', 'ready'],
-    kael: ['walk1', 'ready', 'walk2', 'ready'],
-    bram: ['walk1', 'ready', 'walk2', 'ready'],
-    theron: ['walk1', 'ready', 'walk2', 'ready'],
-    assassino: ['walk1', 'ready', 'walk2', 'ready'],
-  };
+  const gait = ['walk1', 'ready', 'walk2', 'ready'];
 
   function renderWeapon(ctx, id, x, y, facing, progress, mounted, reach) {
     const release = progress < 0.54;
@@ -74,8 +68,8 @@ K8.PlayerRenderer = (function () {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
     ctx.fillRect(sx - (player.mounted ? 9 : 6), sy - 1, player.mounted ? 18 : 12, 2);
 
-    // Piscar se invulneravel
-    if (player.invuln > 0 && player.dashTimer <= 0 && Math.floor(tick * 20) % 2 === 0) return;
+    // Indica invulnerabilidade sem apagar a silhueta do herói.
+    const hitFlash = player.invuln > 0 && player.dashTimer <= 0 && Math.floor(tick * 20) % 2 === 0;
 
     const moving = Math.abs(player.vx) > 5;
     const sprinting = Math.abs(player.vx) > 95;
@@ -94,7 +88,7 @@ K8.PlayerRenderer = (function () {
       else if (attacking) heroFrame = attackProgress < 0.54 ? 'attack' : attackProgress < 0.79 ? 'walk1' : 'ready';
       else if (player.specialPoseTimer > 0) heroFrame = 'special';
       else if (player.dashTimer > 0) heroFrame = 'sprint';
-      else if (moving) heroFrame = gaits[player.char.id][gaitPhase];
+      else if (moving) heroFrame = gait[gaitPhase] || 'ready';
       else heroFrame = 'ready';
     }
 
@@ -131,6 +125,8 @@ K8.PlayerRenderer = (function () {
       ctx.fillRect(capeX - (player.dir > 0 ? 4 : -1), capeY + 5, 3, 2);
     }
 
+    ctx.save();
+    if (hitFlash) ctx.globalAlpha *= 0.68;
     if (player.mounted) {
       const hKey = moving && Math.floor(tick * 12) % 2 === 0 ? 'horse_gallop' : 'horse_idle';
       K8.Sprites.draw(ctx, hKey, sx, sy, facing, 1, bob);
@@ -143,6 +139,7 @@ K8.PlayerRenderer = (function () {
     } else {
       K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + heroFrame, sx, sy, facing, 1, attacking ? 0 : bob);
     }
+    ctx.restore();
 
     // Brilho caracteristico da arma/classe em 8 bits
     const yOff = player.mounted ? saddleOffset + bob : 0;

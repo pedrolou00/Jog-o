@@ -69,6 +69,7 @@ K8.Story = (function () {
     });
 
     K8.Events.on('boss:spawned', () => {
+      K8.Dialogues?.playBossSpawn();
       speakKingdom('Comandante Careca', 'Ha! Vamos ver se vocês aguentam a minha coleção de bonecas!', '#4ade80', 5.5, 'villain');
       speakHero(activeHero?.quotes?.boss, 4.5);
     });

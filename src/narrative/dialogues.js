@@ -175,6 +175,7 @@ K8.Dialogues = (function () {
     update,
     getCurrent,
     playPortalLaugh: () => playClip('portal-laugh.wav', 0.85),
+    playBossSpawn: () => playClip('bolo.ogg', 0.9),
     playTankIntro: () => playClip('commander-tank.ogg', 1),
   };
 })();
