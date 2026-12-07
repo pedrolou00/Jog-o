@@ -58,11 +58,13 @@ K8.PlayerRenderer = (function () {
   }
 
   function render(player, ctx, world, tick) {
+    if (player.eaten) return;
+
     const cam = world.cameraX;
     const sx = Math.round(player.x - cam);
     const sy = Math.round(player.y);
     const groundY = K8.CONFIG.GROUND_Y;
-    const stunned = player.stunTimer > 0 || player.y < groundY - 1;
+    const stunned = player.stunTimer > 0 || player.y < groundY - 1 || player.grabbedByBoss || player.trappedInMouth;
 
     // Sombra em duas camadas no chao
     ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
@@ -137,7 +139,22 @@ K8.PlayerRenderer = (function () {
 
     ctx.save();
     if (hitFlash) ctx.globalAlpha *= 0.68;
-    if (stunned) {
+    if (player.halved) {
+      // Sem metade do corpo, deitado se arrastando no chao!
+      const crawlBob = moving ? Math.round(Math.sin(tick * 10) * 1) : 0;
+      ctx.translate(sx, sy - 6 + crawlBob);
+      ctx.rotate((-Math.PI / 2) * facing);
+      // Recorta apenas a metade superior do corpo (cintura para cima)
+      ctx.beginPath();
+      ctx.rect(-24, -26, 48, 22);
+      ctx.clip();
+      K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, 1, 0);
+      // Corte sangrento na cintura
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-5, -6, 10, 3);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(-4, -5, 8, 2);
+    } else if (stunned) {
       // Personagem deitado voando para cima / caindo atordoado
       ctx.translate(sx, sy - 10);
       ctx.rotate((-Math.PI / 2) * facing);

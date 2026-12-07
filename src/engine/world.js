@@ -1492,6 +1492,15 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
       ctx.fillRect(sx - 4, sy - 2, 8, 5);
       ctx.fillStyle = '#d1bb87';
       ctx.fillRect(sx - 3, sy - 1, 6, 2);
+    } else if (p.kind === 'balloon') {
+      ctx.fillStyle = '#e5e7eb';
+      ctx.fillRect(sx, sy + 4, 1, 7);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(sx - 4, sy - 5, 8, 9);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(sx - 3, sy - 4, 6, 7);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(sx - 2, sy - 3, 2, 2);
     } else if (p.kind === 'bullet') {
       const d = Math.sign(p.vx) || 1;
       ctx.fillStyle = '#fde047';

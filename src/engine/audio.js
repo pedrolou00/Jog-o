@@ -22,6 +22,91 @@ K8.Audio = (function () {
   let activeWildlife = null;
   let bossMusic = null;
   let bossMusicActive = false;
+  let pennywiseTheme = null;
+  let pennywiseThemeActive = false;
+  let pennywiseChaseClip = null;
+  let pennywiseBiteClip = null;
+
+  function syncPennywiseTheme() {
+    if (!pennywiseTheme) return;
+    if (!pennywiseThemeActive || muted || !musicEnabled || marioMode) {
+      pennywiseTheme.pause();
+    } else {
+      pennywiseTheme.play().catch(() => {});
+    }
+  }
+
+  function playPennywiseTheme() {
+    pennywiseThemeActive = true;
+    bossMusicActive = false;
+    if (bossMusic) bossMusic.pause();
+    if (!window.Audio) return;
+    if (!pennywiseTheme) {
+      pennywiseTheme = new window.Audio('src/engine/audio/pennywise-theme.mp3');
+      pennywiseTheme.loop = true;
+      pennywiseTheme.volume = 0.24;
+    }
+    pennywiseTheme.currentTime = 0;
+    syncPennywiseTheme();
+  }
+
+  function stopPennywiseTheme() {
+    pennywiseThemeActive = false;
+    if (!pennywiseTheme) return;
+    pennywiseTheme.pause();
+    pennywiseTheme.currentTime = 0;
+  }
+
+  function playPennywiseBite(onDuration, onEnd) {
+    if (!window.Audio || muted) return false;
+    if (!pennywiseBiteClip) {
+      pennywiseBiteClip = new window.Audio('src/engine/audio/pennywise-bite.mp3');
+      pennywiseBiteClip.volume = 0.85;
+    }
+    pennywiseBiteClip.onloadedmetadata = () => {
+      if (onDuration && Number.isFinite(pennywiseBiteClip.duration) && pennywiseBiteClip.duration > 0) {
+        onDuration(pennywiseBiteClip.duration);
+      }
+    };
+    pennywiseBiteClip.onended = () => {
+      if (onEnd) onEnd();
+    };
+    pennywiseBiteClip.currentTime = 0;
+    if (Number.isFinite(pennywiseBiteClip.duration) && pennywiseBiteClip.duration > 0 && onDuration) {
+      onDuration(pennywiseBiteClip.duration);
+    }
+    pennywiseBiteClip.play().catch(() => {});
+    return true;
+  }
+
+  function playPennywiseChase(onEnd, onDuration) {
+    if (!window.Audio || muted) return false;
+    if (!pennywiseChaseClip) {
+      pennywiseChaseClip = new window.Audio('src/engine/audio/pennywise-chase.mp3');
+      pennywiseChaseClip.volume = 0.92;
+    }
+    pennywiseChaseClip.onloadedmetadata = () => {
+      if (onDuration && Number.isFinite(pennywiseChaseClip.duration) && pennywiseChaseClip.duration > 0) {
+        onDuration(pennywiseChaseClip.duration);
+      }
+    };
+    pennywiseChaseClip.onended = () => {
+      if (onEnd) onEnd();
+    };
+    pennywiseChaseClip.currentTime = 0;
+    if (Number.isFinite(pennywiseChaseClip.duration) && pennywiseChaseClip.duration > 0 && onDuration) {
+      onDuration(pennywiseChaseClip.duration);
+    }
+    pennywiseChaseClip.play().catch(() => {});
+    return true;
+  }
+
+  function stopPennywiseChase() {
+    if (!pennywiseChaseClip) return;
+    pennywiseChaseClip.pause();
+    pennywiseChaseClip.currentTime = 0;
+    pennywiseChaseClip.onended = null;
+  }
 
   function syncBossMusic() {
     if (!bossMusic) return;
@@ -258,16 +343,93 @@ K8.Audio = (function () {
       noise(0.14, 0.13, 3200);
       tone(340, 0.09, 'sawtooth', 0.10, 60);
     },
+    pennywiseLaugh: () => {
+      [420, 580, 380, 640, 320, 240].forEach((f, i) => tone(f, 0.14, 'sawtooth', 0.22, f * 0.68, i * 0.08));
+      tone(95, 0.55, 'sawtooth', 0.22, 58);
+    },
+    pennywiseGrab: () => {
+      tone(175, 0.32, 'sawtooth', 0.26, 52);
+      noise(0.25, 0.22, 1100);
+    },
+    pennywiseBite: () => {
+      if (!playPennywiseBite()) {
+        tone(95, 0.36, 'sawtooth', 0.32, 34);
+        noise(0.32, 0.30, 580);
+      }
+    },
+    pennywiseRoar: () => {
+      tone(130, 0.65, 'sawtooth', 0.30, 48);
+      tone(86, 0.68, 'square', 0.24, 36, 0.04);
+      noise(0.50, 0.24, 780, 0.04);
+    },
+    pennywiseScream: () => {
+      // Grito absurdo e monstruoso ao abrir a boca
+      tone(740, 0.45, 'sawtooth', 0.28, 310);
+      tone(785, 0.45, 'square', 0.22, 290, 0.02);
+      tone(150, 0.55, 'sawtooth', 0.28, 55);
+      noise(0.45, 0.28, 2200);
+    },
+    pennywiseLeap: () => {
+      tone(140, 0.28, 'triangle', 0.24, 420);
+      noise(0.22, 0.20, 1400);
+    },
+    pennywiseStep: () => {
+      tone(75, 0.12, 'triangle', 0.24, 38);
+      noise(0.08, 0.14, 380);
+    },
+    marioJump: () => {
+      tone(330, 0.09, 'square', 0.07, 660);
+    },
+    marioWin: () => {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.16, 'square', 0.08, null, i * 0.11));
+    },
+    balloonPop: () => {
+      noise(0.06, 0.11, 2400);
+      tone(440, 0.05, 'square', 0.07, 140);
+    },
   };
 
-  // Sequenciador chiptune sutil (dia tranquilo / noite tensa)
+  // Sequenciador chiptune sutil (dia tranquilo / noite tensa / mini-game Mario)
   const DAY_MELODY = [261.63, 0, 329.63, 392.0, 0, 440.0, 392.0, 0, 329.63, 293.66, 0, 261.63, 220.0, 0, 246.94, 0];
   const NIGHT_MELODY = [146.83, 0, 0, 174.61, 164.81, 0, 130.81, 0, 146.83, 0, 110.0, 0, 138.59, 0, 110.0, 0];
+  const MARIO_MELODY = [
+    659.25, 659.25, 0, 659.25, 0, 523.25, 659.25, 0,
+    783.99, 0, 0, 0, 392.0, 0, 0, 0,
+    523.25, 0, 0, 392.0, 0, 0, 329.63, 0,
+    0, 440.0, 0, 493.88, 0, 466.16, 440.0, 0,
+  ];
+  let marioMode = false;
+  let marioTimer = null;
+  let marioStep = 0;
+
+  function startMarioMusic() {
+    marioMode = true;
+    bossMusicActive = false;
+    if (bossMusic) bossMusic.pause();
+    if (pennywiseTheme) pennywiseTheme.pause();
+    if (marioTimer) return;
+    marioStep = 0;
+    marioTimer = setInterval(() => {
+      if (muted || !musicEnabled || !marioMode || !ctx || ctx.state !== 'running') return;
+      const freq = MARIO_MELODY[marioStep % MARIO_MELODY.length];
+      marioStep++;
+      if (freq > 0) tone(freq, 0.11, 'square', 0.045);
+    }, 150);
+  }
+
+  function stopMarioMusic() {
+    marioMode = false;
+    if (marioTimer) {
+      clearInterval(marioTimer);
+      marioTimer = null;
+    }
+    syncPennywiseTheme();
+  }
 
   function startMusic() {
     if (musicTimer) return;
     musicTimer = setInterval(() => {
-      if (muted || !musicEnabled || bossMusicActive || !ctx || ctx.state !== 'running') return;
+      if (muted || !musicEnabled || bossMusicActive || pennywiseThemeActive || marioMode || !ctx || ctx.state !== 'running') return;
       const arr = currentMood === 'night' ? NIGHT_MELODY : DAY_MELODY;
       const freq = arr[stepIndex % arr.length];
       stepIndex++;
@@ -280,20 +442,32 @@ K8.Audio = (function () {
   return {
     unlock: ensureCtx,
     play(name) {
+      ensureCtx();
       if (sfx[name]) sfx[name]();
     },
     setMood(mood) {
       currentMood = mood;
     },
     startMusic,
+    startMarioMusic,
+    stopMarioMusic,
     playBossMusic,
     stopBossMusic,
+    playPennywiseTheme,
+    stopPennywiseTheme,
+    playPennywiseChase,
+    stopPennywiseChase,
+    playPennywiseBite,
     updateWildlife,
     stopWildlife,
     toggleMute() {
       muted = !muted;
-      if (muted) stopWildlife();
+      if (muted) {
+        stopWildlife();
+        stopPennywiseChase();
+      }
       syncBossMusic();
+      syncPennywiseTheme();
       return muted;
     },
     isMuted() {
@@ -302,6 +476,7 @@ K8.Audio = (function () {
     toggleMusic() {
       musicEnabled = !musicEnabled;
       syncBossMusic();
+      syncPennywiseTheme();
       return musicEnabled;
     },
     isMusicEnabled() {

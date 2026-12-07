@@ -13,6 +13,10 @@ K8.Sprites = (function () {
   commanderCombatArt.src = 'src/visuals/art/commander-combat.png';
   const commanderArmyArt = new Image();
   commanderArmyArt.src = 'src/visuals/art/commander-army.png';
+  const pennywiseBaseArt = new Image();
+  pennywiseBaseArt.src = 'src/visuals/art/pennywise-base.png';
+  const pennywiseBiteArt = new Image();
+  pennywiseBiteArt.src = 'src/visuals/art/pennywise-bite.png';
   const beastArt = new Image();
   beastArt.src = 'src/visuals/art/knight-and-beasts.png';
   const approvedArt = new Image();
@@ -78,6 +82,22 @@ K8.Sprites = (function () {
     shield_baton: [295, 427, 207, 295, 27, .48],
     shield_advance: [531, 434, 208, 288, 26, .48],
     shield_brace: [761, 466, 236, 260, 24, .48],
+  };
+  const pennywiseBaseFrames = {
+    idle: [67, 34, 234, 342, 40, .42],
+    stalk: [349, 80, 285, 290, 35, .44],
+    dash: [687, 98, 270, 272, 33, .45],
+    cast: [51, 420, 243, 305, 36, .48],
+    deadlights: [347, 393, 320, 332, 39, .50],
+    laugh: [771, 427, 176, 298, 36, .48],
+  };
+  const pennywiseBiteFrames = {
+    bite_open: [68, 47, 214, 329, 38, .44],
+    bite_wide: [381, 40, 224, 336, 39, .44],
+    bite_lunge: [687, 52, 282, 317, 37, .42],
+    bite_roar: [87, 396, 249, 328, 38, .44],
+    bite_chomp: [400, 399, 282, 325, 38, .48],
+    bite_grin: [759, 396, 207, 328, 38, .48],
   };
   const greedArt = {
     greed_greedling: [0,893,132,142,17],
@@ -191,6 +211,14 @@ K8.Sprites = (function () {
     if (villager?.[1] === 'knight') return drawArt(ctx, beastArt, beastFrames.knight, x, y, facing, scale, bob, stride);
     if (villager) return drawArt(ctx, wildlifeArt, illustratedSprites[villager[1]], x, y, facing, scale, bob, stride);
     if (archerWildlife[base]) return drawArt(ctx, wildlifeArt, archerWildlife[base], x, y, facing, scale, bob, stride);
+    if (key.startsWith('pennywise_')) {
+      const sub = key.slice('pennywise_'.length);
+      if (pennywiseBiteFrames[sub]) {
+        return drawArt(ctx, pennywiseBiteArt, pennywiseBiteFrames[sub], x, y, facing, scale, bob, stride);
+      }
+      const frame = pennywiseBaseFrames[sub] || pennywiseBaseFrames.idle;
+      return drawArt(ctx, pennywiseBaseArt, frame, x, y, facing, scale, bob, stride);
+    }
     if (key.startsWith('soldier_')) {
       const sub = key.slice('soldier_'.length);
       const frame = armyFrames[sub] || armyFrames.rifle_1;

@@ -26,6 +26,8 @@ K8.Game = (function () {
   let bannerTimer = 0;
   let bossCutsceneElapsed = -1;
   let bossCutsceneLine = 0;
+  let dizzyWarpTimer = 0;
+  let marioGame = null;
 
   const keys = {};
   const input = {
@@ -88,9 +90,384 @@ K8.Game = (function () {
     emitEvent('boss:spawned', { x: bx });
   }
 
+  function spawnPennywise() {
+    if (state !== 'play' || !world || !player) return;
+    if (world.boss && world.boss.hp > 0) {
+      world.addText(world.boss.x, world.boss.y - 38, 'JÁ EXISTE UM CHEFE EM CAMPO!', '#ef4444');
+      return;
+    }
+    const spawnSide = player.x > K8.CONFIG.CENTER_X ? -1 : 1;
+    const bx = Math.max(140, Math.min(K8.CONFIG.WORLD_WIDTH - 140, player.x + spawnSide * 170));
+    world.enemies = [];
+    world.soldiers = [];
+    world.boss = new K8.PennywiseBoss(bx);
+    world.boss.dir = player.x >= bx ? 1 : -1;
+    world.shake = 0.5;
+    K8.Audio.unlock();
+    K8.Dialogues?.setBossFocus?.(true);
+    K8.Audio.play('pennywiseLaugh');
+    K8.Audio?.playPennywiseTheme?.();
+    world.boss.pendingFirstChase = true;
+    world.boss.speakAndWait('spawn', 5.2);
+    world.spawnParticles(bx, GY - 18, '#ef4444', 24, 110);
+    showBanner('PENNYWISE APARECEU! NÃO DEIXE ELE TE PEGAR!', 3.4);
+    emitEvent('boss:spawned', { x: bx, boss: 'pennywise' });
+  }
+
+  function startPennywiseDream() {
+    dizzyWarpTimer = 2.0;
+    showBanner('TUDO ESTÁ GIRANDO...', 2.0);
+  }
+
+  function initMarioGame() {
+    marioGame = {
+      px: 44,
+      py: 300,
+      vx: 0,
+      vy: 0,
+      dir: 1,
+      onGround: true,
+      camX: 0,
+      groundY: 300,
+      levelW: 1840,
+      elapsed: 0,
+      voiceStage: 0,
+      grounds: [
+        [0, 210],
+        [278, 490],
+        [565, 810],
+        [890, 1140],
+        [1220, 1460],
+        [1535, 1840],
+      ],
+      platforms: [
+        { x: 165, y: 236, w: 64, kind: 'brick' },
+        { x: 229, y: 236, w: 18, kind: 'question' },
+        { x: 350, y: 218, w: 72, kind: 'brick' },
+        { x: 510, y: 242, w: 54, kind: 'moving', baseX: 510, amp: 24, spd: 2.2 },
+        { x: 645, y: 214, w: 72, kind: 'brick' },
+        { x: 717, y: 214, w: 18, kind: 'question' },
+        { x: 830, y: 238, w: 52, kind: 'moving', baseX: 830, amp: 26, spd: 2.6 },
+        { x: 960, y: 212, w: 68, kind: 'brick' },
+        { x: 1160, y: 238, w: 54, kind: 'moving', baseX: 1160, amp: 28, spd: 2.8 },
+        { x: 1300, y: 212, w: 72, kind: 'brick' },
+      ],
+      pipes: [
+        { x: 420, h: 38, piranha: true, phase: 0 },
+        { x: 745, h: 48, piranha: false, phase: 0 },
+        { x: 1030, h: 44, piranha: true, phase: 1.8 },
+        { x: 1385, h: 42, piranha: false, phase: 0 },
+      ],
+      goombas: [
+        { x: 330, minX: 286, maxX: 405, vx: 58, alive: true },
+        { x: 620, minX: 575, maxX: 730, vx: -66, alive: true },
+        { x: 940, minX: 900, maxX: 1015, vx: 70, alive: true },
+        { x: 1090, minX: 1065, maxX: 1130, vx: -62, alive: true },
+        { x: 1275, minX: 1230, maxX: 1370, vx: 76, alive: true },
+        { x: 1580, minX: 1545, maxX: 1645, vx: -72, alive: true },
+      ],
+      flagX: 1685,
+    };
+  }
+
+  function finishMarioGame(won) {
+    K8.Audio?.stopMarioMusic?.();
+    if (canvas) {
+      canvas.style.transform = '';
+      canvas.style.filter = '';
+    }
+    marioGame = null;
+    state = 'play';
+    if (won) {
+      K8.Audio.play('marioWin');
+      showBanner('VOCÊ ESCAPOU DO PESADELO! CONTINUE A LUTA!', 3.2);
+    } else if (world && world.boss && world.boss.isPennywise) {
+      player.hp = 0;
+      world.boss.startDevour(player, world);
+      showBanner('VOCÊ PERDEU NO PESADELO! PENNYWISE TE DEVOROU!', 3.2);
+    } else {
+      player.hp = 0;
+    }
+  }
+
+  function updateMario(dt) {
+    const m = marioGame;
+    if (!m) return;
+    m.elapsed += dt;
+    if (m.voiceStage === 0 && m.elapsed >= 1.2) {
+      m.voiceStage = 1;
+      K8.Dialogues?.playPennywiseVoice?.('mario_1');
+    } else if (m.voiceStage === 1 && m.elapsed >= 10.0) {
+      m.voiceStage = 2;
+      K8.Dialogues?.playPennywiseVoice?.('mario_2');
+    }
+    let move = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) move -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) move += 1;
+    if (move !== 0) m.dir = move;
+    m.vx = move * 145;
+    m.px = Math.max(16, m.px + m.vx * dt);
+
+    if ((keys['Space'] || keys['KeyW'] || keys['ArrowUp']) && m.onGround) {
+      m.vy = -315;
+      m.onGround = false;
+      K8.Audio.play('marioJump');
+    }
+
+    const prevY = m.py;
+    m.vy += 680 * dt;
+    m.py += m.vy * dt;
+    m.onGround = false;
+
+    // Colisao com chao (exceto buracos)
+    const onGroundSeg = m.grounds.some(([x0, x1]) => m.px >= x0 && m.px <= x1);
+    if (onGroundSeg && prevY <= m.groundY && m.py >= m.groundY && m.vy >= 0) {
+      m.py = m.groundY;
+      m.vy = 0;
+      m.onGround = true;
+    }
+
+    // Plataformas (inclui plataformas moveis)
+    m.platforms.forEach((p) => {
+      if (p.kind === 'moving') {
+        const oldX = p.x;
+        p.x = p.baseX + Math.sin(tick * p.spd) * p.amp;
+        p._dx = p.x - oldX;
+      }
+      if (m.px >= p.x - 6 && m.px <= p.x + p.w + 6 && prevY <= p.y && m.py >= p.y && m.vy >= 0) {
+        m.py = p.y;
+        m.vy = 0;
+        m.onGround = true;
+        if (p._dx) m.px += p._dx;
+      }
+    });
+    for (const pp of m.pipes) {
+      const topY = m.groundY - pp.h;
+      if (m.px >= pp.x - 4 && m.px <= pp.x + 28 && prevY <= topY && m.py >= topY && m.vy >= 0) {
+        m.py = topY;
+        m.vy = 0;
+        m.onGround = true;
+      }
+      if (pp.piranha) {
+        const pop = Math.max(0, Math.sin(tick * 2.4 + pp.phase));
+        if (pop > 0.25 && Math.abs(m.px - (pp.x + 12)) < 11 && m.py > topY - pop * 20 - 4 && m.py <= topY + 6) {
+          finishMarioGame(false);
+          return;
+        }
+      }
+    }
+
+    // Goombas
+    for (const g of m.goombas) {
+      if (!g.alive) continue;
+      g.x += g.vx * dt;
+      if (g.x < g.minX || g.x > g.maxX) g.vx = -g.vx;
+      if (Math.abs(m.px - g.x) < 13 && Math.abs(m.py - m.groundY) < 15) {
+        if (m.vy > 0 && prevY <= m.groundY - 6) {
+          g.alive = false;
+          m.vy = -230;
+          K8.Audio.play('marioJump');
+        } else {
+          finishMarioGame(false);
+          return;
+        }
+      }
+    }
+
+    m.camX = Math.max(0, Math.min(m.levelW - W, m.px - W * 0.36));
+
+    if (m.px >= m.flagX) {
+      finishMarioGame(true);
+    } else if (m.py > H + 24) {
+      finishMarioGame(false);
+    }
+  }
+
+  function renderMario() {
+    const m = marioGame;
+    if (!m) return;
+    const cam = m.camX;
+    // Ceu azul classico Super Mario Bros
+    ctx.fillStyle = '#5c94fc';
+    ctx.fillRect(0, 0, W, H);
+
+    // Nuvens estilo Mario com contorno e olhinhos
+    for (let i = 0; i < 8; i++) {
+      const cx = Math.round(((i * 210 + 40 - cam * 0.35) % (m.levelW + 120)) - 60);
+      const cy = 44 + (i % 3) * 24;
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(cx - 1, cy - 1, 46, 16);
+      ctx.fillRect(cx + 7, cy - 9, 30, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx, cy, 44, 14);
+      ctx.fillRect(cx + 8, cy - 8, 28, 10);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(cx + 2, cy + 11, 40, 3);
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(cx + 15, cy - 2, 2, 4);
+      ctx.fillRect(cx + 25, cy - 2, 2, 4);
+    }
+
+    // Colinas verdes com pintinhas escuras estilo Mario
+    for (let i = 0; i < 8; i++) {
+      const hx = Math.round(i * 250 - cam * 0.55);
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(hx - 1, m.groundY - 34, 82, 34);
+      ctx.fillRect(hx + 15, m.groundY - 50, 50, 18);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(hx, m.groundY - 33, 80, 33);
+      ctx.fillRect(hx + 16, m.groundY - 49, 48, 18);
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(hx + 22, m.groundY - 36, 6, 8);
+      ctx.fillRect(hx + 48, m.groundY - 24, 6, 8);
+    }
+
+    // Chao de tijolos classico Mario
+    m.grounds.forEach(([x0, x1]) => {
+      const sx = Math.round(x0 - cam);
+      const sw = x1 - x0;
+      ctx.fillStyle = '#c84c0c';
+      ctx.fillRect(sx, m.groundY, sw, H - m.groundY);
+      ctx.fillStyle = '#fcbcb0';
+      ctx.fillRect(sx, m.groundY, sw, 3);
+      ctx.fillStyle = '#09090b';
+      for (let gy = m.groundY + 12; gy < H; gy += 14) {
+        ctx.fillRect(sx, gy, sw, 2);
+      }
+      for (let gx = sx; gx < sx + sw; gx += 16) {
+        ctx.fillRect(gx, m.groundY + 3, 2, H - m.groundY);
+      }
+    });
+
+    // Plataformas (Tijolos, Blocos '?' e Moveis)
+    m.platforms.forEach((p) => {
+      const sx = Math.round(p.x - cam);
+      if (p.kind === 'question') {
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(sx - 1, p.y - 1, 20, 18);
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(sx, p.y, 18, 16);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(sx + 1, p.y + 1, 16, 2);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(sx + 6, p.y + 4, 6, 2);
+        ctx.fillRect(sx + 10, p.y + 6, 2, 3);
+        ctx.fillRect(sx + 8, p.y + 8, 2, 2);
+        ctx.fillRect(sx + 8, p.y + 12, 2, 2);
+      } else if (p.kind === 'moving') {
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(sx - 1, p.y - 1, p.w + 2, 12);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(sx, p.y, p.w, 10);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(sx, p.y, p.w, 3);
+      } else {
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(sx - 1, p.y - 1, p.w + 2, 16);
+        ctx.fillStyle = '#c84c0c';
+        ctx.fillRect(sx, p.y, p.w, 14);
+        ctx.fillStyle = '#fcbcb0';
+        ctx.fillRect(sx + 1, p.y + 1, p.w - 2, 2);
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(sx, p.y + 7, p.w, 1);
+        for (let bx = sx + 12; bx < sx + p.w - 2; bx += 14) {
+          ctx.fillRect(bx, p.y, 1, 14);
+        }
+      }
+    });
+
+    // Canos verdes com sombreamento 3D e Plantas Carnivoras
+    m.pipes.forEach((pp) => {
+      const sx = Math.round(pp.x - cam);
+      const topY = m.groundY - pp.h;
+      if (pp.piranha) {
+        const pop = Math.max(0, Math.sin(tick * 2.4 + pp.phase));
+        if (pop > 0.05) {
+          const py = Math.round(topY - pop * 20);
+          ctx.fillStyle = '#16a34a';
+          ctx.fillRect(sx + 10, py + 8, 4, topY - py);
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(sx + 6, py, 12, 10);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(sx + 8, py + 2, 2, 2);
+          ctx.fillRect(sx + 13, py + 3, 2, 2);
+          ctx.fillRect(sx + 9, py + 7, 6, 2);
+        }
+      }
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(sx - 1, topY + 8, 26, pp.h - 8);
+      ctx.fillRect(sx - 3, topY - 1, 30, 10);
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(sx, topY + 8, 24, pp.h - 8);
+      ctx.fillRect(sx - 2, topY, 28, 8);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(sx + 3, topY + 9, 4, pp.h - 9);
+      ctx.fillRect(sx + 1, topY + 1, 5, 6);
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(sx + 18, topY + 9, 5, pp.h - 9);
+      ctx.fillRect(sx + 20, topY + 1, 5, 6);
+    });
+
+    // Goombas classicos
+    m.goombas.forEach((g) => {
+      if (!g.alive) return;
+      const sx = Math.round(g.x - cam);
+      const step = Math.floor(tick * 8) % 2;
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(sx - 8, m.groundY - 15, 16, 11);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(sx - 7, m.groundY - 14, 14, 9);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(sx - 4, m.groundY - 6, 8, 4);
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(sx - 5 + step * 2, m.groundY - 3, 4, 3);
+      ctx.fillRect(sx + 1 - step * 2, m.groundY - 3, 4, 3);
+      ctx.fillRect(sx - 4, m.groundY - 11, 2, 3);
+      ctx.fillRect(sx + 2, m.groundY - 11, 2, 3);
+    });
+
+    // Castelo e Bandeira final estilo Mario
+    const fx = Math.round(m.flagX - cam);
+    const castleX = fx + 44;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(castleX, m.groundY - 56, 64, 56);
+    ctx.fillRect(castleX + 12, m.groundY - 82, 40, 26);
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(castleX + 22, m.groundY - 28, 20, 28);
+    for (let b = 0; b < 5; b++) {
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(castleX + b * 14, m.groundY - 62, 8, 6);
+    }
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(fx, m.groundY - 118, 3, 118);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(fx + 3, m.groundY - 114, 24, 15);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(fx - 2, m.groundY - 122, 7, 6);
+
+    // Heroi no mini-game
+    const psx = Math.round(m.px - cam);
+    const frame = Math.abs(m.vx) > 5 ? K8.Sprites.walkFrame(tick, 12) : 'idle';
+    K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + frame, psx, Math.round(m.py), m.dir, 1, 0);
+
+    // HUD do mini-game
+    const T = K8.UI.Theme;
+    T.box(uiCtx, UW / 2 - 410, 18, 820, 56, 'rgba(9, 13, 28, 0.88)', '#facc15', 8);
+    T.text(uiCtx, 'PESADELO DO PENNYWISE — CHEGUE NA BANDEIRA PARA FUGIR!', UW / 2, 43, 18, '#fde047', 'center', '900');
+    T.text(uiCtx, '[A/D ou ←/→] Mover   •   [ESPAÇO / W / ↑] Pular   •   Pise nos Goombas e desvie das Plantas!', UW / 2, 63, 13, '#e2e8f0', 'center', '700');
+  }
+
   function startNewGame(classIdxOverride) {
     bossCutsceneElapsed = -1;
     bossCutsceneLine = 0;
+    dizzyWarpTimer = 0;
+    marioGame = null;
+    if (canvas) {
+      canvas.style.transform = '';
+      canvas.style.filter = '';
+    }
+    K8.Audio?.stopMarioMusic?.();
+    K8.Audio?.stopPennywiseTheme?.();
     K8.Dialogues?.setBossFocus?.(false);
     if (K8.Audio && K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
     if (typeof classIdxOverride === 'number') selClassIdx = classIdxOverride;
@@ -431,8 +808,22 @@ K8.Game = (function () {
   }
 
   function updatePlay(dt) {
+    if (dizzyWarpTimer > 0) {
+      dizzyWarpTimer = Math.max(0, dizzyWarpTimer - dt);
+      if (dizzyWarpTimer === 0) {
+        if (canvas) {
+          canvas.style.transform = '';
+          canvas.style.filter = '';
+        }
+        initMarioGame();
+        state = 'mario';
+        K8.Audio?.startMarioMusic?.();
+        return;
+      }
+    }
     if (bannerTimer > 0) bannerTimer -= dt;
     if (world.shake > 0) world.shake -= dt;
+    if (world.jumpscareTimer > 0) world.jumpscareTimer = Math.max(0, world.jumpscareTimer - dt);
     if (world.shrine.cooldown > 0) world.shrine.cooldown -= dt;
     if (world.shrineBuffTimer > 0) world.shrineBuffTimer -= dt;
     if (K8.Dialogues) K8.Dialogues.update(dt);
@@ -633,6 +1024,7 @@ K8.Game = (function () {
       } else {
         K8.Audio.play('bossDefeat');
         if (K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
+        if (K8.Audio.stopPennywiseTheme) K8.Audio.stopPennywiseTheme();
         world.shake = 0.5;
         world.spawnParticles(world.boss.x, GY - 16, '#4ade80', 30, 140);
         for (let i = 0; i < 15; i++) world.spawnCoin(world.boss.x, GY - 20);
@@ -771,16 +1163,17 @@ K8.Game = (function () {
             player.hp -= p.damage;
             player.invuln = 0.65;
             world.shake = 0.25;
-            K8.Audio.play('playerHit');
+            K8.Audio.play(p.kind === 'balloon' ? 'balloonPop' : 'playerHit');
             world.addText(player.x, player.y - 26, '-' + p.damage + ' VIDA', '#f472b6');
           }
-          world.spawnParticles(p.x, p.y, p.kind === 'tankShell' ? '#fb923c' : '#ec4899', 10, 90);
+          world.spawnParticles(p.x, p.y, p.kind === 'tankShell' ? '#fb923c' : (p.kind === 'balloon' ? '#ef4444' : '#ec4899'), 10, 90);
           remove = true;
         } else if (p.y >= GY - 2 || remove) {
           if (p.kind === 'doll' && world.boss && !p.isRain) {
             world.boss.dollMisses = (world.boss.dollMisses || 0) + 1;
           }
-          world.spawnParticles(p.x, GY - 4, p.kind === 'tankShell' ? '#fb923c' : '#f472b6', 8, 70);
+          if (p.kind === 'balloon') K8.Audio.play('balloonPop');
+          world.spawnParticles(p.x, GY - 4, p.kind === 'tankShell' ? '#fb923c' : (p.kind === 'balloon' ? '#ef4444' : '#f472b6'), 8, 70);
           remove = true;
         }
       } else {
@@ -819,8 +1212,15 @@ K8.Game = (function () {
     }
 
     if (player.hp <= 0) {
+      if (world.boss && world.boss.isPennywise) {
+        if (!player.eaten) {
+          world.boss.startDevour(player, world);
+        }
+        if (world.boss.devourTimer > 0) return;
+      }
       state = 'gameover';
       if (K8.Audio && K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
+      if (K8.Audio && K8.Audio.stopPennywiseTheme) K8.Audio.stopPennywiseTheme();
       K8.Audio.play('gameover');
       emitEvent('game:gameover', { day: world.day });
     }
@@ -838,6 +1238,18 @@ K8.Game = (function () {
   }
 
   function renderPlay() {
+    if (canvas) {
+      if (dizzyWarpTimer > 0) {
+        const w = Math.sin(tick * 16) * 5;
+        const s = 1.04 + Math.sin(tick * 12) * 0.04;
+        const h = Math.round((tick * 180) % 360);
+        canvas.style.transform = `skewX(${w.toFixed(2)}deg) scale(${s.toFixed(3)})`;
+        canvas.style.filter = `hue-rotate(${h}deg) blur(1px)`;
+      } else {
+        canvas.style.transform = '';
+        canvas.style.filter = '';
+      }
+    }
     sceneCtx.save();
     if (world.shake > 0) {
       sceneCtx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
@@ -872,6 +1284,7 @@ K8.Game = (function () {
 
     const settingsOpen = K8.UI && K8.UI.Settings && K8.UI.Settings.isOpen();
     if (state === 'play' && !settingsOpen) updatePlay(dt);
+    else if (state === 'mario' && !settingsOpen) updateMario(dt);
     if (state === 'play' && !settingsOpen) K8.Audio.updateWildlife(dt, world, player.x);
     else K8.Audio.stopWildlife();
 
@@ -880,6 +1293,7 @@ K8.Game = (function () {
     const classes = K8.CharacterRegistry.getAllClasses();
     if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes);
     else if (state === 'select') K8.UI.Menu.renderSelect(ctx, uiCtx, tick, classes, selClassIdx);
+    else if (state === 'mario') renderMario();
     else if (state === 'play' || state === 'pause') renderPlay();
     else if (state === 'victory') {
       if (tick < victoryRevealUntil) {
@@ -966,6 +1380,8 @@ K8.Game = (function () {
           K8.Dialogues.advance();
         } else if (e.code === 'KeyB') {
           spawnTestBoss();
+        } else if (e.code === 'KeyP') {
+          spawnPennywise();
         } else if (e.code === 'Escape') {
           state = 'pause';
         }
@@ -1002,6 +1418,11 @@ K8.Game = (function () {
         return;
       }
       if (state === 'play') {
+        if (e.button === 0 && player && player.grabbedByBoss) {
+          player.grabEscapeClicks = (player.grabEscapeClicks || 0) + 1;
+          world.spawnParticles(player.x, player.y - 10, '#fef08a', 4, 65);
+          return;
+        }
         if (e.button === 0) mouseDownLeft = true;
         if (e.button === 2) mouseDownRight = true;
       }
@@ -1017,7 +1438,7 @@ K8.Game = (function () {
     requestAnimationFrame(loop);
   }
 
-  return { init, spawnTestBoss, startNewGame };
+  return { init, spawnTestBoss, spawnPennywise, startPennywiseDream, startNewGame };
 })();
 
 window.addEventListener('DOMContentLoaded', () => {

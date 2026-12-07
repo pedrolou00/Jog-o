@@ -23,9 +23,13 @@ K8.Dialogues = (function () {
   let muteCheck = null;
   let bossFocus = false;
 
+  function isBossClip(key) {
+    return key.startsWith('commander/') || key.startsWith('pennywise/');
+  }
+
   function isCommanderSpeaking() {
     for (const [key, clip] of clips.entries()) {
-      if (key.startsWith('commander/') && !clip.paused && !clip.ended) return true;
+      if (isBossClip(key) && !clip.paused && !clip.ended) return true;
     }
     return false;
   }
@@ -38,7 +42,7 @@ K8.Dialogues = (function () {
       deferredLine = null;
       stopSpeech();
       clips.forEach((clip, key) => {
-        if (!key.startsWith('commander/')) clip.pause();
+        if (!isBossClip(key)) clip.pause();
       });
     }
   }
@@ -129,10 +133,16 @@ K8.Dialogues = (function () {
     watchMute();
   }
 
-  function playClip(file, volume) {
-    if (!window.Audio || K8.Audio?.isMuted()) return;
-    const isCmd = file.startsWith('commander/');
-    if (!isCmd && (bossFocus || isCommanderSpeaking())) return;
+  function playClip(file, volume, onEnd) {
+    if (!window.Audio || K8.Audio?.isMuted()) {
+      if (onEnd) onEnd();
+      return;
+    }
+    const isCmd = isBossClip(file);
+    if (!isCmd && (bossFocus || isCommanderSpeaking())) {
+      if (onEnd) onEnd();
+      return;
+    }
     if (current && (utterance || recording)) deferredLine = isCmd ? null : current;
     stopSpeech();
     if (isCmd) {
@@ -147,15 +157,17 @@ K8.Dialogues = (function () {
     if (!clips.has(file)) {
       const clip = new window.Audio('src/narrative/audio/' + file);
       clip.volume = volume;
-      clip.onended = () => {
-        if (!clipIsPlaying() && deferredLine && current === deferredLine) speakCurrent();
-      };
       clips.set(file, clip);
     }
     const clip = clips.get(file);
+    clip.onended = () => {
+      if (!clipIsPlaying() && deferredLine && current === deferredLine) speakCurrent();
+      if (onEnd) onEnd();
+    };
     clip.currentTime = 0;
     clip.play().catch(() => {
       if (!clipIsPlaying() && deferredLine && current === deferredLine) speakCurrent();
+      if (onEnd) onEnd();
     });
     watchMute();
   }
@@ -213,5 +225,6 @@ K8.Dialogues = (function () {
     playBossSpawn: () => playClip('bolo.ogg', 0.9),
     playTankIntro: () => playClip('commander/tank_intro.mp3', 0.92),
     playCommanderVoice: (name) => playClip('commander/' + name + '.mp3', 0.92),
+    playPennywiseVoice: (name, onEnd) => playClip('pennywise/' + name + '.mp3', 0.95, onEnd),
   };
 })();

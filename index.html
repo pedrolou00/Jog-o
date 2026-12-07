@@ -121,6 +121,7 @@
     <button class="btn btn-crt" id="btnCrt">CRT: DESLIGADO [C]</button>
     <button class="btn" id="btnSettings">CONFIGS [O]</button>
     <button class="btn btn-boss" id="btnBoss">INVOCAR BOSS TESTE [B]</button>
+    <button class="btn" id="btnPennywise" style="color:#fca5a5;border-color:#dc2626;">INVOCAR PENNYWISE [P]</button>
     <span>A/D Mover • Shift Correr • E/S Construir • Espaço/J Atacar • K Especial • F Diálogo</span>
   </div>
 
@@ -169,6 +170,9 @@
     });
     document.getElementById('btnBoss').addEventListener('click', () => {
       if (K8.Game && K8.Game.spawnTestBoss) K8.Game.spawnTestBoss();
+    });
+    document.getElementById('btnPennywise').addEventListener('click', () => {
+      if (K8.Game && K8.Game.spawnPennywise) K8.Game.spawnPennywise();
     });
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyM') {

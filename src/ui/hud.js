@@ -59,6 +59,16 @@ K8.UI.HUD = (function () {
     renderDialogueBox(uiCtx);
     renderBossBar(uiCtx, world);
 
+    if (player && player.grabbedByBoss) {
+      const pct = Math.min(1, (player.grabEscapeClicks || 0) / (player.grabEscapeNeeded || 8));
+      T.box(uiCtx, UW / 2 - 220, 474, 440, 62, 'rgba(24, 6, 10, 0.94)', '#ef4444', 8);
+      T.text(uiCtx, 'CLIQUE ESQUERDO RÁPIDO PARA SOLTAR! (' + (player.grabEscapeClicks || 0) + '/' + (player.grabEscapeNeeded || 8) + ')', UW / 2, 498, 15, '#fecaca', 'center', '900');
+      uiCtx.fillStyle = '#27272a';
+      uiCtx.fillRect(UW / 2 - 180, 510, 360, 14);
+      uiCtx.fillStyle = '#ef4444';
+      uiCtx.fillRect(UW / 2 - 180, 510, Math.round(360 * pct), 14);
+    }
+
     if (bannerTimer > 0) {
       T.box(uiCtx, UW / 2 - 360, 102, 720, 44, 'rgba(9,9,11,0.88)', '#facc15', 8);
       T.text(uiCtx, bannerText, UW / 2, 130, 18, '#fef08a', 'center', '800');
@@ -230,13 +240,14 @@ K8.UI.HUD = (function () {
     if (!world.boss || world.boss.hp <= 0) return;
     const T = K8.UI.Theme;
     const b = world.boss;
-    T.box(uiCtx, UW / 2 - 260, 626, 520, 66, 'rgba(9, 20, 14, 0.92)', '#4ade80', 8);
-    T.text(uiCtx, 'BOSS TESTE: ' + b.name + '  (' + Math.ceil(b.hp) + '/' + b.maxHp + ')', UW / 2, 650, 17, '#86efac', 'center', '800');
+    const isPw = !!b.isPennywise;
+    T.box(uiCtx, UW / 2 - 260, 626, 520, 66, isPw ? 'rgba(26, 8, 12, 0.94)' : 'rgba(9, 20, 14, 0.92)', isPw ? '#ef4444' : '#4ade80', 8);
+    T.text(uiCtx, (isPw ? '' : 'BOSS TESTE: ') + b.name + '  (' + Math.ceil(b.hp) + '/' + b.maxHp + ')', UW / 2, 650, 17, isPw ? '#fca5a5' : '#86efac', 'center', '800');
     uiCtx.fillStyle = '#1e293b';
     uiCtx.fillRect(UW / 2 - 230, 662, 460, 16);
-    uiCtx.fillStyle = '#22c55e';
+    uiCtx.fillStyle = isPw ? '#dc2626' : '#22c55e';
     uiCtx.fillRect(UW / 2 - 230, 662, Math.max(0, Math.round(460 * (b.hp / b.maxHp))), 16);
-    uiCtx.strokeStyle = '#14532d';
+    uiCtx.strokeStyle = isPw ? '#7f1d1d' : '#14532d';
     uiCtx.lineWidth = 2;
     uiCtx.strokeRect(UW / 2 - 230, 662, 460, 16);
   }
