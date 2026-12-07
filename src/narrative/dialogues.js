@@ -21,6 +21,27 @@ K8.Dialogues = (function () {
   const clips = new Map();
   let deferredLine = null;
   let muteCheck = null;
+  let bossFocus = false;
+
+  function isCommanderSpeaking() {
+    for (const [key, clip] of clips.entries()) {
+      if (key.startsWith('commander/') && !clip.paused && !clip.ended) return true;
+    }
+    return false;
+  }
+
+  function setBossFocus(active) {
+    bossFocus = !!active;
+    if (bossFocus) {
+      queue.length = 0;
+      current = null;
+      deferredLine = null;
+      stopSpeech();
+      clips.forEach((clip, key) => {
+        if (!key.startsWith('commander/')) clip.pause();
+      });
+    }
+  }
 
   function stopSpeech() {
     if (recording) {
@@ -55,6 +76,7 @@ K8.Dialogues = (function () {
   function speakCurrent() {
     stopSpeech();
     deferredLine = null;
+    if (bossFocus || isCommanderSpeaking()) return;
     const profile = voices[current?.voiceId];
     if (!profile || K8.Audio?.isMuted()) return;
     if (clipIsPlaying()) {
@@ -92,7 +114,7 @@ K8.Dialogues = (function () {
   }
 
   function speakWithBrowser(cue, profile) {
-    if (current !== cue || K8.Audio?.isMuted() || !synth || !window.SpeechSynthesisUtterance) return;
+    if (bossFocus || isCommanderSpeaking() || current !== cue || K8.Audio?.isMuted() || !synth || !window.SpeechSynthesisUtterance) return;
     const line = new window.SpeechSynthesisUtterance(cue.text);
     line.lang = 'pt-BR';
     const portuguese = synth.getVoices().filter((voice) => /^pt[-_]/i.test(voice.lang));
@@ -109,8 +131,19 @@ K8.Dialogues = (function () {
 
   function playClip(file, volume) {
     if (!window.Audio || K8.Audio?.isMuted()) return;
-    if (current && (utterance || recording)) deferredLine = current;
+    const isCmd = file.startsWith('commander/');
+    if (!isCmd && (bossFocus || isCommanderSpeaking())) return;
+    if (current && (utterance || recording)) deferredLine = isCmd ? null : current;
     stopSpeech();
+    if (isCmd) {
+      deferredLine = null;
+      clips.forEach((c, key) => {
+        if (key !== file) {
+          c.pause();
+          c.currentTime = 0;
+        }
+      });
+    }
     if (!clips.has(file)) {
       const clip = new window.Audio('src/narrative/audio/' + file);
       clip.volume = volume;
@@ -174,8 +207,11 @@ K8.Dialogues = (function () {
     clear,
     update,
     getCurrent,
+    setBossFocus,
+    isCommanderSpeaking,
     playPortalLaugh: () => playClip('portal-laugh.wav', 0.85),
     playBossSpawn: () => playClip('bolo.ogg', 0.9),
-    playTankIntro: () => playClip('commander-tank.ogg', 1),
+    playTankIntro: () => playClip('commander/tank_intro.mp3', 0.92),
+    playCommanderVoice: (name) => playClip('commander/' + name + '.mp3', 0.92),
   };
 })();

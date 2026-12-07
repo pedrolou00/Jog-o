@@ -37,7 +37,10 @@ K8.Story = (function () {
     initialized = true;
 
     K8.Events.on('game:started', (payload) => {
-      if (K8.Dialogues) K8.Dialogues.clear();
+      if (K8.Dialogues) {
+        K8.Dialogues.setBossFocus(false);
+        K8.Dialogues.clear();
+      }
       activeHero = K8.CharacterRegistry ? K8.CharacterRegistry.getById(payload.heroId) : null;
       if (activeHero) {
         const intro = (activeHero.quotes && activeHero.quotes.intro) || 'Vamos reconstruir nosso reino!';
@@ -69,14 +72,13 @@ K8.Story = (function () {
     });
 
     K8.Events.on('boss:spawned', () => {
-      K8.Dialogues?.playBossSpawn();
-      speakKingdom('Comandante Careca', 'Ha! Vamos ver se vocês aguentam a minha coleção de bonecas!', '#4ade80', 5.5, 'villain');
-      speakHero(activeHero?.quotes?.boss, 4.5);
+      K8.Dialogues?.setBossFocus(true);
     });
 
     K8.Events.on('boss:defeated', () => {
+      K8.Dialogues?.setBossFocus(false);
+      K8.Dialogues?.playCommanderVoice('defeat');
       speakKingdom('Chefe Derrotado', 'O Comandante Careca foi derrotado! Pegue suas moedas!', '#4ade80', 4.5);
-      speakHero(activeHero?.quotes?.bossDefeated, 4.5);
     });
 
     K8.Events.on('boss:tank', () => K8.Dialogues?.playTankIntro());

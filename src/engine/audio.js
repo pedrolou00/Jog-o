@@ -20,6 +20,36 @@ K8.Audio = (function () {
   const wildlifeRadius = 195;
   let wildlifeCooldown = 0;
   let activeWildlife = null;
+  let bossMusic = null;
+  let bossMusicActive = false;
+
+  function syncBossMusic() {
+    if (!bossMusic) return;
+    if (!bossMusicActive || muted || !musicEnabled) {
+      bossMusic.pause();
+    } else {
+      bossMusic.play().catch(() => {});
+    }
+  }
+
+  function playBossMusic() {
+    bossMusicActive = true;
+    if (!window.Audio) return;
+    if (!bossMusic) {
+      bossMusic = new window.Audio('src/engine/audio/boss-careca.mp3');
+      bossMusic.loop = true;
+      bossMusic.volume = 0.18;
+    }
+    bossMusic.currentTime = 0;
+    syncBossMusic();
+  }
+
+  function stopBossMusic() {
+    bossMusicActive = false;
+    if (!bossMusic) return;
+    bossMusic.pause();
+    bossMusic.currentTime = 0;
+  }
 
   function stopWildlife() {
     if (!activeWildlife) return;
@@ -220,6 +250,14 @@ K8.Audio = (function () {
       const notes = [261.63, 329.63, 392, 523.25, 659.25, 783.99];
       notes.forEach((n, i) => tone(n, 0.18, 'square', 0.08, null, i * 0.09));
     },
+    gunshot: () => {
+      noise(0.08, 0.10, 2600);
+      tone(220, 0.06, 'square', 0.08, 70);
+    },
+    sniperShot: () => {
+      noise(0.14, 0.13, 3200);
+      tone(340, 0.09, 'sawtooth', 0.10, 60);
+    },
   };
 
   // Sequenciador chiptune sutil (dia tranquilo / noite tensa)
@@ -229,7 +267,7 @@ K8.Audio = (function () {
   function startMusic() {
     if (musicTimer) return;
     musicTimer = setInterval(() => {
-      if (muted || !musicEnabled || !ctx || ctx.state !== 'running') return;
+      if (muted || !musicEnabled || bossMusicActive || !ctx || ctx.state !== 'running') return;
       const arr = currentMood === 'night' ? NIGHT_MELODY : DAY_MELODY;
       const freq = arr[stepIndex % arr.length];
       stepIndex++;
@@ -248,11 +286,14 @@ K8.Audio = (function () {
       currentMood = mood;
     },
     startMusic,
+    playBossMusic,
+    stopBossMusic,
     updateWildlife,
     stopWildlife,
     toggleMute() {
       muted = !muted;
       if (muted) stopWildlife();
+      syncBossMusic();
       return muted;
     },
     isMuted() {
@@ -260,6 +301,7 @@ K8.Audio = (function () {
     },
     toggleMusic() {
       musicEnabled = !musicEnabled;
+      syncBossMusic();
       return musicEnabled;
     },
     isMusicEnabled() {

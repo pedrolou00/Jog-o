@@ -6,7 +6,7 @@ K8.UI = K8.UI || {};
 
 K8.UI.Settings = (function () {
   let open = false;
-  let showQuestsHud = true;
+  let showQuestsHud = false;
   let crtEnabled = false;
 
   function syncButtons() {

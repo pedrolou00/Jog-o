@@ -24,6 +24,8 @@ K8.Game = (function () {
   let player = null;
   let bannerText = '';
   let bannerTimer = 0;
+  let bossCutsceneElapsed = -1;
+  let bossCutsceneLine = 0;
 
   const keys = {};
   const input = {
@@ -52,17 +54,45 @@ K8.Game = (function () {
       world.addText(world.boss.x, world.boss.y - 38, 'O CHEFE JÁ ESTÁ EM CAMPO!', '#4ade80');
       return;
     }
-    const spawnSide = player.x > K8.CONFIG.CENTER_X ? -1 : 1;
-    const bx = Math.max(150, Math.min(K8.CONFIG.WORLD_WIDTH - 150, player.x + spawnSide * 210));
+    const activePortals = world.portals.filter((pt) => !pt.destroyed);
+    const pool = activePortals.length ? activePortals : world.portals;
+    const chosenPortal = pool[Math.floor(Math.random() * pool.length)];
+    const portalX = chosenPortal ? chosenPortal.x : (player.x > K8.CONFIG.CENTER_X ? 180 : K8.CONFIG.WORLD_WIDTH - 180);
+    const towardCenter = portalX < K8.CONFIG.CENTER_X ? 1 : -1;
+    const bx = Math.max(120, Math.min(K8.CONFIG.WORLD_WIDTH - 120, portalX + towardCenter * 38));
     world.boss = new K8.Boss(bx);
+    world.boss.dir = towardCenter;
+    world.boss.introTimer = 30;
+    // Desativa mobs e monstros enquanto o Comandante Careca estiver em campo
+    world.enemies = [];
+    // Exercito de 15 soldados na frente do Comandante (ele fica atras)
+    world.soldiers = [];
+    const shooterVariants = ['rifle_1', 'rifle_2', 'sniper', 'rifle_3'];
+    const shieldVariants = ['shield_pistol', 'shield_baton', 'shield_advance', 'shield_brace'];
+    for (let i = 0; i < 7; i++) {
+      const sx = bx + towardCenter * (22 + i * 11);
+      world.soldiers.push(new K8.Soldier('shooter', shooterVariants[i % shooterVariants.length], sx, towardCenter));
+    }
+    for (let i = 0; i < 8; i++) {
+      const sx = bx + towardCenter * (102 + i * 11);
+      world.soldiers.push(new K8.Soldier('shield', shieldVariants[i % shieldVariants.length], sx, towardCenter));
+    }
+    bossCutsceneElapsed = 0;
+    bossCutsceneLine = 0;
     world.shake = 0.4;
+    K8.Dialogues?.setBossFocus?.(true);
     K8.Audio.play('bossSpawn');
+    if (K8.Audio.playBossMusic) K8.Audio.playBossMusic();
     world.spawnParticles(bx, GY - 18, '#4ade80', 22, 110);
-    showBanner('BOSS TESTE APARECEU: COMANDANTE CARECA!', 3.4);
+    showBanner('COMANDANTE CARECA SURGIU PERTO DO PORTAL!', 3.4);
     emitEvent('boss:spawned', { x: bx });
   }
 
   function startNewGame(classIdxOverride) {
+    bossCutsceneElapsed = -1;
+    bossCutsceneLine = 0;
+    K8.Dialogues?.setBossFocus?.(false);
+    if (K8.Audio && K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
     if (typeof classIdxOverride === 'number') selClassIdx = classIdxOverride;
     const classes = K8.CharacterRegistry.getAllClasses();
     const cls = classes[selClassIdx] || classes[0];
@@ -97,6 +127,11 @@ K8.Game = (function () {
     selectClass(i) {
       selClassIdx = i;
       K8.Audio.play('select');
+    },
+    selectClassById(id) {
+      const classes = K8.CharacterRegistry.getAllClasses();
+      const idx = classes.findIndex((c) => c.characters && c.characters[0] && c.characters[0].id === id);
+      if (idx >= 0) selClassIdx = idx;
     },
     startGame() {
       startNewGame();
@@ -339,6 +374,12 @@ K8.Game = (function () {
       const b = world.boss;
       addTarget('boss', b, b.tankMode ? 28 : 14, b.tankMode ? 49 : 34);
     }
+    if (world.soldiers) {
+      world.soldiers.forEach((s) => {
+        if (s.hp <= 0 || p.hitTargets?.has(s)) return;
+        addTarget('soldier', s, 10, 26);
+      });
+    }
     world.portals.forEach((portal) => {
       if (!portal.destroyed && portal.hp > 0) addTarget('portal', portal, 18, 49);
     });
@@ -369,6 +410,11 @@ K8.Game = (function () {
       if (type === 'boss') {
         if (!target.takeDamage(p.damage, world)) return true;
         target.hitFlash = 0.1;
+      } else if (type === 'soldier') {
+        const dmg = target.kind === 'shield' ? Math.max(1, Math.round(p.damage * 0.7)) : p.damage;
+        target.hp -= dmg;
+        target.hitFlash = 0.12;
+        target.vx = (p.vx >= 0 ? 1 : -1) * 45;
       } else {
         target.hp -= p.damage;
         if (type === 'enemy') target.vx = (p.vx >= 0 ? 1 : -1) * 45;
@@ -376,7 +422,7 @@ K8.Game = (function () {
       world.spawnParticles(x, y, '#fde047', 4, 55);
       world.addText(target.x, target.y - (type === 'boss' ? 32 : 18), '-' + p.damage, '#fca5a5');
       K8.Audio.play('hit');
-      if (type !== 'enemy') return true;
+      if (type !== 'enemy' && type !== 'soldier') return true;
       p.pierce = (p.pierce || 1) - 1;
       if (p.pierce <= 0) return true;
       (p.hitTargets ??= new Set()).add(target);
@@ -422,15 +468,62 @@ K8.Game = (function () {
       emitEvent('night:started', { day: world.day, isBloodMoon: world.isBloodMoon });
     }
 
-    player.update(dt, input, world);
+    const inBossCutscene = bossCutsceneElapsed >= 0 && world.boss && world.boss.hp > 0;
+    const activeInput = inBossCutscene
+      ? { left: false, right: false, sprint: false, attack: false, special: false, interactPressed: false }
+      : input;
+    player.update(dt, activeInput, world);
 
-    if (input.interactPressed) {
+    if (!inBossCutscene && input.interactPressed) {
       tryInteract();
+      input.interactPressed = false;
+    } else if (inBossCutscene) {
       input.interactPressed = false;
     }
 
-    const targetCam = Math.max(0, Math.min(K8.CONFIG.WORLD_WIDTH - W, player.x - W / 2));
-    world.cameraX += (targetCam - world.cameraX) * Math.min(1, dt * 8);
+    const clampCam = (cx) => Math.max(0, Math.min(K8.CONFIG.WORLD_WIDTH - W, cx));
+    const playerCam = clampCam(player.x - W / 2);
+    if (inBossCutscene) {
+      bossCutsceneElapsed += dt;
+      if (bossCutsceneLine === 0 && bossCutsceneElapsed >= 0.3) {
+        bossCutsceneLine = 1;
+        world.addText(player.x, player.y - 36, 'Que barulho foi esse?!', '#fef08a');
+      } else if (bossCutsceneLine === 1 && bossCutsceneElapsed >= 2.9) {
+        bossCutsceneLine = 2;
+        world.addText(player.x, player.y - 36, 'O que aconteceu?!', '#fef08a');
+      } else if (bossCutsceneLine === 2 && bossCutsceneElapsed >= 5.5) {
+        bossCutsceneLine = 3;
+        world.addText(player.x, player.y - 36, 'Tem alguém vindo do portal...', '#fde047');
+      } else if (bossCutsceneLine === 3 && bossCutsceneElapsed >= 14.2) {
+        bossCutsceneLine = 4;
+        K8.Dialogues?.playCommanderVoice('intro');
+        world.addText(world.boss.x, world.boss.y - 46, 'Essa coroa vai ser minha!', '#4ade80');
+      }
+      const bossCam = clampCam(world.boss.x - W / 2);
+      const smooth = (t) => t * t * (3 - 2 * t);
+      let targetCam = playerCam;
+      if (bossCutsceneElapsed < 8) {
+        targetCam = playerCam;
+      } else if (bossCutsceneElapsed < 14) {
+        const t = smooth(Math.min(1, (bossCutsceneElapsed - 8) / 6));
+        targetCam = playerCam + (bossCam - playerCam) * t;
+      } else if (bossCutsceneElapsed < 24) {
+        targetCam = bossCam;
+      } else if (bossCutsceneElapsed < 30) {
+        const t = smooth(Math.min(1, (bossCutsceneElapsed - 24) / 6));
+        targetCam = bossCam + (playerCam - bossCam) * t;
+      } else {
+        bossCutsceneElapsed = -1;
+        bossCutsceneLine = 0;
+        world.boss.introTimer = 0;
+        showBanner('A LUTA COMEÇOU! DEFENDA A COROA!', 2.8);
+      }
+      world.cameraX = targetCam;
+    } else {
+      bossCutsceneElapsed = -1;
+      bossCutsceneLine = 0;
+      world.cameraX += (playerCam - world.cameraX) * Math.min(1, dt * 8);
+    }
 
     // Particulas ambientais na fogueira e santuario
     if (Math.random() < dt * 8) {
@@ -485,7 +578,7 @@ K8.Game = (function () {
       });
     }
 
-    if (world.isNight) {
+    if (world.isNight && !(world.boss && world.boss.hp > 0)) {
       const waveRate = Math.max(1.2, 4.1 - world.day * 0.42) * (world.isBloodMoon ? 0.62 : 1);
       world.portals.forEach((pt) => {
         if (pt.destroyed) return;
@@ -527,6 +620,7 @@ K8.Game = (function () {
 
     if (world.portals.every((pt) => pt.destroyed)) {
       state = 'victory';
+      if (K8.Audio && K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
       victoryRevealUntil = tick + 2.7;
       emitEvent('game:victory', { day: world.day });
       return;
@@ -538,12 +632,25 @@ K8.Game = (function () {
         world.boss.update(dt, world, player);
       } else {
         K8.Audio.play('bossDefeat');
+        if (K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
         world.shake = 0.5;
         world.spawnParticles(world.boss.x, GY - 16, '#4ade80', 30, 140);
         for (let i = 0; i < 15; i++) world.spawnCoin(world.boss.x, GY - 20);
         showBanner('BOSS TESTE DERROTADO! +15 MOEDAS!', 3.2);
         emitEvent('boss:defeated', { day: world.day });
         world.boss = null;
+      }
+    }
+
+    if (world.soldiers) {
+      for (let i = world.soldiers.length - 1; i >= 0; i--) {
+        const s = world.soldiers[i];
+        s.update(dt, world, player);
+        if (s.hp <= 0) {
+          world.spawnParticles(s.x, GY - 12, '#4ade80', 10, 75);
+          if (Math.random() < 0.7) world.spawnCoin(s.x, GY - 12);
+          world.soldiers.splice(i, 1);
+        }
       }
     }
 
@@ -636,7 +743,27 @@ K8.Game = (function () {
       let remove = p.life <= 0;
 
       if (!p.fromPlayer) {
-        if (projectileContact(p, startX, startY, player.x, player.y + 4, 13, 32) !== null) {
+        if (p.kind === 'bullet') {
+          const hitWall = world.walls.find((w) => w.level > 0 && w.hp > 0 && Math.abs(w.x - p.x) < 10);
+          if (hitWall) {
+            hitWall.hp = Math.max(0, hitWall.hp - p.damage);
+            world.spawnParticles(hitWall.x, p.y, '#a8a29e', 4, 50);
+            if (hitWall.hp <= 0) {
+              K8.Audio.play('build');
+              world.addText(hitWall.x, GY - 24, 'MURALHA CAIU!', '#ef4444');
+            }
+            remove = true;
+          } else {
+            const hitVil = world.villagers.find((v) => v.hp > 0 && Math.abs(v.x - p.x) < 8);
+            if (hitVil) {
+              hitVil.hp -= p.damage;
+              world.spawnParticles(hitVil.x, p.y, '#fca5a5', 4, 45);
+              remove = true;
+            }
+          }
+        }
+        if (!remove && projectileContact(p, startX, startY, player.x, player.y + 4, 13, 32) !== null) {
+          if (p.kind === 'doll' && world.boss && !p.isRain) world.boss.dollMisses = 0;
           if (player.shieldTimer > 0) {
             K8.Audio.play('hammer');
             world.addText(player.x, player.y - 28, p.kind === 'tankShell' ? 'DISPARO BLOQUEADO!' : 'BONECA BLOQUEADA!', '#38bdf8');
@@ -649,7 +776,10 @@ K8.Game = (function () {
           }
           world.spawnParticles(p.x, p.y, p.kind === 'tankShell' ? '#fb923c' : '#ec4899', 10, 90);
           remove = true;
-        } else if (p.y >= GY - 2) {
+        } else if (p.y >= GY - 2 || remove) {
+          if (p.kind === 'doll' && world.boss && !p.isRain) {
+            world.boss.dollMisses = (world.boss.dollMisses || 0) + 1;
+          }
           world.spawnParticles(p.x, GY - 4, p.kind === 'tankShell' ? '#fb923c' : '#f472b6', 8, 70);
           remove = true;
         }
@@ -690,6 +820,7 @@ K8.Game = (function () {
 
     if (player.hp <= 0) {
       state = 'gameover';
+      if (K8.Audio && K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
       K8.Audio.play('gameover');
       emitEvent('game:gameover', { day: world.day });
     }

@@ -351,6 +351,7 @@ K8.World = function (themeId) {
   this.projectiles = [];
   this.floatingTexts = [];
   this.enemies = [];
+  this.soldiers = [];
   this.villagers = [];
   this.animals = [];
 
@@ -462,7 +463,7 @@ K8.World.prototype.damagePortal = function (pt, dmg) {
     K8.Events.emit('portal:damaged', { portalId: pt.id, hp: pt.hp, maxHp: pt.maxHp });
   }
 
-  if (pt.hp <= 0) return;
+  if (pt.hp <= 0 || (this.boss && this.boss.hp > 0)) return;
 
   // Contra-ataque regular: invoca um guardiao do portal se cooldown pronto
   if (pt.defendCd <= 0 && this.enemies.length < 36) {
@@ -1451,6 +1452,14 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     }
   });
 
+  // Exercito do Comandante Careca
+  if (this.soldiers) {
+    this.soldiers.forEach((s) => {
+      if (s.hp <= 0) return;
+      s.render(ctx, this, tick);
+    });
+  }
+
   // Boss Teste (Comandante Careca de Farda Verde)
   if (this.boss && this.boss.hp > 0) {
     this.boss.render(ctx, this, tick);
@@ -1483,6 +1492,12 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
       ctx.fillRect(sx - 4, sy - 2, 8, 5);
       ctx.fillStyle = '#d1bb87';
       ctx.fillRect(sx - 3, sy - 1, 6, 2);
+    } else if (p.kind === 'bullet') {
+      const d = Math.sign(p.vx) || 1;
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(sx - d * 3, sy - 1, 5, 2);
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(sx - d * 6, sy, 3, 1);
     } else if (p.kind === 'arrow' || p.kind === 'bolt') {
       ctx.save();
       ctx.translate(sx, sy);

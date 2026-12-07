@@ -61,12 +61,14 @@ K8.PlayerRenderer = (function () {
     const cam = world.cameraX;
     const sx = Math.round(player.x - cam);
     const sy = Math.round(player.y);
+    const groundY = K8.CONFIG.GROUND_Y;
+    const stunned = player.stunTimer > 0 || player.y < groundY - 1;
 
     // Sombra em duas camadas no chao
     ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
-    ctx.fillRect(sx - (player.mounted ? 12 : 8), sy - 2, player.mounted ? 24 : 16, 3);
+    ctx.fillRect(sx - (player.mounted ? 12 : 8), groundY - 2, player.mounted ? 24 : 16, 3);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-    ctx.fillRect(sx - (player.mounted ? 9 : 6), sy - 1, player.mounted ? 18 : 12, 2);
+    ctx.fillRect(sx - (player.mounted ? 9 : 6), groundY - 1, player.mounted ? 18 : 12, 2);
 
     // Indica invulnerabilidade sem apagar a silhueta do herói.
     const hitFlash = player.invuln > 0 && player.dashTimer <= 0 && Math.floor(tick * 20) % 2 === 0;
@@ -135,7 +137,12 @@ K8.PlayerRenderer = (function () {
 
     ctx.save();
     if (hitFlash) ctx.globalAlpha *= 0.68;
-    if (player.mounted) {
+    if (stunned) {
+      // Personagem deitado voando para cima / caindo atordoado
+      ctx.translate(sx, sy - 10);
+      ctx.rotate((-Math.PI / 2) * facing);
+      K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, 1, 0);
+    } else if (player.mounted) {
       const hKey = moving && Math.floor(tick * 12) % 2 === 0 ? 'horse_gallop' : 'horse_idle';
       K8.Sprites.draw(ctx, hKey, sx, sy, facing, 1, bob);
       // Sela / manta na cor da classe do heroi
@@ -148,6 +155,16 @@ K8.PlayerRenderer = (function () {
       K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + heroFrame, sx, sy, facing, 1, attacking ? 0 : bob);
     }
     ctx.restore();
+
+    if (stunned) {
+      for (let s = 0; s < 3; s++) {
+        const ang = tick * 8 + s * (Math.PI * 2 / 3);
+        const stx = sx + Math.round(Math.cos(ang) * 10);
+        const sty = sy - 19 + Math.round(Math.sin(ang) * 3);
+        ctx.fillStyle = s % 2 === 0 ? '#fde047' : '#ffffff';
+        ctx.fillRect(stx, sty, 2, 2);
+      }
+    }
 
     // Brilho caracteristico da arma/classe em 8 bits
     const yOff = player.mounted ? saddleOffset + bob : 0;

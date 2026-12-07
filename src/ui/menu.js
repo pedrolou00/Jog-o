@@ -17,11 +17,24 @@ K8.UI.Menu = (function () {
   let hoverY = -1;
   let hoverBound = false;
   let currentCursor = 'default';
+  let panX = 0;
+  let panY = 0;
 
-  // Coordenadas dos botoes (1280x720)
-  const BTN_SINGLE = { x: UW / 2 - 266, y: 584, w: 252, h: 58 };
-  const BTN_ONLINE = { x: UW / 2 + 14, y: 584, w: 252, h: 58 };
-  const BTN_TITLE_CFG = { x: UW - 210, y: 18, w: 176, h: 38 };
+  const menuBgArt = new Image();
+  menuBgArt.src = 'src/visuals/art/menu-bg.jpg';
+
+  // Coordenadas dos botoes (1280x720) alinhadas ao novo menu
+  const BTN_SINGLE = { x: UW / 2 - 216, y: 528, w: 210, h: 54 };
+  const BTN_ONLINE = { x: UW / 2 + 6, y: 528, w: 210, h: 54 };
+  const BTN_TITLE_CFG = { x: 966, y: 18, w: 218, h: 38 };
+
+  const HERO_HOTSPOTS = [
+    { id: 'kael', label: 'KAEL • ARQUEIRO', color: '#4ade80', x: 300, y: 190, w: 120, h: 170 },
+    { id: 'assassino', label: 'KAI • ASSASSINO', color: '#e879f9', x: 350, y: 365, w: 120, h: 165 },
+    { id: 'ignis', label: 'IGNIS • MAGO', color: '#fb923c', x: 455, y: 175, w: 125, h: 175 },
+    { id: 'theron', label: 'THERON • GUERREIRO', color: '#38bdf8', x: 750, y: 175, w: 135, h: 175 },
+    { id: 'bram', label: 'BRAM • TANK', color: '#facc15', x: 985, y: 210, w: 145, h: 245 },
+  ];
 
   const BTN_SELECT_BACK = { x: 34, y: 18, w: 164, h: 38 };
   const BTN_SELECT_CFG = { x: UW - 198, y: 18, w: 164, h: 38 };
@@ -54,6 +67,58 @@ K8.UI.Menu = (function () {
 
   function inRect(mx, my, r) {
     return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
+  }
+
+  function drawPixelRpgButton(uiCtx, r, bg, border, innerLight, innerDark, cornerAccent, hovered) {
+    uiCtx.save();
+    uiCtx.imageSmoothingEnabled = false;
+    const x = Math.round(r.x);
+    const y = Math.round(r.y);
+    const w = Math.round(r.w);
+    const h = Math.round(r.h);
+
+    // Sombra dura pixelada
+    uiCtx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+    uiCtx.fillRect(x + 2, y + 4, w, h);
+
+    // Contorno externo escuro em degraus
+    uiCtx.fillStyle = '#09090b';
+    uiCtx.fillRect(x + 4, y - 2, w - 8, h + 4);
+    uiCtx.fillRect(x - 2, y + 4, w + 4, h - 8);
+    uiCtx.fillRect(x + 2, y + 2, w - 4, h - 4);
+
+    // Borda metalica / dourada
+    uiCtx.fillStyle = border;
+    uiCtx.fillRect(x + 4, y, w - 8, h);
+    uiCtx.fillRect(x, y + 4, w, h - 8);
+    uiCtx.fillRect(x + 2, y + 2, w - 4, h - 4);
+
+    // Fundo interno
+    uiCtx.fillStyle = bg;
+    uiCtx.fillRect(x + 4, y + 4, w - 8, h - 8);
+
+    // Chanfro 3D em pixel art
+    uiCtx.fillStyle = hovered ? 'rgba(255,255,255,0.28)' : (innerLight || 'rgba(255,255,255,0.16)');
+    uiCtx.fillRect(x + 6, y + 4, w - 12, 3);
+    uiCtx.fillRect(x + 4, y + 6, 3, h - 12);
+
+    uiCtx.fillStyle = innerDark || 'rgba(0,0,0,0.4)';
+    uiCtx.fillRect(x + 6, y + h - 7, w - 12, 3);
+    uiCtx.fillRect(x + w - 7, y + 6, 3, h - 12);
+
+    if (cornerAccent) {
+      uiCtx.fillStyle = cornerAccent;
+      uiCtx.fillRect(x + 2, y + 2, 6, 6);
+      uiCtx.fillRect(x + w - 8, y + 2, 6, 6);
+      uiCtx.fillRect(x + 2, y + h - 8, 6, 6);
+      uiCtx.fillRect(x + w - 8, y + h - 8, 6, 6);
+      uiCtx.fillStyle = '#fef08a';
+      uiCtx.fillRect(x + 4, y + 4, 2, 2);
+      uiCtx.fillRect(x + w - 6, y + 4, 2, 2);
+      uiCtx.fillRect(x + 4, y + h - 6, 2, 2);
+      uiCtx.fillRect(x + w - 6, y + h - 6, 2, 2);
+    }
+    uiCtx.restore();
   }
 
   function drawBevelButton(uiCtx, r, bg, border, radius, hovered) {
@@ -129,151 +194,161 @@ K8.UI.Menu = (function () {
     lastTick = tick;
     if (onlineNoticeTimer > 0) onlineNoticeTimer = Math.max(0, onlineNoticeTimer - dt);
 
-    const grad = ctx.createLinearGradient(0, 0, 0, GY);
-    grad.addColorStop(0, '#060917');
-    grad.addColorStop(0.55, '#13163b');
-    grad.addColorStop(1, '#291d54');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, GY);
+    // Parallax suave com o mouse + respiracao da cena
+    const targetPanX = hoverX >= 0 ? ((hoverX / UW) - 0.5) * -10 : Math.sin(tick * 0.5) * 3;
+    const targetPanY = hoverY >= 0 ? ((hoverY / UH) - 0.5) * -5 : Math.cos(tick * 0.4) * 1.5;
+    panX += (targetPanX - panX) * Math.min(1, dt * 5 || 0.15);
+    panY += (targetPanY - panY) * Math.min(1, dt * 5 || 0.15);
 
-    // Estrelas cintilantes
-    for (let i = 0; i < 76; i++) {
-      const sx = (i * 67) % W;
-      const sy = 10 + (i * 37) % 168;
-      const phase = Math.floor(tick * 3 + i) % 4;
-      if (phase !== 0) {
-        const size = i % 9 === 0 ? 2 : 1;
-        ctx.fillStyle = phase === 1 ? 'rgba(254, 240, 138, 0.9)' : 'rgba(255, 255, 230, 0.65)';
-        ctx.fillRect(sx, sy, size, size);
+    ctx.fillStyle = '#05080f';
+    ctx.fillRect(0, 0, W, H);
+
+    if (menuBgArt.naturalWidth > 0) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      const zoom = 1.035;
+      const dw = W * zoom;
+      const dh = H * zoom;
+      const dx = (W - dw) / 2 + panX;
+      const dy = (H - dh) / 2 + panY;
+      ctx.drawImage(menuBgArt, dx, dy, dw, dh);
+      ctx.restore();
+    }
+
+    // Luz pulsante da fogueira central (322, 198 em 640x360)
+    const fireX = 322 + panX;
+    const fireY = 198 + panY;
+    const flicker = 0.85 + 0.15 * (Math.sin(tick * 11) * 0.6 + Math.sin(tick * 19) * 0.4);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const fireGlow = ctx.createRadialGradient(fireX, fireY, 4, fireX, fireY, 92 * flicker);
+    fireGlow.addColorStop(0, 'rgba(253, 224, 71, 0.28)');
+    fireGlow.addColorStop(0.4, 'rgba(249, 115, 22, 0.16)');
+    fireGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = fireGlow;
+    ctx.fillRect(fireX - 96, fireY - 96, 192, 192);
+
+    // Brilho magico no cajado do Mago, espada do Guerreiro e escudo do Tank
+    const staffPulse = 0.25 + 0.2 * Math.sin(tick * 4.5);
+    ctx.fillStyle = `rgba(239, 68, 68, ${staffPulse.toFixed(2)})`;
+    ctx.fillRect(Math.round(244 + panX), Math.round(108 + panY), 4, 4);
+
+    const swordPulse = 0.25 + 0.25 * Math.sin(tick * 5.2 + 1.2);
+    ctx.fillStyle = `rgba(56, 189, 248, ${swordPulse.toFixed(2)})`;
+    ctx.fillRect(Math.round(396 + panX), Math.round(182 + panY), 2, 14);
+
+    const shieldPulse = 0.2 + 0.2 * Math.sin(tick * 3.8 + 2.4);
+    ctx.fillStyle = `rgba(250, 204, 21, ${shieldPulse.toFixed(2)})`;
+    ctx.fillRect(Math.round(538 + panX), Math.round(202 + panY), 5, 5);
+    ctx.restore();
+
+    // Brasas e faiscas subindo da fogueira
+    for (let e = 0; e < 16; e++) {
+      const life = (tick * 0.55 + e * 0.17) % 1;
+      const ex = Math.round(fireX + Math.sin(tick * 2.8 + e * 2.3) * (6 + life * 16));
+      const ey = Math.round(fireY + 6 - life * 76);
+      ctx.fillStyle = life < 0.45 ? 'rgba(254, 240, 138, 0.9)' : `rgba(251, 146, 60, ${(1 - life).toFixed(2)})`;
+      ctx.fillRect(ex, ey, e % 4 === 0 ? 2 : 1, e % 4 === 0 ? 2 : 1);
+    }
+
+    // Vagalumes flutuando na floresta
+    for (let f = 0; f < 18; f++) {
+      const fx = Math.round(((f * 89 + tick * (f % 2 === 0 ? 9 : -7)) % W + W) % W);
+      const fy = Math.round(28 + ((f * 53) % 270) + Math.sin(tick * 1.8 + f) * 10);
+      const alpha = 0.3 + 0.55 * (0.5 + 0.5 * Math.sin(tick * 3.2 + f * 1.7));
+      ctx.fillStyle = f % 3 === 0 ? `rgba(134, 239, 172, ${alpha.toFixed(2)})` : `rgba(253, 224, 71, ${alpha.toFixed(2)})`;
+      ctx.fillRect(fx, fy, 2, 2);
+    }
+
+    // Hotspots interativos dos herois ao redor da fogueira
+    let hoveredHero = null;
+    HERO_HOTSPOTS.forEach((hs) => {
+      const rx = hs.x + panX * 2;
+      const ry = hs.y + panY * 2;
+      if (inRect(hoverX, hoverY, { x: rx, y: ry, w: hs.w, h: hs.h })) {
+        hoveredHero = hs;
       }
-    }
-
-    // Lua cheia
-    ctx.fillStyle = 'rgba(254,240,138,0.14)';
-    ctx.fillRect(W / 2 - 28, 18, 56, 56);
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(W / 2 - 16, 30, 32, 32);
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(W / 2 - 11, 35, 22, 22);
-
-    // Montanhas e floresta
-    ctx.fillStyle = '#141736';
-    for (let i = 0; i < 5; i++) {
-      const mx = i * 145 - 20;
-      ctx.beginPath();
-      ctx.moveTo(mx, GY);
-      ctx.lineTo(mx + 75, GY - 82);
-      ctx.lineTo(mx + 160, GY);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.fillStyle = '#133124';
-    ctx.fillRect(0, GY - 22, W, 22);
-    ctx.fillStyle = '#1e4d2b';
-    ctx.fillRect(0, GY - 6, W, 6);
-
-    // Fogueira + brasas subindo
-    const f = Math.floor(tick * 10) % 3;
-    ctx.fillStyle = 'rgba(251,146,60,0.22)';
-    ctx.fillRect(W / 2 - 54, GY - 58, 108, 58);
-    ctx.fillStyle = '#ea580c';
-    ctx.fillRect(W / 2 - 7, GY - 15 - f, 14, 11 + f);
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(W / 2 - 3, GY - 11, 6, 7);
-
-    for (let e = 0; e < 8; e++) {
-      const life = ((tick * 0.75 + e * 0.23) % 1);
-      const ex = Math.round(W / 2 + Math.sin(tick * 3 + e * 2.1) * (4 + life * 10));
-      const ey = Math.round(GY - 14 - life * 46);
-      ctx.fillStyle = life < 0.5 ? '#fde047' : 'rgba(251, 146, 60, 0.75)';
-      ctx.fillRect(ex, ey, 1, 1);
-    }
-
-    // 4 classes em volta da fogueira
-    const previewChars = classes.map((c) => c.characters[0]);
-    previewChars.forEach((ch, idx) => {
-      const px = idx < 2 ? 150 + idx * 72 : 418 + (idx - 2) * 72;
-      const facing = idx < 2 ? 1 : -1;
-      const frame = Math.floor(tick * 5 + idx) % 2 === 0 ? 'idle' : 'walk1';
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(px - 12, GY - 6, 24, 3);
-      K8.Sprites.draw(ctx, 'hero_' + ch.id + '_' + frame, px, GY - 5, facing, 2, 0);
     });
-
-    // Agua refletindo fogueira e herois
-    ctx.fillStyle = '#081221';
-    ctx.fillRect(0, GY, W, H - GY);
-    ctx.fillStyle = 'rgba(251,146,60,0.22)';
-    for (let y = 2; y < 44; y += 4) {
-      const wave = Math.round(Math.sin(tick * 4 + y) * 5);
-      ctx.fillRect(W / 2 - 22 + wave, GY + y, 44 - y * 0.8, 2);
+    if (hoveredHero) {
+      const bx = hoveredHero.x + hoveredHero.w / 2 + panX * 2;
+      const by = Math.max(76, hoveredHero.y - 42 + panY * 2);
+      T.box(uiCtx, bx - 108, by, 216, 38, 'rgba(9, 13, 26, 0.92)', hoveredHero.color, 6);
+      T.text(uiCtx, hoveredHero.label, bx, by + 17, 13, hoveredHero.color, 'center', '900');
+      T.text(uiCtx, 'Clique para selecionar', bx, by + 32, 10, '#cbd5e1', 'center', '700');
     }
-    previewChars.forEach((ch, idx) => {
-      const px = idx < 2 ? 150 + idx * 72 : 418 + (idx - 2) * 72;
-      const wave = Math.round(Math.sin(tick * 3.5 + idx) * 2);
-      ctx.fillStyle = ch.palette ? ch.palette.robe : 'rgba(148,163,184,0.3)';
-      ctx.globalAlpha = 0.24;
-      ctx.fillRect(px - 6 + wave, GY + 5, 12, 10);
-      ctx.fillRect(px - 4 - wave, GY + 17, 8, 6);
-      ctx.globalAlpha = 1;
-    });
 
-    // Brasao e titulo central em 1280x720
-    drawCrownCrest(uiCtx, UW / 2, 108);
-    T.text(uiCtx, 'REINO 8-BIT', UW / 2, 186, 66, '#facc15', 'center', '900');
-
-    uiCtx.fillStyle = 'rgba(250, 204, 21, 0.55)';
-    uiCtx.fillRect(UW / 2 - 260, 199, 520, 2);
-    T.text(uiCtx, 'NOVAS TERRAS  •  4 CLASSES ÚNICAS & BOSS TESTE', UW / 2, 228, 20, '#e2e8f0', 'center', '700');
-
-    // Botao Configuracoes no canto superior direito
+    // Botao Configuracoes no canto superior direito (estilo pixel art da arte)
     const hovCfg = inRect(hoverX, hoverY, BTN_TITLE_CFG);
-    drawBevelButton(
+    drawPixelRpgButton(
       uiCtx,
       BTN_TITLE_CFG,
-      hovCfg ? 'rgba(30, 41, 59, 0.96)' : 'rgba(15, 23, 42, 0.85)',
+      hovCfg ? '#1e293b' : '#0f172a',
       hovCfg ? '#facc15' : '#475569',
-      6,
+      'rgba(255,255,255,0.14)',
+      'rgba(0,0,0,0.55)',
+      null,
       hovCfg
     );
-    T.text(uiCtx, 'CONFIGS [O]', BTN_TITLE_CFG.x + BTN_TITLE_CFG.w / 2, 43, 14, hovCfg ? '#fef08a' : '#cbd5e1', 'center', '800');
+    T.text(uiCtx, 'CONFIGS [O]', BTN_TITLE_CFG.x + BTN_TITLE_CFG.w / 2, BTN_TITLE_CFG.y + 24, 14, hovCfg ? '#fef08a' : '#cbd5e1', 'center', '800');
 
     // Aviso estilizado ao clicar em ONLINE
     if (onlineNoticeTimer > 0) {
-      T.box(uiCtx, UW / 2 - 280, 492, 560, 74, 'rgba(15, 23, 42, 0.96)', '#a855f7', 10);
-      T.text(uiCtx, 'MODO CO-OP & ONLINE EM DESENVOLVIMENTO', UW / 2, 522, 16, '#f3e8ff', 'center', '900');
-      T.text(uiCtx, 'Em breve você poderá defender o reino com amigos!', UW / 2, 548, 13, '#cbd5e1', 'center', '600');
+      drawPixelRpgButton(
+        uiCtx,
+        { x: UW / 2 - 280, y: 438, w: 560, h: 74 },
+        '#0f172a',
+        '#a855f7',
+        'rgba(216,180,254,0.18)',
+        'rgba(0,0,0,0.6)',
+        null,
+        false
+      );
+      T.text(uiCtx, 'MODO CO-OP & ONLINE EM DESENVOLVIMENTO', UW / 2, 468, 16, '#f3e8ff', 'center', '900');
+      T.text(uiCtx, 'Em breve você poderá defender o reino com amigos!', UW / 2, 494, 13, '#cbd5e1', 'center', '600');
     }
 
-    // Botao UM JOGADOR
+    // Botao UM JOGADOR em pixel art RPG (verde esmeralda + moldura dourada)
     const hovSingle = inRect(hoverX, hoverY, BTN_SINGLE);
-    const pulseBorder = hovSingle ? '#ffffff' : (Math.floor(tick * 3) % 2 === 0 ? '#facc15' : '#fef08a');
-    drawBevelButton(
+    const pulseBorder = hovSingle ? '#fef08a' : (Math.floor(tick * 3) % 2 === 0 ? '#facc15' : '#eab308');
+    drawPixelRpgButton(
       uiCtx,
       BTN_SINGLE,
-      hovSingle ? '#16a34a' : 'rgba(21, 128, 61, 0.94)',
+      hovSingle ? '#16a34a' : '#15803d',
       pulseBorder,
-      8,
+      'rgba(187, 247, 208, 0.35)',
+      'rgba(5, 46, 22, 0.78)',
+      '#22c55e',
       hovSingle
     );
-    T.text(uiCtx, 'UM JOGADOR', BTN_SINGLE.x + BTN_SINGLE.w / 2, BTN_SINGLE.y + 36, 21, '#ffffff', 'center', '900');
+    T.text(uiCtx, 'UM JOGADOR', BTN_SINGLE.x + BTN_SINGLE.w / 2, BTN_SINGLE.y + 34, 20, '#ffffff', 'center', '900');
 
-    // Botao ONLINE (apenas visual por enquanto)
+    // Botao ONLINE em pixel art RPG (ferro escuro + tag EM BREVE)
     const hovOnline = inRect(hoverX, hoverY, BTN_ONLINE);
-    drawBevelButton(
+    drawPixelRpgButton(
       uiCtx,
       BTN_ONLINE,
-      hovOnline ? 'rgba(30, 41, 59, 0.94)' : 'rgba(15, 23, 42, 0.90)',
-      hovOnline ? '#a855f7' : '#64748b',
-      8,
+      hovOnline ? '#1e293b' : '#0f172a',
+      hovOnline ? '#a855f7' : '#475569',
+      'rgba(255,255,255,0.10)',
+      'rgba(2, 6, 23, 0.65)',
+      null,
       hovOnline
     );
-    T.text(uiCtx, 'ONLINE', BTN_ONLINE.x + BTN_ONLINE.w / 2 - 30, BTN_ONLINE.y + 36, 21, hovOnline ? '#f3e8ff' : '#cbd5e1', 'center', '900');
-    T.box(uiCtx, BTN_ONLINE.x + BTN_ONLINE.w - 86, BTN_ONLINE.y + 16, 72, 24, '#3b0764', '#a855f7', 5);
-    T.text(uiCtx, 'EM BREVE', BTN_ONLINE.x + BTN_ONLINE.w - 50, BTN_ONLINE.y + 33, 10, '#e9d5ff', 'center', '800');
+    T.text(uiCtx, 'ONLINE', BTN_ONLINE.x + BTN_ONLINE.w / 2 - 28, BTN_ONLINE.y + 34, 20, hovOnline ? '#f3e8ff' : '#cbd5e1', 'center', '900');
+    drawPixelRpgButton(
+      uiCtx,
+      { x: BTN_ONLINE.x + BTN_ONLINE.w - 78, y: BTN_ONLINE.y + 15, w: 66, h: 23 },
+      '#3b0764',
+      '#a855f7',
+      'rgba(216,180,254,0.2)',
+      'rgba(0,0,0,0.45)',
+      null,
+      false
+    );
+    T.text(uiCtx, 'EM BREVE', BTN_ONLINE.x + BTN_ONLINE.w - 45, BTN_ONLINE.y + 31, 9, '#f3e8ff', 'center', '800');
 
-    T.text(uiCtx, 'Clique em UM JOGADOR ou pressione ENTER para iniciar', UW / 2, 676, 14, '#94a3b8', 'center', '600');
-    setCursor(hovCfg || hovSingle || hovOnline);
+    T.text(uiCtx, 'Clique em UM JOGADOR ou pressione ENTER para iniciar', UW / 2, 612, 14, '#e2e8f0', 'center', '700');
+    setCursor(hovCfg || hovSingle || hovOnline || Boolean(hoveredHero));
   }
 
   function handleTitleClick(mx, my, actions) {
@@ -288,6 +363,14 @@ K8.UI.Menu = (function () {
     if (inRect(mx, my, BTN_ONLINE)) {
       onlineNoticeTimer = 2.4;
       if (K8.Audio && K8.Audio.play) K8.Audio.play('select');
+      return;
+    }
+    const clickedHero = HERO_HOTSPOTS.find((hs) =>
+      inRect(mx, my, { x: hs.x + panX * 2, y: hs.y + panY * 2, w: hs.w, h: hs.h })
+    );
+    if (clickedHero && actions && actions.goToSelect) {
+      if (actions.selectClassById) actions.selectClassById(clickedHero.id);
+      actions.goToSelect();
     }
   }
 

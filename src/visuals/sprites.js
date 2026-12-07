@@ -9,6 +9,10 @@ K8.Sprites = (function () {
   wildlifeArt.src = 'src/visuals/art/villagers-and-wildlife.png';
   const commanderArt = new Image();
   commanderArt.src = 'src/visuals/art/commander-and-greed.png';
+  const commanderCombatArt = new Image();
+  commanderCombatArt.src = 'src/visuals/art/commander-combat.png';
+  const commanderArmyArt = new Image();
+  commanderArmyArt.src = 'src/visuals/art/commander-army.png';
   const beastArt = new Image();
   beastArt.src = 'src/visuals/art/knight-and-beasts.png';
   const approvedArt = new Image();
@@ -55,6 +59,25 @@ K8.Sprites = (function () {
     hold: [63,499,280,357,35,.43],
     summon: [363,454,462,404,40,.54],
     taunt: [864,479,324,376,37,.42],
+  };
+  const commanderCombatFrames = {
+    combat_idle: [83, 72, 144, 298, 36, .50],
+    combat_dash: [314, 120, 236, 250, 30, .48],
+    combat_slam: [617, 130, 304, 274, 33, .50],
+    combat_punch: [65, 433, 233, 289, 35, .36],
+    combat_kick: [304, 434, 222, 288, 35, .35],
+    combat_guard: [527, 434, 177, 288, 35, .50],
+    combat_laugh: [752, 434, 173, 288, 35, .50],
+  };
+  const armyFrames = {
+    rifle_1: [87, 75, 201, 295, 27, .45],
+    rifle_2: [314, 82, 230, 284, 26, .45],
+    sniper: [557, 136, 236, 234, 21, .45],
+    rifle_3: [807, 90, 191, 280, 26, .45],
+    shield_pistol: [55, 430, 220, 292, 27, .48],
+    shield_baton: [295, 427, 207, 295, 27, .48],
+    shield_advance: [531, 434, 208, 288, 26, .48],
+    shield_brace: [761, 466, 236, 260, 24, .48],
   };
   const greedArt = {
     greed_greedling: [0,893,132,142,17],
@@ -168,8 +191,17 @@ K8.Sprites = (function () {
     if (villager?.[1] === 'knight') return drawArt(ctx, beastArt, beastFrames.knight, x, y, facing, scale, bob, stride);
     if (villager) return drawArt(ctx, wildlifeArt, illustratedSprites[villager[1]], x, y, facing, scale, bob, stride);
     if (archerWildlife[base]) return drawArt(ctx, wildlifeArt, archerWildlife[base], x, y, facing, scale, bob, stride);
+    if (key.startsWith('soldier_')) {
+      const sub = key.slice('soldier_'.length);
+      const frame = armyFrames[sub] || armyFrames.rifle_1;
+      return drawArt(ctx, commanderArmyArt, frame, x, y, facing, scale, bob, stride);
+    }
     if (key.startsWith('boss_careca_')) {
-      const frame = commanderFrames[key.slice('boss_careca_'.length)] || commanderFrames.idle;
+      const sub = key.slice('boss_careca_'.length);
+      if (commanderCombatFrames[sub]) {
+        return drawArt(ctx, commanderCombatArt, commanderCombatFrames[sub], x, y, facing, scale, bob, stride);
+      }
+      const frame = commanderFrames[sub] || commanderFrames.idle;
       return drawArt(ctx, commanderArt, frame, x, y, facing, scale, bob, stride);
     }
     if (greedArt[base]) return drawArt(ctx, commanderArt, greedArt[base], x, y, facing, scale, bob, stride);
