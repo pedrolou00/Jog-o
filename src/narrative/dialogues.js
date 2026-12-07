@@ -12,18 +12,26 @@ K8.Dialogues = (function () {
     kael: [1.06, 1.04],
     theron: [0.95, 1.03],
     bram: [0.69, 0.89],
+    assassino: [0.86, 1.02],
     npc: [1.14, 1],
     villain: [0.58, 0.86],
   };
   let utterance = null;
+  let recording = null;
   const clips = new Map();
   let deferredLine = null;
   let muteCheck = null;
 
   function stopSpeech() {
-    if (!utterance) return;
-    utterance = null;
-    synth.cancel();
+    if (recording) {
+      const audio = recording;
+      recording = null;
+      audio.pause();
+    }
+    if (utterance) {
+      utterance = null;
+      synth.cancel();
+    }
   }
 
   function clipIsPlaying() {
@@ -37,7 +45,7 @@ K8.Dialogues = (function () {
         stopSpeech();
         clips.forEach((clip) => clip.pause());
       }
-      if (!utterance && !clipIsPlaying()) {
+      if (!utterance && !recording && !clipIsPlaying()) {
         window.clearInterval(muteCheck);
         muteCheck = null;
       }
@@ -48,13 +56,44 @@ K8.Dialogues = (function () {
     stopSpeech();
     deferredLine = null;
     const profile = voices[current?.voiceId];
-    if (!profile || !synth || !window.SpeechSynthesisUtterance || K8.Audio?.isMuted()) return;
+    if (!profile || K8.Audio?.isMuted()) return;
     if (clipIsPlaying()) {
       deferredLine = current;
       return;
     }
 
-    const line = new window.SpeechSynthesisUtterance(current.text);
+    const cue = current;
+    if (window.Audio) {
+      let hash = 2166136261;
+      for (let i = 0; i < cue.text.length; i++) hash = Math.imul(hash ^ cue.text.charCodeAt(i), 16777619);
+      const file = cue.voiceId + '-' + (hash >>> 0).toString(16).padStart(8, '0') + '.wav';
+      const audio = new window.Audio('src/narrative/audio/voices/' + file);
+      audio.volume = 0.90;
+      recording = audio;
+      const fallback = () => {
+        if (recording !== audio) return;
+        recording = null;
+        speakWithBrowser(cue, profile);
+      };
+      audio.onloadedmetadata = () => {
+        if (recording === audio && Number.isFinite(audio.duration)) {
+          cue.remaining = Math.max(cue.remaining, audio.duration + 0.1);
+        }
+      };
+      audio.onended = () => {
+        if (recording === audio) recording = null;
+      };
+      audio.onerror = fallback;
+      audio.play().catch(fallback);
+      watchMute();
+      return;
+    }
+    speakWithBrowser(cue, profile);
+  }
+
+  function speakWithBrowser(cue, profile) {
+    if (current !== cue || K8.Audio?.isMuted() || !synth || !window.SpeechSynthesisUtterance) return;
+    const line = new window.SpeechSynthesisUtterance(cue.text);
     line.lang = 'pt-BR';
     const portuguese = synth.getVoices().filter((voice) => /^pt[-_]/i.test(voice.lang));
     line.voice = portuguese.find((voice) => /^pt[-_]br$/i.test(voice.lang)) || portuguese[0] || null;
@@ -70,6 +109,7 @@ K8.Dialogues = (function () {
 
   function playClip(file, volume) {
     if (!window.Audio || K8.Audio?.isMuted()) return;
+    if (current && (utterance || recording)) deferredLine = current;
     stopSpeech();
     if (!clips.has(file)) {
       const clip = new window.Audio('src/narrative/audio/' + file);
@@ -81,7 +121,9 @@ K8.Dialogues = (function () {
     }
     const clip = clips.get(file);
     clip.currentTime = 0;
-    clip.play().catch(() => {});
+    clip.play().catch(() => {
+      if (!clipIsPlaying() && deferredLine && current === deferredLine) speakCurrent();
+    });
     watchMute();
   }
 
@@ -115,6 +157,7 @@ K8.Dialogues = (function () {
 
   function update(dt) {
     if (!current) return;
+    if (deferredLine === current && clipIsPlaying()) return;
     current.remaining -= dt;
     if (current.remaining <= 0) {
       advance();

@@ -104,7 +104,7 @@ K8.UI.Menu = (function () {
       uiCtx.stroke();
       uiCtx.fillStyle = '#fef08a';
       uiCtx.fillRect(x + 6, y + 10, 11, 2);
-    } else if (weaponType === 'slash') {
+    } else if (weaponType === 'slash' || weaponType === 'dagger') {
       uiCtx.fillStyle = '#e2e8f0';
       uiCtx.fillRect(x + 10, y + 4, 3, 11);
       uiCtx.fillStyle = '#facc15';
@@ -291,6 +291,13 @@ K8.UI.Menu = (function () {
     }
   }
 
+  function classCardLayout(count) {
+    const gap = 20;
+    const cw = Math.min(288, Math.floor((UW - 68 - gap * (count - 1)) / Math.max(1, count)));
+    const startX = Math.floor((UW - cw * count - gap * (count - 1)) / 2);
+    return { cw, gap, startX };
+  }
+
   function renderSelect(ctx, uiCtx, tick, classes, selClassIdx) {
     ensureHoverListener();
     const T = K8.UI.Theme;
@@ -336,10 +343,7 @@ K8.UI.Menu = (function () {
     );
     T.text(uiCtx, 'CONFIGS [O]', BTN_SELECT_CFG.x + BTN_SELECT_CFG.w / 2, 42, 14, hovCfg ? '#fef08a' : '#cbd5e1', 'center', '800');
 
-    // 4 cards lado a lado em 1280x720
-    const cw = 288;
-    const gap = 20;
-    const startX = 34;
+    const { cw, gap, startX } = classCardLayout(classes.length);
     let hovAnyCard = false;
 
     classes.forEach((cls, i) => {
@@ -382,7 +386,7 @@ K8.UI.Menu = (function () {
 
       // Particulas tematicas da classe quando ativo ou em hover
       if (active || hovered) {
-        const pCol = ch.id === 'ignis' ? '#fb923c' : (ch.id === 'kael' ? '#a3e635' : (ch.id === 'theron' ? '#fde047' : '#38bdf8'));
+        const pCol = cls.color;
         for (let p = 0; p < 6; p++) {
           const life = (tick * 0.9 + p * 0.17) % 1;
           const px = cxMid + Math.sin(tick * 3 + p * 1.9) * 54;
@@ -401,8 +405,12 @@ K8.UI.Menu = (function () {
 
       const animStep = Math.floor(tick * 6) % 3;
       const frame = (active || hovered) ? (animStep === 0 ? 'idle' : (animStep === 1 ? 'walk1' : 'walk2')) : 'idle';
-      const scale = (ch.visual && ch.visual.uiScale) || 5;
+      const preferredScale = (ch.visual && ch.visual.uiScale) || 5;
+      const scale = K8.Sprites.hasHeroArt(ch.id) ? Math.min(4, preferredScale) : preferredScale;
       uiCtx.save();
+      uiCtx.beginPath();
+      uiCtx.rect(cx + 25, cy + 61, cw - 50, 136);
+      uiCtx.clip();
       uiCtx.imageSmoothingEnabled = false;
       K8.Sprites.draw(uiCtx, 'hero_' + ch.id + '_' + frame, cxMid, pedY + 2, 1, scale, 0);
       uiCtx.restore();
@@ -419,12 +427,13 @@ K8.UI.Menu = (function () {
       ];
       stats.forEach(([lbl, pct, col, val], si) => {
         const sy = cy + 256 + si * 22;
+        const barWidth = cw - 136;
         T.text(uiCtx, lbl, cx + 16, sy + 12, 12, '#cbd5e1', 'left', '700');
         uiCtx.fillStyle = '#1e293b';
-        uiCtx.fillRect(cx + 82, sy + 3, 152, 10);
+        uiCtx.fillRect(cx + 82, sy + 3, barWidth, 10);
         uiCtx.fillStyle = col;
-        uiCtx.fillRect(cx + 82, sy + 3, Math.min(152, Math.round(152 * pct)), 10);
-        T.text(uiCtx, String(val), cx + 272, sy + 12, 12, '#f8fafc', 'right', '700');
+        uiCtx.fillRect(cx + 82, sy + 3, Math.min(barWidth, Math.round(barWidth * pct)), 10);
+        T.text(uiCtx, String(val), cx + cw - 16, sy + 12, 12, '#f8fafc', 'right', '700');
       });
 
       drawWeaponBadge(uiCtx, ch.weaponType, cx + 16, cy + 350, cls.color);
@@ -476,9 +485,7 @@ K8.UI.Menu = (function () {
       return;
     }
 
-    const cw = 288;
-    const gap = 20;
-    const startX = 34;
+    const { cw, gap, startX } = classCardLayout(classes.length);
     if (my >= 92 && my <= 526) {
       classes.forEach((_, i) => {
         const cx = startX + i * (cw + gap);

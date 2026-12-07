@@ -7,7 +7,7 @@ K8.CharacterVisuals = {
   ignis: {
     id: 'ignis',
     classId: 'mago',
-    classColor: '#a855f7',
+    classColor: '#ef4444',
     themeLabel: 'Reino da Magia & Dragões',
     spriteKeyPrefix: 'hero_ignis',
     uiScale: 5,
@@ -45,7 +45,7 @@ K8.CharacterVisuals = {
   theron: {
     id: 'theron',
     classId: 'guerreiro',
-    classColor: '#ef4444',
+    classColor: '#60a5fa',
     themeLabel: 'Reino do Ferro & Forja',
     spriteKeyPrefix: 'hero_theron',
     uiScale: 5,
@@ -55,7 +55,7 @@ K8.CharacterVisuals = {
       skin: '#ecc2a1',
       hair: '#fde047',
       robe: '#1d4ed8',
-      trim: '#facc15',
+      trim: '#60a5fa',
       hat: '#94a3b8',
       staff: '#e2e8f0',
       gem: '#f59e0b',
@@ -64,7 +64,7 @@ K8.CharacterVisuals = {
   bram: {
     id: 'bram',
     classId: 'tank',
-    classColor: '#38bdf8',
+    classColor: '#facc15',
     themeLabel: 'Reino dos Gigantes',
     spriteKeyPrefix: 'hero_bram',
     uiScale: 5,
@@ -73,12 +73,22 @@ K8.CharacterVisuals = {
     palette: {
       skin: '#e5b899',
       hair: '#9ca3af',
-      robe: '#334155',
-      trim: '#38bdf8',
+      robe: '#8a5b1b',
+      trim: '#facc15',
       hat: '#64748b',
       staff: '#94a3b8',
       gem: '#0ea5e9',
     },
+  },
+  assassino: {
+    id: 'assassino',
+    classId: 'assassino',
+    classColor: '#c4a7e7',
+    themeLabel: 'Refúgio das Sombras',
+    spriteKeyPrefix: 'hero_assassino',
+    uiScale: 4,
+    capeEnabled: false,
+    palette: { skin: '#d5a286', hair: '#53332b', robe: '#302637', trim: '#b9a0d3', hat: '#383044', staff: '#a3a0ad', gem: '#d1bddf' },
   },
 };
 

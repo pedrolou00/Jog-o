@@ -4,7 +4,7 @@
 window.K8 = window.K8 || {};
 
 K8.CharacterRegistry = (function () {
-  const ORDER = ['ignis', 'kael', 'theron', 'bram'];
+  const ORDER = ['ignis', 'kael', 'theron', 'bram', 'assassino'];
   let classesCache = null;
   let byIdCache = null;
 

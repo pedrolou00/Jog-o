@@ -9,8 +9,10 @@ K8.Game = (function () {
   const GY = K8.CONFIG.GROUND_Y;
   const UW = W * K8.CONFIG.UI_SCALE;
   const UH = H * K8.CONFIG.UI_SCALE;
+  const GAME_ZOOM = 1.25;
 
   let canvas, ctx;
+  let sceneCanvas, sceneCtx;
   let uiCanvas, uiCtx;
   let state = 'title'; // 'title' | 'select' | 'play' | 'pause' | 'victory' | 'gameover'
   let tick = 0;
@@ -111,7 +113,7 @@ K8.Game = (function () {
     for (const c of world.camps) {
       if (c.available > 0 && Math.abs(px - c.x) < 26) {
         return {
-          x: c.x, y: GY - 34, cost: 1, label: 'Recrutar Aldeão',
+          x: c.x, y: Math.min(GY - 34, K8.constructionTop(19) - 5), cost: 1, label: 'Recrutar Aldeão',
           action: () => {
             c.available--;
             world.villagers.push(new K8.Villager('idle', c.x));
@@ -127,7 +129,7 @@ K8.Game = (function () {
       const tier = K8.BASE_TIERS[world.base.level];
       if (tier.cost > 0) {
         return {
-          x: world.base.x, y: GY - 40 - world.base.level * 8, cost: tier.cost,
+          x: world.base.x, y: Math.min(GY - 40 - world.base.level * 8, K8.constructionTop(world.base.level) - 8), cost: tier.cost,
           label: 'Evoluir: ' + K8.BASE_TIERS[world.base.level + 1].name,
           action: () => {
             world.base.level++;
@@ -147,7 +149,7 @@ K8.Game = (function () {
       if (st.reqBase && world.base.level < st.reqBase) continue;
       if (Math.abs(px - st.x) < 22 && st.stock < 4) {
         return {
-          x: st.x, y: GY - 28, cost: st.cost, label: 'Forjar ' + st.label,
+          x: st.x, y: Math.min(GY - 28, K8.constructionTop(22) - 5), cost: st.cost, label: 'Forjar ' + st.label,
           action: () => {
             st.stock++;
             K8.Audio.play('build');
@@ -163,7 +165,7 @@ K8.Game = (function () {
         const tier = K8.WALL_TIERS[wl.level];
         if (wl.level > 0 && wl.hp < wl.maxHp * 0.85) {
           return {
-            x: wl.x, y: GY - 38, cost: 2, label: 'Reparar Muralha',
+            x: wl.x, y: Math.min(GY - 38, K8.constructionTop(wl.hp > 0 ? 8 + wl.level : 15) - 15), cost: 2, label: 'Reparar Muralha',
             action: () => {
               wl.hp = wl.maxHp;
               K8.Audio.play('build');
@@ -173,7 +175,7 @@ K8.Game = (function () {
         }
         if (tier.cost > 0 && world.base.level >= tier.reqBase) {
           return {
-            x: wl.x, y: GY - 36, cost: tier.cost,
+            x: wl.x, y: Math.min(GY - 36, K8.constructionTop(8 + wl.level) - 8), cost: tier.cost,
             label: 'Erguer ' + K8.WALL_TIERS[wl.level + 1].name,
             action: () => {
               wl.level++;
@@ -194,7 +196,7 @@ K8.Game = (function () {
         const tier = K8.TOWER_TIERS[tw.level];
         if (tier.cost > 0 && world.base.level >= tier.reqBase) {
           return {
-            x: tw.x, y: GY - 50, cost: tier.cost,
+            x: tw.x, y: Math.min(GY - 50, K8.constructionTop(12 + tw.level) - 9), cost: tier.cost,
             label: 'Construir ' + K8.TOWER_TIERS[tw.level + 1].name,
             action: () => {
               tw.level++;
@@ -210,7 +212,7 @@ K8.Game = (function () {
     if (Math.abs(px - world.farm.x) < 24 && world.farm.level < 2 && world.base.level >= 1) {
       const cost = world.farm.level === 0 ? 4 : 7;
       return {
-        x: world.farm.x, y: GY - 34, cost,
+        x: world.farm.x, y: Math.min(GY - 34, K8.constructionTop(5 + world.farm.level) - 5), cost,
         label: world.farm.level === 0 ? 'Construir Fazenda' : 'Melhorar Moinho',
         action: () => {
           world.farm.level++;
@@ -222,7 +224,7 @@ K8.Game = (function () {
 
     if (!world.stable.unlocked && Math.abs(px - world.stable.x) < 26 && world.base.level >= 1) {
       return {
-        x: world.stable.x, y: GY - 34, cost: world.stable.cost,
+        x: world.stable.x, y: Math.min(GY - 34, K8.constructionTop(16) - 5), cost: world.stable.cost,
         label: 'Montaria: Cavalo Real',
         action: () => {
           world.stable.unlocked = true;
@@ -235,7 +237,7 @@ K8.Game = (function () {
 
     if (Math.abs(px - world.shrine.x) < 24 && world.shrine.cooldown <= 0 && world.base.level >= 1) {
       return {
-        x: world.shrine.x, y: GY - 34, cost: world.shrine.cost,
+        x: world.shrine.x, y: Math.min(GY - 34, K8.constructionTop(18) - 5), cost: world.shrine.cost,
         label: 'Bênção do Santuário (+Dano & Cura)',
         action: () => {
           world.shrine.cooldown = 45;
@@ -296,6 +298,90 @@ K8.Game = (function () {
         world.damagePortal(pt, dmg);
       }
     });
+    world.animals.forEach((animal) => {
+      if (animal.hp > 0 && Math.abs(animal.x - x) <= radius) animal.hp -= dmg;
+    });
+  }
+
+  function projectileContact(p, startX, startY, x, bottom, halfWidth, height) {
+    let enter = 0;
+    let exit = 1;
+    for (const [start, end, min, max] of [
+      [startX, p.x, x - halfWidth, x + halfWidth],
+      [startY, p.y, bottom - height, bottom],
+    ]) {
+      const travel = end - start;
+      if (travel === 0) {
+        if (start < min || start > max) return null;
+        continue;
+      }
+      const a = (min - start) / travel;
+      const b = (max - start) / travel;
+      enter = Math.max(enter, Math.min(a, b));
+      exit = Math.min(exit, Math.max(a, b));
+      if (enter > exit) return null;
+    }
+    return enter;
+  }
+
+  function hitWithProjectile(p, startX, startY) {
+    const contacts = [];
+    const addTarget = (type, target, halfWidth, height) => {
+      const time = projectileContact(p, startX, startY, target.x, (target.y ?? GY) + 2, halfWidth + 2, height + 4);
+      if (time !== null) contacts.push({ type, target, time });
+    };
+    world.enemies.forEach((enemy) => {
+      if (enemy.hp <= 0 || p.hitTargets?.has(enemy)) return;
+      const { halfWidth, height } = K8.enemyHitbox(enemy);
+      addTarget('enemy', enemy, halfWidth, height);
+    });
+    if (world.boss?.hp > 0) {
+      const b = world.boss;
+      addTarget('boss', b, b.tankMode ? 28 : 14, b.tankMode ? 49 : 34);
+    }
+    world.portals.forEach((portal) => {
+      if (!portal.destroyed && portal.hp > 0) addTarget('portal', portal, 18, 49);
+    });
+    world.animals.forEach((animal) => {
+      if (animal.hp <= 0) return;
+      const large = animal.kind === 'deer';
+      const height = world.themeId === 'mago' ? (large ? 24 : 17) : (large ? 17 : 11);
+      addTarget('animal', animal, large ? 11 : 8, height);
+    });
+    if (p.y >= GY) {
+      const time = startY >= GY ? 0 : (GY - startY) / (p.y - startY);
+      contacts.push({ type: 'ground', time });
+    }
+
+    contacts.sort((a, b) => a.time - b.time);
+    for (const { type, target, time } of contacts) {
+      const x = startX + (p.x - startX) * time;
+      const y = type === 'ground' ? GY : startY + (p.y - startY) * time;
+      if (p.aoe) {
+        explodeAOE(x, y, p.aoe, p.damage);
+        return true;
+      }
+      if (type === 'ground') return true;
+      if (type === 'portal') {
+        world.damagePortal(target, p.damage);
+        return true;
+      }
+      if (type === 'boss') {
+        if (!target.takeDamage(p.damage, world)) return true;
+        target.hitFlash = 0.1;
+      } else {
+        target.hp -= p.damage;
+        if (type === 'enemy') target.vx = (p.vx >= 0 ? 1 : -1) * 45;
+      }
+      world.spawnParticles(x, y, '#fde047', 4, 55);
+      world.addText(target.x, target.y - (type === 'boss' ? 32 : 18), '-' + p.damage, '#fca5a5');
+      K8.Audio.play('hit');
+      if (type !== 'enemy') return true;
+      p.pierce = (p.pierce || 1) - 1;
+      if (p.pierce <= 0) return true;
+      (p.hitTargets ??= new Set()).add(target);
+    }
+    return false;
   }
 
   function updatePlay(dt) {
@@ -337,12 +423,6 @@ K8.Game = (function () {
     }
 
     player.update(dt, input, world);
-
-    if (input.attack && (player.cls.id === 'guerreiro' || player.cls.id === 'tank') && player.swingTimer > 0.16) {
-      world.animals.forEach((a) => {
-        if (Math.abs(a.x - player.x) < 40) a.hp -= 20;
-      });
-    }
 
     if (input.interactPressed) {
       tryInteract();
@@ -426,7 +506,7 @@ K8.Game = (function () {
 
     world.portals.forEach((pt) => {
       if (pt.hitFlash > 0) pt.hitFlash -= dt;
-      if (pt.hitCool > 0) pt.hitCool -= dt;
+      if (pt.hitCool > 0) pt.hitCool = Math.max(0, pt.hitCool - dt);
       if (pt.defendCd > 0) pt.defendCd -= dt;
       if (!pt.destroyed && pt.hp <= 0) {
         pt.destroyed = true;
@@ -527,8 +607,9 @@ K8.Game = (function () {
 
     for (let i = world.projectiles.length - 1; i >= 0; i--) {
       const p = world.projectiles[i];
-      p.life -= dt;
-      if (p.gravity) p.vy += p.gravity * dt;
+      const travelTime = Math.min(dt, Math.max(0, p.life));
+      p.life -= travelTime;
+      if (p.gravity) p.vy += p.gravity * travelTime;
 
       if (p.homing && (world.enemies.length > 0 || world.boss)) {
         let best = null, bd = 150;
@@ -542,18 +623,20 @@ K8.Game = (function () {
         }
         if (best) {
           const ang = Math.atan2((best.y - 10) - p.y, best.x - p.x);
-          p.vx += Math.cos(ang) * 420 * dt;
-          p.vy += Math.sin(ang) * 420 * dt;
+          p.vx += Math.cos(ang) * 420 * travelTime;
+          p.vy += Math.sin(ang) * 420 * travelTime;
         }
       }
 
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+      const startX = p.x;
+      const startY = p.y;
+      p.x += p.vx * travelTime;
+      p.y += p.vy * travelTime;
 
       let remove = p.life <= 0;
 
       if (!p.fromPlayer) {
-        if (Math.abs(p.x - player.x) < 13 && Math.abs(p.y - (player.y - 12)) < 16) {
+        if (projectileContact(p, startX, startY, player.x, player.y + 4, 13, 32) !== null) {
           if (player.shieldTimer > 0) {
             K8.Audio.play('hammer');
             world.addText(player.x, player.y - 28, p.kind === 'tankShell' ? 'DISPARO BLOQUEADO!' : 'BONECA BLOQUEADA!', '#38bdf8');
@@ -571,65 +654,7 @@ K8.Game = (function () {
           remove = true;
         }
       } else {
-        if (p.y >= GY) {
-          if (p.aoe) explodeAOE(p.x, GY, p.aoe, p.damage);
-          remove = true;
-        }
-
-        if (!remove) {
-          for (const e of world.enemies) {
-            if (Math.abs(e.x - p.x) < 10 && Math.abs((e.y - 7) - p.y) < 12) {
-              if (p.aoe) {
-                explodeAOE(p.x, p.y, p.aoe, p.damage);
-                remove = true;
-                break;
-              } else {
-                e.hp -= p.damage;
-                e.vx = (p.vx >= 0 ? 1 : -1) * 45;
-                world.spawnParticles(p.x, p.y, '#fde047', 4, 55);
-                world.addText(e.x, e.y - 18, '-' + p.damage, '#fca5a5');
-                K8.Audio.play('hit');
-                p.pierce = (p.pierce || 1) - 1;
-                if (p.pierce <= 0) { remove = true; break; }
-              }
-            }
-          }
-        }
-
-        if (!remove && world.boss && world.boss.hp > 0) {
-          const b = world.boss;
-          if (Math.abs(b.x - p.x) < (b.tankMode ? 28 : 14) && p.y > GY - (b.tankMode ? 49 : 30)) {
-            if (p.aoe) {
-              explodeAOE(p.x, p.y, p.aoe, p.damage);
-            } else if (b.takeDamage(p.damage, world)) {
-              b.hitFlash = 0.1;
-              world.spawnParticles(p.x, p.y, '#fde047', 6, 70);
-              world.addText(b.x, b.y - 32, '-' + p.damage, '#fca5a5');
-              K8.Audio.play('hit');
-            }
-            remove = true;
-          }
-        }
-
-        if (!remove) {
-          for (const pt of world.portals) {
-            if (!pt.destroyed && Math.abs(pt.x - p.x) < 16 && p.y > GY - 48) {
-              world.damagePortal(pt, p.damage);
-              remove = true;
-              break;
-            }
-          }
-        }
-
-        if (!remove) {
-          for (const a of world.animals) {
-            if (Math.abs(a.x - p.x) < 9 && Math.abs((a.y - 5) - p.y) < 10) {
-              a.hp -= p.damage;
-              remove = true;
-              break;
-            }
-          }
-        }
+        remove = (travelTime > 0 && hitWithProjectile(p, startX, startY)) || remove;
       }
 
       if (remove) world.projectiles.splice(i, 1);
@@ -682,18 +707,24 @@ K8.Game = (function () {
   }
 
   function renderPlay() {
-    ctx.save();
+    sceneCtx.save();
     if (world.shake > 0) {
-      ctx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
+      sceneCtx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
     }
-    world.renderBackground(ctx, tick);
-    world.renderStructures(ctx, tick);
-    world.renderEntitiesAndEffects(ctx, tick);
-    player.render(ctx, world, tick);
-    ctx.restore();
+    world.renderBackground(sceneCtx, tick);
+    world.renderStructures(sceneCtx, tick);
+    world.renderEntitiesAndEffects(sceneCtx, tick);
+    player.render(sceneCtx, world, tick);
+    sceneCtx.restore();
 
-    world.renderWaterReflection(ctx, canvas, tick);
-    K8.UI.HUD.renderWorldOverlays(uiCtx, world, player, getNearbyPrompt(), bannerText, bannerTimer);
+    world.renderWaterReflection(sceneCtx, sceneCanvas, tick);
+    const viewWidth = W / GAME_ZOOM;
+    const viewHeight = H / GAME_ZOOM;
+    const x = (W - viewWidth) / 2;
+    const y = Math.max(0, Math.min(H - viewHeight, GY - H * 0.81 / GAME_ZOOM));
+    const scale = K8.CONFIG.UI_SCALE;
+    ctx.drawImage(sceneCanvas, x * scale, y * scale, viewWidth * scale, viewHeight * scale, 0, 0, W, H);
+    K8.UI.HUD.renderWorldOverlays(uiCtx, world, player, getNearbyPrompt(), bannerText, bannerTimer, { x, y, zoom: GAME_ZOOM });
     if (state === 'pause') K8.UI.Menu.renderPause(uiCtx);
   }
 
@@ -710,6 +741,8 @@ K8.Game = (function () {
 
     const settingsOpen = K8.UI && K8.UI.Settings && K8.UI.Settings.isOpen();
     if (state === 'play' && !settingsOpen) updatePlay(dt);
+    if (state === 'play' && !settingsOpen) K8.Audio.updateWildlife(dt, world, player.x);
+    else K8.Audio.stopWildlife();
 
     uiCtx.clearRect(0, 0, UW, UH);
 
@@ -740,6 +773,13 @@ K8.Game = (function () {
     ctx = canvas.getContext('2d');
     ctx.setTransform(K8.CONFIG.UI_SCALE, 0, 0, K8.CONFIG.UI_SCALE, 0, 0);
     ctx.imageSmoothingEnabled = false;
+
+    sceneCanvas = document.createElement('canvas');
+    sceneCanvas.width = UW;
+    sceneCanvas.height = UH;
+    sceneCtx = sceneCanvas.getContext('2d');
+    sceneCtx.setTransform(K8.CONFIG.UI_SCALE, 0, 0, K8.CONFIG.UI_SCALE, 0, 0);
+    sceneCtx.imageSmoothingEnabled = false;
 
     uiCanvas = document.getElementById('uiCanvas');
     uiCanvas.width = UW;
@@ -779,6 +819,9 @@ K8.Game = (function () {
           menuActions.selectClass((selClassIdx + 1) % classes.length);
         } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
           menuActions.selectClass((selClassIdx + classes.length - 1) % classes.length);
+        } else if (/^Digit[1-9]$/.test(e.code)) {
+          const index = Number(e.code.slice(5)) - 1;
+          if (index < classes.length) menuActions.selectClass(index);
         } else if (e.code === 'Enter' || e.code === 'Space') {
           startNewGame();
         }

@@ -20,24 +20,26 @@ K8.UI.HUD = (function () {
     uiCtx.fillRect(0, 0, UW, UH);
   }
 
-  function renderWorldOverlays(uiCtx, world, player, nearbyPrompt, bannerText, bannerTimer) {
+  function renderWorldOverlays(uiCtx, world, player, nearbyPrompt, bannerText, bannerTimer, view = { x: 0, y: 0, zoom: 1 }) {
     const T = K8.UI.Theme;
+    const worldToX = (x) => (x - world.cameraX - view.x) * view.zoom * S;
+    const worldToY = (y) => (y - view.y) * view.zoom * S;
 
     renderLowHpVignette(uiCtx, player);
 
     // Textos flutuantes nitidos em 1280x720
     world.floatingTexts.forEach((ft) => {
-      const sx = (ft.x - world.cameraX) * S;
-      const sy = ft.y * S;
+      const sx = worldToX(ft.x);
+      const sy = worldToY(ft.y);
       if (sx < -80 || sx > UW + 80) return;
       T.text(uiCtx, ft.text, sx, sy, 16, ft.color, 'center', '800');
     });
 
     // Prompt de interacao flutuante
     if (nearbyPrompt) {
-      const sx = (nearbyPrompt.x - world.cameraX) * S;
-      const sy = nearbyPrompt.y * S;
       const bw = Math.max(210, nearbyPrompt.label.length * 10 + 56);
+      const sx = Math.max(bw / 2 + 8, Math.min(UW - bw / 2 - 8, worldToX(nearbyPrompt.x)));
+      const sy = Math.max(68, worldToY(nearbyPrompt.y));
       T.box(uiCtx, sx - bw / 2, sy - 58, bw, 50, 'rgba(9,9,11,0.92)', player.coins >= nearbyPrompt.cost ? '#facc15' : '#ef4444', 6);
       T.text(uiCtx, '[E] ' + nearbyPrompt.label, sx, sy - 33, 15, '#f8fafc', 'center', '700');
 
@@ -77,7 +79,8 @@ K8.UI.HUD = (function () {
     T.box(uiCtx, 22, 20, 66, 68, '#091124', portBorder, 6);
     uiCtx.save();
     uiCtx.imageSmoothingEnabled = false;
-    K8.Sprites.draw(uiCtx, 'hero_' + player.char.id + '_idle', 55, 80, 1, 2.5, 0);
+    const portraitScale = K8.Sprites.hasHeroArt(player.char.id) ? 1.9 : 2.5;
+    K8.Sprites.draw(uiCtx, 'hero_' + player.char.id + '_idle', 55, 80, 1, portraitScale, 0);
     uiCtx.restore();
 
     const px = 98;
@@ -212,7 +215,8 @@ K8.UI.HUD = (function () {
       T.box(uiCtx, bx + 12, by + 9, 56, 56, '#091124', '#475569', 6);
       uiCtx.save();
       uiCtx.imageSmoothingEnabled = false;
-      K8.Sprites.draw(uiCtx, 'hero_' + dlg.speakerPortraitId + '_idle', bx + 40, by + 62, 1, 2, 0);
+      const portraitScale = K8.Sprites.hasHeroArt(dlg.speakerPortraitId) ? 1.75 : 2;
+      K8.Sprites.draw(uiCtx, 'hero_' + dlg.speakerPortraitId + '_idle', bx + 40, by + 62, 1, portraitScale, 0);
       uiCtx.restore();
       textX = bx + 80;
     }

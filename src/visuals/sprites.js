@@ -15,6 +15,19 @@ K8.Sprites = (function () {
   approvedArt.src = 'src/visuals/art/theron-and-wildlife.png';
   const tankArt = new Image();
   tankArt.src = 'src/visuals/art/commander-tank.png';
+  const heroArt = new Image();
+  heroArt.src = 'src/visuals/art/hero-poses.png';
+  const heroRows = { ignis: 0, kael: 2, bram: 4, theron: 6, assassino: 8 };
+  const heroPoses = { idle: 0, ready: 1, walk1: 2, walk2: 3, attack: 4, special: 5, sprint: 6, mounted: 7 };
+  // Escala única por herói, calibrada pela silhueta em pé no quadro ready.
+  // Os pivôs verticais são coordenadas do atlas, após o último pixel das botas.
+  const heroProportions = {
+    ignis: { standing: 103, height: 27, feet: [191, 191, 191, 191, 190, 191, 192, 192] },
+    kael: { standing: 110, height: 28, feet: [191, 191, 191, 188, 191, 191, 191, 192] },
+    bram: { standing: 110, height: 29, feet: [191, 190, 191, 190, 190, 191, 190, 192] },
+    theron: { standing: 110, height: 28, feet: [191, 191, 191, 191, 191, 191, 191, 192] },
+    assassino: { standing: 110, height: 27, feet: [191, 192, 191, 191, 182, 191, 191, 192] },
+  };
   const tankFrames = { idle: 0, fire: 1, intro: 2, charge: 3, hit: 4, burning: 5 };
   // Source rectangle and standing height in world pixels.
   const illustratedSprites = {
@@ -101,6 +114,25 @@ K8.Sprites = (function () {
   }
 
   function drawIllustratedSprite(ctx, key, x, y, facing, scale, bob) {
+    const hero = /^hero_([^_]+)_(\w+)$/.exec(key);
+    if (hero && hasHeroArt(hero[1])) {
+      const alternateStep = hero[2] === 'walk2' && (hero[1] === 'kael' || hero[1] === 'theron');
+      const pose = alternateStep ? heroPoses.walk1 : heroPoses[hero[2]] ?? heroPoses.idle;
+      const row = heroRows[hero[1]] + Math.floor(pose / 4);
+      const proportions = heroProportions[hero[1]];
+      const feet = proportions.feet[pose];
+      const pixelScale = proportions.height / proportions.standing * scale;
+      ctx.save();
+      ctx.translate(x, y + bob);
+      ctx.scale(facing < 0 ? -1 : 1, 1);
+      // Inclinação discreta no segundo apoio sem recortar pernas, capa ou arma.
+      if (alternateStep) ctx.transform(1, 0, -0.065, 1, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(heroArt, (pose % 4) * 288, row * 192, 288, 192,
+        -144 * pixelScale, -feet * pixelScale, 288 * pixelScale, 192 * pixelScale);
+      ctx.restore();
+      return true;
+    }
     if (key.startsWith('boss_tank_')) {
       const frame = tankFrames[key.slice('boss_tank_'.length)] ?? 0;
       return drawArt(ctx, tankArt, [frame % 3 * 144, Math.floor(frame / 3) * 120, 144, 120, 60], x, y, facing, scale, bob, 0);
@@ -133,6 +165,10 @@ K8.Sprites = (function () {
         flying && stride ? Math.round(3 * scale) : 0);
     }
     return false;
+  }
+
+  function hasHeroArt(id) {
+    return Object.hasOwn(heroRows, id) && Boolean(heroArt.naturalWidth);
   }
 
   function shadeColor(hex, amt) {
@@ -541,7 +577,7 @@ K8.Sprites = (function () {
       : (K8.CLASSES || []).reduce((acc, c) => acc.concat(c.characters), []);
 
     visList.forEach((ch) => {
-      const base = HERO_GRIDS[ch.id];
+      const base = HERO_GRIDS[ch.id] || (ch.id === 'assassino' ? HERO_GRIDS.kael : null);
       if (!base) return;
       const pal = {
         S: ch.palette.skin,
@@ -843,5 +879,5 @@ K8.Sprites = (function () {
     return cache[key] || cache[key + '_idle'] || { w: 20, h: 22 };
   }
 
-  return { init, draw, getSize, walkFrame };
+  return { init, draw, getSize, walkFrame, hasHeroArt };
 })();

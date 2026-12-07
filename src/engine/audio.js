@@ -10,6 +10,63 @@ K8.Audio = (function () {
   let musicTimer = null;
   let stepIndex = 0;
   let currentMood = 'day'; // 'day' | 'night' | 'title'
+  const wildlifeFiles = {
+    animal_arqueiro_small: 'coelho', animal_arqueiro_large: 'veado',
+    animal_mago_small: 'fenix', animal_mago_large: 'dragao',
+    animal_guerreiro_small: 'lobo', animal_guerreiro_large: 'javali',
+    animal_tank_small: 'carneiro', animal_tank_large: 'urso',
+  };
+  const wildlifeClips = new Map();
+  const wildlifeRadius = 195;
+  let wildlifeCooldown = 0;
+  let activeWildlife = null;
+
+  function stopWildlife() {
+    if (!activeWildlife) return;
+    activeWildlife.clip.pause();
+    activeWildlife = null;
+  }
+
+  function updateWildlife(dt, world, listenerX) {
+    if (muted || !window.Audio) return;
+    wildlifeCooldown = Math.max(0, wildlifeCooldown - dt);
+    if (activeWildlife) {
+      const { clip, animal, sourceWorld } = activeWildlife;
+      const distance = Math.abs(animal.x - listenerX);
+      if (clip.ended || sourceWorld !== world || animal.hp <= 0 || distance >= wildlifeRadius) stopWildlife();
+      else {
+        clip.volume = 0.16 * (1 - distance / wildlifeRadius);
+        return;
+      }
+    }
+    if (wildlifeCooldown > 0) return;
+
+    let closest = null;
+    let file = null;
+    let distance = wildlifeRadius;
+    for (const animal of world.animals) {
+      const dx = Math.abs(animal.x - listenerX);
+      if (animal.hp <= 0 || dx >= distance) continue;
+      const sound = wildlifeFiles[world.getAnimalSprite(animal)];
+      if (!sound) continue;
+      closest = animal;
+      file = sound;
+      distance = dx;
+    }
+    if (!closest) return;
+    if (!wildlifeClips.has(file)) {
+      wildlifeClips.set(file, new window.Audio('src/engine/audio/animals/' + file + '.ogg'));
+    }
+    const clip = wildlifeClips.get(file);
+    clip.currentTime = 0;
+    clip.volume = 0.16 * (1 - distance / wildlifeRadius);
+    wildlifeCooldown = 5 + Math.random() * 3;
+    const playback = { clip, animal: closest, sourceWorld: world };
+    activeWildlife = playback;
+    clip.play().catch(() => {
+      if (activeWildlife === playback) stopWildlife();
+    });
+  }
 
   function ensureCtx() {
     if (!ctx) {
@@ -191,8 +248,11 @@ K8.Audio = (function () {
       currentMood = mood;
     },
     startMusic,
+    updateWildlife,
+    stopWildlife,
     toggleMute() {
       muted = !muted;
+      if (muted) stopWildlife();
       return muted;
     },
     isMuted() {
