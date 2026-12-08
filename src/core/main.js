@@ -488,6 +488,7 @@ K8.Game = (function () {
     coopPlayer = null;
 
     if (!arenaRegion) {
+      startCoopPartner(-15);
       world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X - 24));
       world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X + 24));
       for (let i = 0; i < 6; i++) {
@@ -508,6 +509,16 @@ K8.Game = (function () {
   let selectedRegion = 1;
   let coopPlayer = null;
 
+  function startCoopPartner(offset) {
+    const guestHero = K8.Coop.getGuestHero();
+    const guestClass = K8.CharacterRegistry.getAllClasses().find(cls => cls.characters[0].id === guestHero);
+    if (!guestClass) return;
+    coopPlayer = new K8.Player(guestClass, guestClass.characters[0]);
+    coopPlayer.x = player.x + offset;
+    coopPlayer.dir = player.dir;
+    K8.Coop.stage(true);
+  }
+
   function openWorldMap() {
     K8.Coop.stage(false);
     selectedRegion = 1;
@@ -517,14 +528,12 @@ K8.Game = (function () {
 
   function enterRegion() {
     const region = K8.UI.WorldMap.regions[selectedRegion];
-    if (region.id === 'campaign') {
-      K8.Coop.stage(false);
-      startNewGame();
+    if (K8.Coop.isHost() && !K8.Coop.getGuestHero()) {
+      K8.Coop.showStatus('Aguarde o segundo jogador entrar na sala antes de começar.');
       return;
     }
-    const guestHero = K8.Coop.getGuestHero();
-    if (K8.Coop.isHost() && !guestHero) {
-      K8.Coop.showStatus('Aguarde o segundo jogador entrar na sala antes de escolher o chefe.');
+    if (region.id === 'campaign') {
+      startNewGame();
       return;
     }
     startNewGame(undefined, region);
@@ -548,15 +557,7 @@ K8.Game = (function () {
     player.x = west ? maxX - 20 : minX + 20;
     player.dir = west ? -1 : 1;
     world.cameraX = center - W / 2;
-    if (guestHero) {
-      const guestClass = K8.CharacterRegistry.getAllClasses().find((cls) => cls.characters[0].id === guestHero);
-      if (guestClass) {
-        coopPlayer = new K8.Player(guestClass, guestClass.characters[0]);
-        coopPlayer.x = player.x + (west ? 15 : -15);
-        coopPlayer.dir = player.dir;
-        K8.Coop.stage(true);
-      }
-    }
+    startCoopPartner(west ? 15 : -15);
     if (west) spawnTestBoss({ x: minX - 18 });
     else if (region.id === 'pennywise') spawnPennywise(maxX - 20);
     else {
@@ -599,9 +600,9 @@ K8.Game = (function () {
     },
   };
 
-  function getNearbyPrompt() {
-    if (!world || !player || world.bossArena) return null;
-    const px = player.x;
+  function getNearbyPrompt(hero = player) {
+    if (!world || !hero || hero.hp <= 0 || world.bossArena) return null;
+    const px = hero.x;
 
     for (const c of world.camps) {
       if (c.available > 0 && Math.abs(px - c.x) < 26) {
@@ -722,7 +723,7 @@ K8.Game = (function () {
         label: 'Montaria: Cavalo Real',
         action: () => {
           world.stable.unlocked = true;
-          player.mounted = true;
+          hero.mounted = true;
           K8.Audio.play('recruit');
           showBanner('CAVALO REAL DESBLOQUEADO! (+38% VELOCIDADE)', 2.6);
         },
@@ -736,7 +737,7 @@ K8.Game = (function () {
         action: () => {
           world.shrine.cooldown = 45;
           world.shrineBuffTimer = 35;
-          player.hp = player.maxHp;
+          hero.hp = hero.maxHp;
           K8.Audio.play('special');
           showBanner('BÊNÇÃO REAL ATIVA! (+30% DANO)', 2.4);
         },
@@ -759,16 +760,16 @@ K8.Game = (function () {
     return null;
   }
 
-  function tryInteract() {
-    const prompt = getNearbyPrompt();
+  function tryInteract(hero) {
+    const prompt = getNearbyPrompt(hero);
     if (!prompt) return;
-    if (player.coins >= prompt.cost) {
-      player.coins -= prompt.cost;
+    if (hero.coins >= prompt.cost) {
+      hero.coins -= prompt.cost;
       K8.Audio.play('coinDrop');
       prompt.action();
     } else {
       K8.Audio.play('hit');
-      world.addText(player.x, player.y - 26, 'PRECISA DE ' + prompt.cost + ' MOEDAS!', '#fca5a5');
+      world.addText(hero.x, hero.y - 26, 'PRECISA DE ' + prompt.cost + ' MOEDAS!', '#fca5a5');
     }
   }
 
@@ -950,18 +951,28 @@ K8.Game = (function () {
     if (partner) {
       const remote = inBossCutscene ? {} : K8.Coop.readInput();
       if (partner.grabbedByBoss) partner.grabEscapeClicks += remote.escapeClicks || 0;
-      partner.update(dt, remote, world);
+      if (!world.bossArena && player.hp > 0 && !inBossCutscene) {
+        // Os dois jogadores compartilham a mesma câmera.
+        const maxDistance = W / GAME_ZOOM - 96;
+        player.x = Math.max(partner.x - maxDistance, Math.min(partner.x + maxDistance, player.x));
+        partner.update(dt, remote, world);
+        partner.x = Math.max(player.x - maxDistance, Math.min(player.x + maxDistance, partner.x));
+      } else {
+        partner.update(dt, remote, world);
+      }
+      if (remote.interactPressed && !inBossCutscene) tryInteract(partner);
     }
 
     if (!inBossCutscene && input.interactPressed) {
-      tryInteract();
+      tryInteract(player);
       input.interactPressed = false;
     } else if (inBossCutscene) {
       input.interactPressed = false;
     }
 
     const clampCam = (cx) => Math.max(0, Math.min(K8.CONFIG.WORLD_WIDTH - W, cx));
-    const playerCam = clampCam((world.bossArena?.center ?? player.x) - W / 2);
+    const focusX = partner ? (player.hp > 0 ? (player.x + partner.x) / 2 : partner.x) : player.x;
+    const playerCam = clampCam((world.bossArena?.center ?? focusX) - W / 2);
     if (inBossCutscene) {
       bossCutsceneElapsed += dt;
       if (bossCutsceneLine === 0 && bossCutsceneElapsed >= 0.3) {
@@ -1192,7 +1203,11 @@ K8.Game = (function () {
       }
     }
 
-    world.enemies.forEach((e) => e.update(dt, world, player));
+    world.enemies.forEach(e => {
+      const target = !world.bossArena && partner &&
+        (player.hp <= 0 || Math.abs(partner.x - e.x) < Math.abs(player.x - e.x)) ? partner : player;
+      e.update(dt, world, target);
+    });
     for (let i = world.enemies.length - 1; i >= 0; i--) {
       const e = world.enemies[i];
       if (e.hp <= 0) {
@@ -1307,8 +1322,12 @@ K8.Game = (function () {
         c.vx *= 0.7;
         if (Math.abs(c.vy) < 15) c.vy = 0;
       }
-      if (c.age > c.pickupDelay && Math.abs(c.x - player.x) < 18) {
-        player.coins++;
+      if (c.age <= c.pickupDelay) continue;
+      const hostDistance = player.hp > 0 ? Math.abs(c.x - player.x) : Infinity;
+      const guestDistance = partner?.hp > 0 ? Math.abs(c.x - partner.x) : Infinity;
+      if (Math.min(hostDistance, guestDistance) < 18) {
+        const collector = guestDistance < hostDistance ? partner : player;
+        collector.coins++;
         K8.Audio.play('coin');
         world.coinPickups.push({ x: c.x, y: c.y - 4, tick });
         world.coins.splice(i, 1);
@@ -1371,7 +1390,7 @@ K8.Game = (function () {
     world.renderStructures(sceneCtx, tick);
     world.renderEntitiesAndEffects(sceneCtx, tick);
     if (player.hp > 0 || player.eaten) player.render(sceneCtx, world, tick);
-    if (coopPlayer?.hp > 0) coopPlayer.render(sceneCtx, world, tick);
+    if (K8.Coop.getGuestHero() && coopPlayer?.hp > 0) coopPlayer.render(sceneCtx, world, tick);
     sceneCtx.restore();
 
     world.renderWaterReflection(sceneCtx, sceneCanvas, tick);
@@ -1382,15 +1401,22 @@ K8.Game = (function () {
     const scale = K8.CONFIG.UI_SCALE;
     ctx.drawImage(sceneCanvas, x * scale, y * scale, viewWidth * scale, viewHeight * scale, 0, 0, W, H);
     K8.UI.HUD.renderWorldOverlays(uiCtx, world, player, getNearbyPrompt(), bannerText, bannerTimer, { x, y, zoom: GAME_ZOOM }, tick);
-    if (coopPlayer) {
+    if (K8.Coop.getGuestHero() && coopPlayer) {
       const T = K8.UI.Theme;
-      T.box(uiCtx, 14, 105, 220, 47, 'rgba(9,9,11,.85)', '#38bdf8', 5);
+      const guestPrompt = getNearbyPrompt(coopPlayer);
+      T.box(uiCtx, 14, 105, guestPrompt ? 322 : 220, guestPrompt ? 69 : 47, 'rgba(9,9,11,.85)', '#38bdf8', 5);
       T.text(uiCtx, 'P2 · ' + coopPlayer.char.name + ' · ' + Math.max(0, Math.ceil(coopPlayer.hp)) + ' PV',
         24, 124, 13, '#d1edfb', 'left', '800');
       const label = coopPlayer.grabbedByBoss ? 'P2: clique rápido para escapar'
         : 'Q ' + (coopPlayer.specCd > 0 ? Math.ceil(coopPlayer.specCd) + 's' : 'pronto') +
-          '   ·   R ' + (coopPlayer.ultCd > 0 ? Math.ceil(coopPlayer.ultCd) + 's' : 'pronto');
+          '   ·   R ' + (coopPlayer.ultCd > 0 ? Math.ceil(coopPlayer.ultCd) + 's' : 'pronto') +
+          (world.bossArena ? '' : '   ·   ' + coopPlayer.coins + ' moedas');
       T.text(uiCtx, label, 24, 143, 12, '#a6c0ce', 'left', '700');
+      if (guestPrompt) {
+        const affordable = coopPlayer.coins >= guestPrompt.cost;
+        T.text(uiCtx, '[E] ' + guestPrompt.label + ' · ' + guestPrompt.cost, 24, 162, 12,
+          affordable ? '#fde047' : '#fca5a5', 'left', '700');
+      }
     }
     if (state === 'pause') K8.UI.Menu.renderPause(uiCtx);
   }
@@ -1549,7 +1575,10 @@ K8.Game = (function () {
       } else if (state === 'victory' || state === 'gameover') {
         if ((e.code === 'Enter' || e.code === 'KeyR') && !e.repeat) {
           if (world?.bossArena) openWorldMap();
-          else state = 'select';
+          else {
+            K8.Coop.stage(false);
+            state = 'select';
+          }
         }
       }
     });

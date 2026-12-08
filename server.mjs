@@ -39,14 +39,15 @@ async function read(req, limit) {
 }
 
 function notify(client, event, payload) {
-  const stream = client?.stream;
-  if (stream && !stream.destroyed && !stream.writableNeedDrain) {
-    stream.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
-  }
+  if (!client) return;
+  if (event === 'frame') client.events = client.events.filter(item => item.event !== 'frame');
+  client.events.push({ event, payload });
+  if (client.events.length > 64) client.events.shift();
+  client.flush?.();
 }
 
 function createClient() {
-  return { token: randomBytes(24).toString('hex'), stream: null };
+  return { token: randomBytes(24).toString('hex'), events: [], flush: null, lastSeen: Date.now(), connected: false };
 }
 
 async function api(req, res, url) {
@@ -57,8 +58,8 @@ async function api(req, res, url) {
     let code;
     do { code = randomBytes(3).toString('hex').toUpperCase(); } while (rooms.has(code));
     const host = createClient();
-    rooms.set(code, { host, guest: null, active: false, touched: Date.now() });
-    const onLoopback = req.socket.localAddress === '127.0.0.1';
+    rooms.set(code, { host, guest: null, active: false });
+    const onLoopback = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(req.headers.host || '');
     const lan = onLoopback ? localAddresses()[0] : null;
     const inviteOrigin = lan ? `http://${lan}:${server.address().port}` : null;
     return send(res, 201, { code, token: host.token, inviteOrigin });
@@ -66,7 +67,6 @@ async function api(req, res, url) {
   const code = url.searchParams.get('code')?.toUpperCase();
   const room = rooms.get(code);
   if (!room) return send(res, 404, { error: 'Sala não encontrada neste servidor. Abra o link de convite do anfitrião.' });
-  room.touched = Date.now();
   if (req.method === 'POST' && url.pathname === '/coop/join') {
     if (room.guest || room.active) return send(res, 409, { error: 'A sala está cheia ou em combate.' });
     const { hero } = JSON.parse((await read(req, 1024)).toString());
@@ -79,32 +79,25 @@ async function api(req, res, url) {
   const client = isHost ? room.host : room.guest?.token === token ? room.guest : null;
   if (!client) return send(res, 403, { error: 'Acesso à sala recusado.' });
   if (req.method === 'GET' && url.pathname === '/coop/events') {
-    client.stream?.end();
-    res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
-    res.write('retry: 1500\n\n');
-    client.stream = res;
-    notify(room.host, 'guest', room.guest?.stream ? { hero: room.guest.hero } : null);
-    if (!isHost) notify(client, 'stage', room.active);
-    const heartbeat = setInterval(() => {
-      if (!res.writableNeedDrain) res.write(': heartbeat\n\n');
-      room.touched = Date.now();
-    }, 15000);
+    client.lastSeen = Date.now();
+    client.flush?.();
+    if (!client.connected) {
+      client.connected = true;
+      notify(room.host, 'guest', room.guest?.connected ? { hero: room.guest.hero } : null);
+      if (!isHost) notify(client, 'stage', room.active);
+    }
+    const flush = () => {
+      clearTimeout(timeout);
+      if (client.flush === flush) client.flush = null;
+      if (!res.destroyed) send(res, 200, client.events.splice(0));
+    };
+    const timeout = setTimeout(flush, 8000);
+    client.flush = flush;
     res.on('close', () => {
-      clearInterval(heartbeat);
-      if (client.stream !== res) return;
-      client.stream = null;
-      if (!isHost) notify(room.host, 'guest', null);
-      else notify(room.guest, 'waiting', 'Conexão com o anfitrião interrompida.');
-      const disconnected = setTimeout(() => {
-        if (client.stream || rooms.get(code) !== room) return;
-        if (isHost) {
-          notify(room.guest, 'closed', 'O anfitrião saiu da sala.');
-          room.guest?.stream?.end();
-          rooms.delete(code);
-        } else if (room.guest === client) room.guest = null;
-      }, 12000);
-      disconnected.unref();
+      clearTimeout(timeout);
+      if (client.flush === flush) client.flush = null;
     });
+    if (client.events.length) flush();
     return;
   }
   if (req.method !== 'POST') return send(res, 405, {});
@@ -112,12 +105,11 @@ async function api(req, res, url) {
     if (isHost) {
       notify(room.guest, 'closed', 'O anfitrião encerrou a sala.');
       rooms.delete(code);
-      room.guest?.stream?.end();
     } else {
       room.guest = null;
       notify(room.host, 'guest', null);
     }
-    client.stream?.end();
+    client.flush?.();
     return send(res, 200, {});
   }
   if (isHost && url.pathname === '/coop/frame') {
@@ -128,9 +120,9 @@ async function api(req, res, url) {
     const { active } = JSON.parse((await read(req, 1024)).toString());
     room.active = active === true;
     notify(room.guest, 'stage', room.active);
-  } else if (!isHost && url.pathname === '/coop/input' && room.active && room.guest?.stream) {
+  } else if (!isHost && url.pathname === '/coop/input' && room.active && room.guest?.connected) {
     const data = JSON.parse((await read(req, 1024)).toString());
-    const keys = ['left', 'right', 'sprint', 'attack', 'special', 'ultimatePressed'];
+    const keys = ['left', 'right', 'sprint', 'attack', 'special', 'ultimatePressed', 'interactPressed'];
     const input = Object.fromEntries(keys.map(key => [key, data[key] === true]));
     input.escapeClicks = Math.max(0, Math.min(12, Math.floor(Number(data.escapeClicks) || 0)));
     notify(room.host, 'input', input);
@@ -160,9 +152,17 @@ const server = createServer(async (req, res) => {
 });
 
 setInterval(() => {
-  const expired = Date.now() - 30 * 60 * 1000;
-  for (const [code, room] of rooms) if (room.touched < expired) rooms.delete(code);
-}, 60000).unref();
+  const expired = Date.now() - 26000;
+  for (const [code, room] of rooms) {
+    if (room.host.lastSeen < expired) {
+      notify(room.guest, 'closed', 'O anfitrião saiu da sala.');
+      rooms.delete(code);
+    } else if (room.guest && room.guest.lastSeen < expired) {
+      room.guest = null;
+      notify(room.host, 'guest', null);
+    }
+  }
+}, 5000).unref();
 
 const port = Number(process.env.PORT || 8080);
 const openBrowser = process.argv.includes('--open');

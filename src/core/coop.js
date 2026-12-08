@@ -11,6 +11,7 @@ K8.Coop = (function () {
   let inputPending = false;
   let inputAgain = false;
   let ultimatePressed = false;
+  let interactPressed = false;
   let escapeClicks = 0;
   let frameReady = false;
   let displayFrame = null;
@@ -18,7 +19,7 @@ K8.Coop = (function () {
   let lastInputAt = 0;
   const buttons = new Set();
   const controls = new Set(['KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight', 'ShiftLeft', 'ShiftRight',
-    'Space', 'KeyJ', 'KeyQ', 'KeyR']);
+    'Space', 'KeyJ', 'KeyQ', 'KeyR', 'KeyE', 'KeyS', 'ArrowDown']);
   const size = { width: 640, height: 360 };
   let broadcast;
 
@@ -49,6 +50,7 @@ K8.Coop = (function () {
     displayFrame = null;
     buttons.clear();
     ultimatePressed = false;
+    interactPressed = false;
     escapeClicks = 0;
     document.getElementById('coopLeave').hidden = true;
     document.getElementById('coopInvite').hidden = true;
@@ -56,7 +58,9 @@ K8.Coop = (function () {
   }
 
   function connect(data, role) {
-    const source = new EventSource('/coop/events?code=' + data.code + '&token=' + data.token);
+    const source = new EventTarget();
+    const controller = new AbortController();
+    source.close = () => controller.abort();
     room = { ...data, role, source };
     document.getElementById('coopLeave').hidden = false;
     if (role === 'host') {
@@ -65,7 +69,7 @@ K8.Coop = (function () {
       document.getElementById('coopInviteLink').value = invite.href;
       document.getElementById('coopInvite').hidden = false;
     }
-    drawStatus('Sala ' + data.code + ' · ' + (role === 'host' ? 'aguardando convidado' : 'aguardando o anfitrião escolher o chefe'));
+    drawStatus('Sala ' + data.code + ' · ' + (role === 'host' ? 'aguardando convidado' : 'aguardando o anfitrião iniciar a partida'));
     source.addEventListener('guest', (event) => {
       const player = JSON.parse(event.data);
       guestConnected = Boolean(player);
@@ -78,6 +82,7 @@ K8.Coop = (function () {
       guestInput = {
         ...latest,
         ultimatePressed: guestInput.ultimatePressed || latest.ultimatePressed,
+        interactPressed: guestInput.interactPressed || latest.interactPressed,
         escapeClicks: Math.min(12, (guestInput.escapeClicks || 0) + latest.escapeClicks),
       };
       lastInputAt = performance.now();
@@ -85,7 +90,7 @@ K8.Coop = (function () {
     source.addEventListener('stage', (event) => {
       playing = JSON.parse(event.data);
       if (!playing) frameReady = false;
-      drawStatus(playing ? 'Sala ' + data.code + ' · duelo em andamento' : 'Aguardando o próximo duelo.');
+      drawStatus(playing ? 'Sala ' + data.code + ' · partida em andamento' : 'Aguardando a próxima partida.');
     });
     source.addEventListener('frame', (event) => {
       const version = ++frameVersion;
@@ -102,6 +107,28 @@ K8.Coop = (function () {
       drawStatus(JSON.parse(event.data));
     });
     source.addEventListener('closed', (event) => leave(JSON.parse(event.data)));
+    async function receive() {
+      while (!controller.signal.aborted) {
+        try {
+          const response = await fetch('/coop/events?code=' + data.code, {
+            headers: { 'X-Room-Token': data.token },
+            signal: controller.signal,
+          });
+          if (response.status === 403 || response.status === 404) {
+            leave('A sala foi encerrada.');
+            return;
+          }
+          if (!response.ok) throw new Error('Conexão interrompida.');
+          for (const { event, payload } of await response.json()) {
+            source.dispatchEvent(new MessageEvent(event, { data: JSON.stringify(payload) }));
+            if (controller.signal.aborted) return;
+          }
+        } catch {
+          if (!controller.signal.aborted) await new Promise(resolve => setTimeout(resolve, 850));
+        }
+      }
+    }
+    receive();
   }
 
   function has(...keys) {
@@ -116,14 +143,16 @@ K8.Coop = (function () {
     }
     inputPending = true;
     const ultimate = ultimatePressed;
+    const interact = interactPressed;
     const clicks = escapeClicks;
     ultimatePressed = false;
+    interactPressed = false;
     escapeClicks = 0;
     try {
       await request('input', {
         left: has('KeyA', 'ArrowLeft'), right: has('KeyD', 'ArrowRight'),
         sprint: has('ShiftLeft', 'ShiftRight'), attack: has('Space', 'KeyJ', 'mouse0'),
-        special: has('KeyQ', 'mouse2'), ultimatePressed: ultimate, escapeClicks: clicks,
+        special: has('KeyQ', 'mouse2'), ultimatePressed: ultimate, interactPressed: interact, escapeClicks: clicks,
       });
     } catch { /* Uma nova tentativa envia o estado atual. */ }
     finally {
@@ -139,6 +168,7 @@ K8.Coop = (function () {
     const dialog = document.getElementById('coopDialog');
     const form = document.getElementById('coopJoin');
     const create = document.getElementById('coopCreate');
+    document.getElementById('coopMessage').textContent = 'Jogue a campanha ou enfrente um chefe em dupla.';
     const select = document.getElementById('coopHero');
     const codeInput = document.getElementById('coopCode');
     for (const cls of K8.CharacterRegistry.getAllClasses()) {
@@ -191,7 +221,10 @@ K8.Coop = (function () {
       if (room?.role !== 'guest' || dialog.open || !controls.has(event.code)) return;
       event.preventDefault();
       buttons.add(event.code);
-      if (event.code === 'KeyR' && !event.repeat) ultimatePressed = true;
+      if (playing && !event.repeat) {
+        if (event.code === 'KeyR') ultimatePressed = true;
+        if (['KeyE', 'KeyS', 'ArrowDown'].includes(event.code)) interactPressed = true;
+      }
       if (!event.repeat) sendInput();
     });
     window.addEventListener('keyup', (event) => {
@@ -207,7 +240,7 @@ K8.Coop = (function () {
     window.addEventListener('mouseup', (event) => {
       if (buttons.delete('mouse' + event.button)) sendInput();
     });
-    window.addEventListener('blur', () => { buttons.clear(); ultimatePressed = false; escapeClicks = 0; sendInput(); });
+    window.addEventListener('blur', () => { buttons.clear(); ultimatePressed = false; interactPressed = false; escapeClicks = 0; sendInput(); });
     setInterval(sendInput, 100);
     const inviteCode = new URLSearchParams(location.search).get('sala');
     if (inviteCode && /^[a-f0-9]{6}$/i.test(inviteCode)) {
@@ -245,6 +278,7 @@ K8.Coop = (function () {
       if (!guestConnected || performance.now() - lastInputAt > 450) guestInput = {};
       const input = { ...guestInput };
       guestInput.ultimatePressed = false;
+      guestInput.interactPressed = false;
       guestInput.escapeClicks = 0;
       return input;
     },
@@ -259,7 +293,7 @@ K8.Coop = (function () {
       ctx.fillStyle = '#171c24';
       ctx.fillRect(0, 0, size.width, size.height);
       if (frameReady && displayFrame) ctx.drawImage(displayFrame, 0, 0, size.width, size.height);
-      else K8.UI.Theme.text(ui, 'Aguardando o anfitrião escolher o chefe…', ui.canvas.width / 2,
+      else K8.UI.Theme.text(ui, 'Aguardando o anfitrião iniciar a partida…', ui.canvas.width / 2,
         ui.canvas.height / 2, 22, '#f4e3bf', 'center', '800');
     },
   };
