@@ -4,7 +4,11 @@
 window.K8 = window.K8 || {};
 
 K8.PlayerRenderer = (function () {
-  const PLAYER_SCALE = 1.15;
+  const PLAYER_SCALE = 1.2;
+  const walkFrames = ['walk1', 'walk2', 'walk3', 'walk4'];
+  const runFrames = ['run1', 'run2', 'run3', 'run4'];
+  const attackFrames = ['attack1', 'attack2', 'attack3', 'attack4', 'attack5'];
+  const fallFrames = ['fall1', 'fall2', 'fall3', 'fall4'];
   function renderWeapon(ctx, id, x, y, facing, progress, mounted, reach) {
     const release = progress < 0.54;
     ctx.save();
@@ -101,6 +105,12 @@ K8.PlayerRenderer = (function () {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
     ctx.fillRect(sx - (player.mounted ? 9 : 6), groundY - 1, player.mounted ? 18 : 12, 2);
 
+    if (player.defeatAt !== undefined) {
+      const fall = fallFrames[Math.min(3, Math.floor((tick - player.defeatAt) / 0.12))];
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + fall, sx, groundY, player.dir, PLAYER_SCALE, 0, true);
+      return;
+    }
+
     // Indica invulnerabilidade sem apagar a silhueta do herói.
     const hitFlash = player.invuln > 0 && player.dashTimer <= 0 && Math.floor(tick * 20) % 2 === 0;
 
@@ -114,19 +124,19 @@ K8.PlayerRenderer = (function () {
     const facing = attacking ? player.swingDir || player.dir : player.dir;
     // O ciclo segue a distância percorrida, sem reiniciar quando o relógio muda.
     const distance = player.walkDistance || 0;
-    const step = Math.floor(distance / 9) % 2 === 0 ? 'walk1' : 'walk2';
-    const runFrame = step === 'walk1' ? 'run1' : 'run2';
+    const step = walkFrames[Math.floor(distance / 9) % walkFrames.length];
+    const runFrame = runFrames[Math.floor(distance / 12) % runFrames.length];
     const bob = moving && !player.jumping ? -Math.round(Math.sin(distance * Math.PI / 9) ** 2) : 0;
-    const saddleOffset = illustrated ? -10 : -7;
+    const saddleOffset = -19;
     let heroFrame = stepFrame;
     if (illustrated) {
       if (player.mounted) heroFrame = 'mounted';
-      else if (attacking) heroFrame = attackProgress < 0.62 ? 'attack' : player.jumping ? 'jump' : 'ready';
+      else if (attacking) heroFrame = attackFrames[Math.min(4, Math.floor(attackProgress * 5))];
       else if (player.specialPoseTimer > 0) heroFrame = 'attack';
       else if (player.jumping) heroFrame = 'jump';
       else if (player.dashTimer > 0 || sprinting) heroFrame = runFrame;
       else if (moving) heroFrame = step;
-      else heroFrame = 'ready';
+      else heroFrame = Math.floor(tick * 2) % 2 ? 'idle2' : 'idle';
     }
     // Poeira 8-bit nos pes / cascos ao correr ou cavalgar
     if (moving && !stunned && !player.jumping && (sprinting || player.mounted)) {
@@ -188,9 +198,9 @@ K8.PlayerRenderer = (function () {
       K8.Sprites.draw(ctx, hKey, sx, sy, facing, 1, bob);
       // Sela / manta na cor da classe do heroi
       ctx.fillStyle = player.char.palette.robe;
-      ctx.fillRect(sx - 5, sy - 12 + bob, 10, 4);
+      ctx.fillRect(sx - 5, sy + saddleOffset - 2 + bob, 10, 4);
       ctx.fillStyle = player.char.palette.trim;
-      ctx.fillRect(sx - 5, sy - 9 + bob, 10, 1);
+      ctx.fillRect(sx - 5, sy + saddleOffset + 1 + bob, 10, 1);
       K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'mounted' : 'idle'), sx - facing * 2, sy + saddleOffset, facing, PLAYER_SCALE, bob, true);
     } else {
       K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + heroFrame, sx, sy, facing, PLAYER_SCALE, attacking ? 0 : bob, true);

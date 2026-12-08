@@ -12,6 +12,7 @@ K8.UI.Menu = (function () {
   const UH = H * K8.CONFIG.UI_SCALE;
 
   let lastTick = 0;
+  const campWalk = ['walk1', 'walk2', 'walk3', 'walk4'];
   let hoverX = -1;
   let hoverY = -1;
   let hoverBound = false;
@@ -27,12 +28,20 @@ K8.UI.Menu = (function () {
   const CAMP_W = 1024;
   const CAMP_H = 571;
   const heroes = {
-    kael: { feet: [304, 318], hit: [246, 159, 106, 151] },
-    assassino: { feet: [350, 443], hit: [289, 302, 110, 145] },
-    ignis: { feet: [420, 310], hit: [355, 151, 112, 150] },
-    theron: { feet: [671, 312], hit: [608, 149, 125, 159] },
-    bram: { feet: [834, 381], hit: [781, 168, 130, 212] },
+    kael: { feet: [322, 363], hit: [277, 240, 91, 126] },
+    assassino: { feet: [419, 448], hit: [374, 326, 88, 126] },
+    ignis: { feet: [419, 310], hit: [375, 188, 89, 126] },
+    theron: { feet: [634, 323], hit: [585, 194, 84, 133] },
+    bram: { feet: [713, 421], hit: [672, 277, 87, 148] },
   };
+  const campConversation = [
+    ['kael', 'Encontrei pegadas do outro lado da trilha.'],
+    ['ignis', 'Recentes? A terra ainda está úmida.'],
+    ['theron', 'Então mantemos a fogueira baixa e saímos ao amanhecer.'],
+    ['bram', 'Eu fico no primeiro turno. Descansem.'],
+    ['assassino', 'Certo. Mas deixem um pedaço do assado para mim.'],
+  ];
+  const CAMP_LINE_SECONDS = 4;
 
   function campPoint(x, y) {
     const zoom = 1.035;
@@ -184,7 +193,64 @@ K8.UI.Menu = (function () {
     uiCtx.restore();
   }
 
-  function renderTitle(ctx, uiCtx, tick, classes, selected, departure = null) {
+  function drawCampAtmosphere(ctx, tick) {
+    const x = Math.round(W * 0.502 + panX);
+    const y = Math.round(H * 0.602 + panY);
+    const flicker = 0.65 + 0.21 * Math.sin(tick * 12) + 0.14 * Math.sin(tick * 21);
+
+    ctx.save();
+    ctx.translate(x, y + 11);
+    ctx.scale(1, 0.41);
+    ctx.globalCompositeOperation = 'lighter';
+    const groundLight = ctx.createRadialGradient(0, 0, 4, 0, 0, 143);
+    groundLight.addColorStop(0, 'rgba(255, 153, 65, ' + (0.24 + flicker * 0.12) + ')');
+    groundLight.addColorStop(0.48, 'rgba(212, 96, 31, .11)');
+    groundLight.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = groundLight;
+    ctx.fillRect(-143, -143, 286, 286);
+    ctx.restore();
+
+    for (let i = 0; i < 7; i++) {
+      const age = (tick * 0.26 + i / 7) % 1;
+      const sx = Math.round(x + age * 36 + Math.sin(tick * 1.3 + i) * (3 + age * 9));
+      const sy = Math.round(y - 51 - age * 66);
+      const radius = 4 + age * 17;
+      const puff = ctx.createRadialGradient(sx, sy, 1, sx, sy, radius);
+      puff.addColorStop(0, 'rgba(116, 115, 121, ' + Math.sin(age * Math.PI) * 0.15 + ')');
+      puff.addColorStop(1, 'rgba(116, 115, 121, 0)');
+      ctx.fillStyle = puff;
+      ctx.fillRect(sx - radius, sy - radius, radius * 2, radius * 2);
+    }
+
+    const flameColors = ['#e97028', '#ffad3e', '#ffd46a', '#fff1aa'];
+    ctx.save();
+    ctx.globalAlpha = 0.36;
+    // Línguas de luz deixam o desenho original visível entre as chamas.
+    for (let column = -8; column <= 8; column++) {
+      const center = 1 - Math.abs(column) / 9;
+      const sway = Math.sin(tick * 13 + column * 0.48) * 8 + Math.sin(tick * 21 - column * 0.31) * 4;
+      const height = Math.max(3, Math.round((5 + center * 37 + sway * center) / 2) * 2);
+      const base = y - 8 - Math.round((1 - center) * 10) - Math.round(Math.sin(tick * 12 + column) * 2);
+      const px = x + column * 2;
+      for (let band = 0; band < flameColors.length; band++) {
+        const bandHeight = Math.max(1, Math.round(height * (1 - band * 0.24)));
+        ctx.fillStyle = flameColors[band];
+        ctx.fillRect(px, base - bandHeight, 2, Math.max(0, bandHeight - band * 2));
+      }
+    }
+    ctx.restore();
+
+    for (let i = 0; i < 20; i++) {
+      const age = (tick * (0.38 + (i % 3) * 0.06) + i * 0.173) % 1;
+      const sx = Math.round(x + Math.sin(tick * 2.1 + i * 2.6) * (10 + age * 28) + age * 11);
+      const sy = Math.round(y - 13 - age * (53 + i % 5 * 8));
+      ctx.fillStyle = 'rgba(255, ' + (age < 0.3 ? '211, 110' : '133, 57') + ', ' + (1 - age) * 0.86 + ')';
+      ctx.fillRect(sx, sy, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1);
+    }
+    return flicker;
+  }
+
+  function renderTitle(ctx, uiCtx, tick, classes, selected, departure = null, heroCtx = uiCtx) {
     ensureHoverListener();
     const T = K8.UI.Theme;
     const dt = lastTick > 0 ? Math.min(0.1, Math.max(0, tick - lastTick)) : 0;
@@ -217,29 +283,7 @@ K8.UI.Menu = (function () {
       ctx.restore();
     }
 
-    // Luz pulsante da fogueira central (322, 198 em 640x360)
-    const fireX = 322 + panX;
-    const fireY = 198 + panY;
-    const flicker = 0.85 + 0.15 * (Math.sin(tick * 11) * 0.6 + Math.sin(tick * 19) * 0.4);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const fireGlow = ctx.createRadialGradient(fireX, fireY, 4, fireX, fireY, 92 * flicker);
-    fireGlow.addColorStop(0, 'rgba(253, 224, 71, 0.28)');
-    fireGlow.addColorStop(0.4, 'rgba(249, 115, 22, 0.16)');
-    fireGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = fireGlow;
-    ctx.fillRect(fireX - 96, fireY - 96, 192, 192);
-
-    ctx.restore();
-
-    // Brasas e faiscas subindo da fogueira
-    for (let e = 0; e < 16; e++) {
-      const life = (tick * 0.55 + e * 0.17) % 1;
-      const ex = Math.round(fireX + Math.sin(tick * 2.8 + e * 2.3) * (6 + life * 16));
-      const ey = Math.round(fireY + 6 - life * 76);
-      ctx.fillStyle = life < 0.45 ? 'rgba(254, 240, 138, 0.9)' : `rgba(251, 146, 60, ${(1 - life).toFixed(2)})`;
-      ctx.fillRect(ex, ey, e % 4 === 0 ? 2 : 1, e % 4 === 0 ? 2 : 1);
-    }
+    const flicker = drawCampAtmosphere(ctx, tick);
 
     // Vagalumes flutuando na floresta
     for (let f = 0; f < 18; f++) {
@@ -250,12 +294,34 @@ K8.UI.Menu = (function () {
       ctx.fillRect(fx, fy, 2, 2);
     }
 
-    for (const cls of classes) {
-      const hero = cls.characters[0];
-      if (departure?.hero.id === hero.id && departure.elapsed >= 0.16) continue;
-      const [x, y] = campPoint(...heroes[hero.id].feet);
-      K8.Sprites.draw(uiCtx, 'nomad_' + hero.id + '_idle', Math.round(x), Math.round(y),
-        x > UW / 2 ? -1 : 1, campHeroScale(hero.id), 0);
+    const lineTime = tick % CAMP_LINE_SECONDS;
+    const talk = departure || lineTime > CAMP_LINE_SECONDS - 0.3
+      ? null : campConversation[Math.floor(tick / CAMP_LINE_SECONDS) % campConversation.length];
+    const speaker = talk && classes.find(cls => cls.characters[0].id === talk[0]);
+    const poses = classes.map(cls => cls.characters[0].id)
+      .filter(id => departure?.hero.id !== id || departure.elapsed < 0.16)
+      .map((id, index) => {
+        const [x, y] = campPoint(...heroes[id].feet);
+        const frame = Math.floor(tick * 1.7 + index * 0.54) % 2 ? 'idle2' : 'idle';
+        return { id, x, y, facing: heroes[id].feet[0] > 510 ? -1 : 1, frame };
+      })
+      .sort((a, b) => a.y - b.y);
+    for (const { id, x, y, facing, frame } of poses) {
+      const scale = campHeroScale(id);
+      heroCtx.fillStyle = 'rgba(6, 9, 12, .30)';
+      heroCtx.beginPath();
+      heroCtx.ellipse(x, y, 4.7 * scale, 3, 0, 0, Math.PI * 2);
+      heroCtx.fill();
+      const isSpeaking = talk?.[0] === id;
+      const emphasis = isSpeaking ? Math.sin(lineTime * 10) * 0.022 : 0;
+      heroCtx.save();
+      heroCtx.translate(Math.round(x), Math.round(y));
+      heroCtx.rotate(facing * emphasis);
+      const fireDistance = Math.hypot((x - UW * 0.5) / 1.25, y - UH * 0.61);
+      const lit = Math.max(0, 1 - fireDistance / 260);
+      heroCtx.filter = `brightness(${(1 + lit * flicker * 0.13).toFixed(3)}) sepia(${(lit * 0.12).toFixed(3)})`;
+      K8.Sprites.draw(heroCtx, 'nomad_' + id + '_' + frame, 0, 0, facing, scale, 0, 'camp');
+      heroCtx.restore();
     }
 
     const hoveredClass = departure ? null : classes.find(cls => hitHero(hoverX, hoverY, heroes[cls.characters[0].id]));
@@ -265,7 +331,7 @@ K8.UI.Menu = (function () {
       const [bx, by] = campPoint(x + w / 2, y - 32);
       T.box(uiCtx, bx - 110, by, 220, 32, 'rgba(9, 13, 26, 0.92)', hoveredClass.color, 6);
       T.text(uiCtx, hero.name, bx, by + 21, 14, hoveredClass.color, 'center', '900');
-    } else if (!departure && classes[selected]) {
+    } else if (!departure && !speaker && classes[selected]) {
       const cls = classes[selected];
       const [x, y, w, h] = heroes[cls.characters[0].id].hit;
       const [cx, cy] = campPoint(x + w / 2, y + h);
@@ -286,6 +352,11 @@ K8.UI.Menu = (function () {
     );
     T.text(uiCtx, 'CONFIGS [O]', BTN_TITLE_CFG.x + BTN_TITLE_CFG.w / 2, BTN_TITLE_CFG.y + 24, 14, hovCfg ? '#fef08a' : '#cbd5e1', 'center', '800');
 
+    if (speaker) {
+      T.box(uiCtx, UW / 2 - 306, UH - 122, 612, 51, 'rgba(22, 16, 15, .91)', '#93754a', 7);
+      T.text(uiCtx, speaker.characters[0].name, UW / 2, UH - 103, 13, speaker.color, 'center', '850');
+      T.text(uiCtx, talk[1], UW / 2, UH - 83, 17, '#faebce', 'center', '700');
+    }
     if (!departure) {
       T.text(uiCtx, 'Clique em um herói para viajar', UW / 2, UH - 45, 17, '#f9eac2', 'center', '800');
     }
@@ -302,13 +373,13 @@ K8.UI.Menu = (function () {
   }
 
   function campHeroScale(id) {
-    const scales = { ignis: 5.3, kael: 5.1, theron: 5.5, bram: 6.0, assassino: 5.0 };
+    const scales = { ignis: 5.8, kael: 5.7, theron: 6.0, bram: 6.4, assassino: 5.6 };
     return scales[id];
   }
 
-  function renderDeparture(ctx, uiCtx, tick, classes, index, elapsed) {
+  function renderDeparture(ctx, uiCtx, tick, classes, index, elapsed, heroCtx = uiCtx) {
     const hero = classes[index].characters[0];
-    renderTitle(ctx, uiCtx, tick, classes, index, { hero, elapsed });
+    renderTitle(ctx, uiCtx, tick, classes, index, { hero, elapsed }, heroCtx);
     if (elapsed < 0.16) return;
 
     const [startX, startY] = campPoint(...heroes[hero.id].feet);
@@ -326,29 +397,28 @@ K8.UI.Menu = (function () {
     const x = Math.round(remaining ** 3 * startX + 3 * remaining ** 2 * progress * edgeX +
       (3 * remaining * progress ** 2 + progress ** 3) * pathX);
     const y = Math.round(remaining ** 3 * startY + 3 * remaining ** 2 * progress * (startY + 90) +
-      3 * remaining * progress ** 2 * (pathY + 48) + progress ** 3 * (UH + 182));
+      3 * remaining * progress ** 2 * (pathY + 48) + progress ** 3 * (UH + 215));
 
     const rise = Math.min(1, (elapsed - 0.16) / 0.5);
     const straighten = rise * rise * (3 - 2 * rise);
     const settle = Math.max(0, 1 - Math.abs(elapsed - 0.81) / 0.17);
     const cadence = 8 + 4 * Math.min(1, walkingTime / 0.42);
     const step = Math.floor(walkingTime * cadence) % 8;
-    const gait = ['walk1', 'ready', 'walk2', 'ready'];
-    const frame = travel > 0 ? gait[Math.floor(step / 2)] : 'idle';
+    const frame = travel > 0 ? campWalk[Math.floor(step / 2)] : 'idle';
     const scale = campHeroScale(hero.id);
     const bob = travel > 0 ? -Math.round(Math.sin(step * Math.PI / 4) ** 2 * 2) : 0;
 
-    uiCtx.save();
-    uiCtx.imageSmoothingEnabled = false;
-    uiCtx.translate(x, y);
-    uiCtx.fillStyle = 'rgba(5, 8, 14, .42)';
-    uiCtx.beginPath();
-    uiCtx.ellipse(0, 1, scale * 5.2, 4, 0, 0, Math.PI * 2);
-    uiCtx.fill();
+    heroCtx.save();
+    heroCtx.imageSmoothingEnabled = false;
+    heroCtx.translate(x, y);
+    heroCtx.fillStyle = 'rgba(5, 8, 14, .42)';
+    heroCtx.beginPath();
+    heroCtx.ellipse(0, 1, scale * 5.2, 4, 0, 0, Math.PI * 2);
+    heroCtx.fill();
     // O peso passa para a frente antes de levantar, com os pés fixos no chão.
-    uiCtx.rotate(facing * ((1 - straighten) * 0.16 + settle * 0.038));
-    K8.Sprites.draw(uiCtx, 'nomad_' + hero.id + '_' + frame, 0, 0, facing, scale, bob);
-    uiCtx.restore();
+    heroCtx.rotate(facing * ((1 - straighten) * 0.16 + settle * 0.038));
+    K8.Sprites.draw(heroCtx, 'nomad_' + hero.id + '_' + frame, 0, 0, facing, scale, bob, 'camp');
+    heroCtx.restore();
   }
 
   const equipmentRows = { x: UW / 2 - 252, y: 243, w: 504, h: 38, gap: 8 };

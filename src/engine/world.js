@@ -7,14 +7,22 @@ const kingdomArt = new Image();
 kingdomArt.src = 'src/visuals/art/forest-kingdom.png';
 const constructionArt = new Image();
 constructionArt.src = 'src/visuals/art/construction-stages.png';
+const refinedConstructionArt = new Image();
+refinedConstructionArt.src = 'src/visuals/art/construction-refined.png';
+const stonePropsArt = new Image();
+stonePropsArt.src = 'src/visuals/art/woodland-stone-props.png';
 const landscapeArt = new Image();
 landscapeArt.src = 'src/visuals/art/woodland-tiles.png';
 const treeTextureArt = new Image();
 treeTextureArt.src = 'src/visuals/art/woodland-tree-textures.png';
+const refinedTreeArt = new Image();
+refinedTreeArt.src = 'src/visuals/art/woodland-trees-refined.png';
 const backdropArt = new Image();
 backdropArt.src = 'src/visuals/art/woodland-backdrop.png';
 const floraArt = new Image();
 floraArt.src = 'src/visuals/art/woodland-flora.png';
+const refinedFloraArt = new Image();
+refinedFloraArt.src = 'src/visuals/art/forest-plants-refined.png';
 const trailArt = new Image();
 trailArt.src = 'src/visuals/art/woodland-trail.png';
 const grassArt = new Image();
@@ -29,12 +37,12 @@ const FOREST_REACH = 58;
 const WORKSHOP_ART = { builder: 20, archer: 21, knight: 22 };
 // Atlas stages store width scale, height scale and the visible height before scaling.
 const CONSTRUCTION_SIZES = [
-  [1.10, 1.10, 16], [1.25, 1.45, 28], [1.34, 1.48, 45], [1.30, 1.42, 58], [1.24, 1.40, 71.5],
-  [1.20, 1.12, 9], [1.28, 1.35, 27.5], [1.30, 1.38, 49],
-  [1.10, 1.12, 10.5], [1.18, 1.30, 29], [1.20, 1.38, 28.5], [1.20, 1.40, 37.5],
-  [1.15, 1.12, 7], [1.24, 1.28, 53], [1.24, 1.32, 65], [1.14, 1.15, 10],
-  [1.33, 1.48, 34], [1.33, 1.48, 34], [1.20, 1.45, 25.5], [1.25, 1.45, 27.5],
-  [1.30, 1.50, 25.5], [1.30, 1.50, 26.5], [1.30, 1.50, 30], [1.20, 1.45, 25.5], [1.30, 1.38, 24.5],
+  [1.15, 1.05, 16], [1.60, 1.70, 28], [1.86, 1.72, 45], [1.80, 1.66, 58], [1.66, 1.66, 71.5],
+  [1.45, 1.12, 9], [1.72, 1.65, 27.5], [1.76, 1.68, 49],
+  [1.10, 1.12, 10.5], [1.57, 1.59, 29], [1.66, 1.65, 28.5], [1.68, 1.65, 37.5],
+  [1.15, 1.12, 7], [1.67, 1.52, 53], [1.66, 1.57, 65], [1.14, 1.15, 10],
+  [1.84, 1.81, 34], [1.84, 1.81, 34], [1.49, 1.65, 25.5], [1.69, 1.76, 27.5],
+  [1.84, 1.86, 25.5], [1.84, 1.86, 26.5], [1.84, 1.80, 30], [1.49, 1.65, 25.5], [1.76, 1.60, 24.5],
 ];
 const CONSTRUCTION_FOOTPRINTS = [13, 49, 59, 75, 91, 32, 51, 54, 24, 25, 30, 34, 20, 25, 33, 22, 45, 45, 32, 41, 32, 32, 32, 32, 57];
 const TREE_ART = { oak: 0, ancientOak: 1, pine: 2, birch: 3 };
@@ -63,25 +71,65 @@ function drawKingdomTile(ctx, tile, x, y, w, h) {
   return true;
 }
 
+const REFINED_CONSTRUCTION_FRAMES = [
+  [101, 172, 52, 59], [295, 149, 155, 82], [527, 98, 182, 133], [762, 68, 212, 163],
+  [0, 262, 252, 196], [315, 422, 116, 37], [535, 369, 163, 91], [779, 317, 177, 143],
+  [81, 639, 94, 47], [323, 594, 97, 91], [567, 595, 101, 89], [809, 569, 117, 117],
+  [84, 871, 86, 41], [313, 757, 121, 155], [557, 725, 123, 187], [821, 864, 97, 49],
+  [40, 1025, 170, 114], [286, 1025, 170, 114], [556, 1044, 125, 96], [789, 1043, 163, 97],
+  [55, 1238, 142, 102], [306, 1241, 137, 99], [548, 1226, 142, 114], [804, 1241, 131, 100],
+  [13, 1452, 223, 100],
+];
+
 function drawConstruction(ctx, stage, x, ground) {
   const size = CONSTRUCTION_SIZES[stage];
-  if (!size || !constructionArt.naturalWidth) return false;
+  const refinedFrame = refinedConstructionArt.naturalWidth && REFINED_CONSTRUCTION_FRAMES[stage];
+  if (!size || (!refinedFrame && !constructionArt.naturalWidth)) return false;
   const width = Math.round(96 * size[0]);
   const height = Math.round(88 * size[1]);
   const footprint = Math.round(CONSTRUCTION_FOOTPRINTS[stage] * size[0]);
-  ctx.fillStyle = 'rgba(22, 16, 20, 0.55)';
-  ctx.fillRect(x - Math.floor(footprint / 2) - 2, ground, footprint + 4, 3);
-  ctx.fillStyle = 'rgba(17, 12, 17, 0.70)';
-  ctx.fillRect(x - Math.floor(footprint / 2), ground, footprint, 1);
-  ctx.drawImage(constructionArt, (stage % 4) * 192, Math.floor(stage / 4) * 176, 192, 176,
-    x - Math.floor(width / 2), ground + 1 - height, width, height);
+  const contactY = ground + 1;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  if (refinedFrame) {
+    const artHeight = Math.round(size[2] * size[1]);
+    ctx.drawImage(refinedConstructionArt, ...refinedFrame,
+      x - Math.floor(footprint / 2), contactY - artHeight, footprint, artHeight);
+  } else {
+    ctx.drawImage(constructionArt, (stage % 4) * 192, Math.floor(stage / 4) * 176, 192, 176,
+      x - Math.floor(width / 2), contactY - height, width, height);
+  }
+  ctx.restore();
   return true;
 }
 
 K8.constructionTop = function (stage) {
   const [, scale, height] = CONSTRUCTION_SIZES[stage];
-  return K8.CONFIG.GROUND_Y + (constructionArt.naturalWidth ? 1 : 0) - Math.round(height * (constructionArt.naturalWidth ? scale : 1));
+  const hasArt = constructionArt.naturalWidth || refinedConstructionArt.naturalWidth;
+  return K8.CONFIG.GROUND_Y + Number(Boolean(hasArt)) - Math.round(height * (hasArt ? scale : 1));
 };
+
+const STONE_PROP_FRAMES = {
+  pebbles: [81, 353, 282, 158],
+  boulder: [493, 262, 425, 249],
+  foundation: [1059, 331, 418, 180],
+  rubble: [1602, 304, 497, 207],
+};
+
+function drawStoneProp(ctx, kind, x, ground, height, mirror = false) {
+  const frame = STONE_PROP_FRAMES[kind];
+  if (!stonePropsArt.naturalWidth || !frame) return false;
+  const width = Math.round(height * frame[2] / frame[3]);
+  ctx.save();
+  ctx.translate(Math.round(x), ground);
+  if (mirror) ctx.scale(-1, 1);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(stonePropsArt, ...frame, -Math.floor(width / 2), 1 - height, width, height);
+  ctx.restore();
+  return true;
+}
 
 function drawLandscapeProp(ctx, tile, x, ground, height, mirror) {
   if (!landscapeArt.naturalWidth) return false;
@@ -96,7 +144,28 @@ function drawLandscapeProp(ctx, tile, x, ground, height, mirror) {
   return true;
 }
 
+// Retângulo do sprite e ponto de apoio horizontal do tronco.
+const REFINED_TREE_FRAMES = [
+  [51, 123, 436, 453, 215],
+  [600, 119, 522, 457, 160],
+  [1208, 115, 313, 461, 157],
+  [1749, 119, 321, 457, 151],
+];
+
 function drawTexturedTree(ctx, tile, height, mirror, grounded) {
+  const frame = refinedTreeArt.naturalWidth && REFINED_TREE_FRAMES[tile];
+  if (frame) {
+    const [left, top, width, sourceHeight, root] = frame;
+    const scale = height / sourceHeight;
+    ctx.save();
+    if (mirror) ctx.scale(-1, 1);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(refinedTreeArt, left, top, width, sourceHeight,
+      -Math.round(root * scale), (grounded ? 1 : 0) - height, Math.round(width * scale), height);
+    ctx.restore();
+    return true;
+  }
   if (!treeTextureArt.naturalWidth) return false;
   const scale = height / 192;
   const sourceX = tile * 320;
@@ -392,16 +461,40 @@ function drawWoodlandBackdrop(ctx, camera, width, ground) {
   ctx.drawImage(backdropArt, 0, sourceY, backdropArt.naturalWidth, sourceHeight, -scroll, 0, panoramaWidth, ground);
 }
 
-function drawWoodlandPlant(ctx, plant, x, ground, tick, night) {
-  if (!floraArt.naturalWidth) return false;
-  const index = Math.floor(plant.x / 13) % 4;
-  const width = (plant.isShroom ? 14 : 16) + index % 2 * 3;
-  const height = (plant.isShroom ? 9 : 10) + (index === 2 ? 2 : 0);
+const REFINED_FLORA_FRAMES = [
+  [24, 75, 329, 277], [406, 63, 346, 289], [791, 119, 354, 234], [1180, 62, 348, 292], [1564, 129, 362, 225],
+  [27, 468, 337, 283], [405, 502, 347, 256], [789, 491, 346, 264], [1184, 486, 342, 269], [1563, 486, 358, 266],
+];
+
+function drawRefinedPlant(ctx, frame, x, ground, height, sway = 0, night = false) {
+  if (!refinedFloraArt.naturalWidth || !frame) return false;
+  const width = Math.round(height * frame[2] / frame[3]);
   ctx.save();
   ctx.translate(x, ground);
-  if (night) ctx.globalAlpha *= .79;
-  if (!plant.isShroom) ctx.transform(1, 0, Math.round(Math.sin(tick * 2.4 + plant.x) * 2) * .075, 1, 0, 0);
-  ctx.drawImage(floraArt, index * 96, plant.isShroom ? 80 : 0, 96, 80, -Math.floor(width / 2), -height, width, height);
+  ctx.globalAlpha *= night ? 0.79 : 1;
+  ctx.transform(1, 0, sway, 1, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(refinedFloraArt, ...frame, -Math.floor(width / 2), 1 - height, width, height);
+  ctx.restore();
+  return true;
+}
+
+function drawWoodlandPlant(ctx, plant, x, ground, tick, night) {
+  const index = Math.floor(plant.x / 13) % 4;
+  const height = (plant.isShroom ? 11 : 12) + (index === 2 ? 2 : 0);
+  const sway = plant.isShroom ? 0 : Math.round(Math.sin(tick * 2.4 + plant.x) * 2) * 0.075;
+  const frame = REFINED_FLORA_FRAMES[index + (plant.isShroom ? 5 : 0)];
+  if (drawRefinedPlant(ctx, frame, x, ground, height, sway, night)) return true;
+  if (!floraArt.naturalWidth) return false;
+
+  const width = (plant.isShroom ? 14 : 16) + index % 2 * 3;
+  ctx.save();
+  ctx.translate(x, ground);
+  if (night) ctx.globalAlpha *= 0.79;
+  ctx.transform(1, 0, sway, 1, 0, 0);
+  ctx.drawImage(floraArt, index * 96, plant.isShroom ? 80 : 0, 96, 80,
+    -Math.floor(width / 2), -height, width, height);
   ctx.restore();
   return true;
 }
@@ -518,42 +611,42 @@ K8.World = function (themeId) {
   this.shrineBuffTimer = 0;
 
   // Fazenda
-  this.farm = { x: CX - 205, level: 0 };
+  this.farm = { x: CX - 234, level: 0 };
 
   // Muralhas (Esquerda e Direita - Interna e Externa)
   this.walls = [
-    { id: 'w_l1', side: -1, x: CX - 378, level: 0, hp: 0, maxHp: 0 },
-    { id: 'w_r1', side: 1, x: CX + 378, level: 0, hp: 0, maxHp: 0 },
-    { id: 'w_l2', side: -1, x: CX - 725, level: 0, hp: 0, maxHp: 0 },
-    { id: 'w_r2', side: 1, x: CX + 725, level: 0, hp: 0, maxHp: 0 },
+    { id: 'w_l1', side: -1, x: CX - 418, level: 0, hp: 0, maxHp: 0 },
+    { id: 'w_r1', side: 1, x: CX + 447, level: 0, hp: 0, maxHp: 0 },
+    { id: 'w_l2', side: -1, x: CX - 849, level: 0, hp: 0, maxHp: 0 },
+    { id: 'w_r2', side: 1, x: CX + 876, level: 0, hp: 0, maxHp: 0 },
   ];
 
   // Torres de Arqueiro
   this.towers = [
-    { id: 't_l1', x: CX - 294, level: 0, archers: [] },
-    { id: 't_r1', x: CX + 300, level: 0, archers: [] },
-    { id: 't_l2', x: CX - 642, level: 0, archers: [] },
-    { id: 't_r2', x: CX + 642, level: 0, archers: [] },
+    { id: 't_l1', x: CX - 331, level: 0, archers: [] },
+    { id: 't_r1', x: CX + 345, level: 0, archers: [] },
+    { id: 't_l2', x: CX - 747, level: 0, archers: [] },
+    { id: 't_r2', x: CX + 776, level: 0, archers: [] },
   ];
 
   // Oficinas de Ferramentas
   this.stands = [
-    { type: 'builder', x: CX - 109, cost: 3, stock: 2, label: 'Martelo (Construtor)' },
-    { type: 'archer',  x: CX + 109, cost: 2, stock: 3, label: 'Arco (Arqueiro)' },
-    { type: 'knight',  x: CX + 201, cost: 4, stock: 2, reqBase: 2, label: 'Espada (Cavaleiro)' },
+    { type: 'builder', x: CX - 139, cost: 3, stock: 2, label: 'Martelo (Construtor)' },
+    { type: 'archer',  x: CX + 139, cost: 2, stock: 3, label: 'Arco (Arqueiro)' },
+    { type: 'knight',  x: CX + 239, cost: 4, stock: 2, reqBase: 2, label: 'Espada (Cavaleiro)' },
   ];
 
   // Acampamentos de Errantes (recrutam aldeoes)
   this.camps = [
-    { x: CX - 550, timer: 4, available: 2 },
-    { x: CX - 850, timer: 6, available: 2 },
-    { x: CX + 550, timer: 4, available: 2 },
-    { x: CX + 850, timer: 6, available: 2 },
+    { x: CX - 635, timer: 4, available: 2 },
+    { x: CX - 951, timer: 6, available: 2 },
+    { x: CX + 658, timer: 4, available: 2 },
+    { x: CX + 978, timer: 6, available: 2 },
   ];
 
   // Estabulo & Santuario
-  this.stable = { x: CX - 457, unlocked: false, cost: 4 };
-  this.shrine = { x: CX + 457, cost: 5, cooldown: 0 };
+  this.stable = { x: CX - 522, unlocked: false, cost: 4 };
+  this.shrine = { x: CX + 545, cost: 5, cooldown: 0 };
 
   // Portais da Ganancia (bem resistentes e defendidos por guardioes!)
   this.portals = [
@@ -1063,6 +1156,7 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
   this.decorativeRocks.forEach(({x, large, mirror}) => {
     const sx = Math.round(x - cam);
     if (sx < -36 || sx > W + 36) return;
+    if (drawStoneProp(ctx, large ? 'boulder' : 'pebbles', sx, GY, large ? 14 : 6, mirror)) return;
     drawLandscapeProp(ctx, large ? 6 : 7, sx, GY, large ? 14 : 5, mirror);
   });
 
@@ -1115,15 +1209,6 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
       ctx.rotate(tr.fallAngle);
     }
 
-    // Sombra na base quando em pe
-    if (!tr.falling) {
-      const radius = Math.round(tr.h * (tr.kind === 'oak' || tr.kind === 'ancientOak' ? 0.30 : 0.21));
-      ctx.fillStyle = 'rgba(26,18,14,0.30)';
-      ctx.fillRect(-radius, 1, radius * 2, 3);
-      ctx.fillStyle = 'rgba(24,16,13,0.44)';
-      ctx.fillRect(-Math.round(radius * 0.7), 0, Math.round(radius * 1.4), 3);
-    }
-
     const crownWidth = Math.round(tr.h * 0.82);
     const tile = TREE_ART[tr.kind] ?? 0;
     const mirror = Math.floor(tr.x / 12) % 2 === 0;
@@ -1170,6 +1255,8 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
     const sx = Math.round(b.x - cam);
     if (sx < -20 || sx > W + 20) return;
     const berryBush = Math.floor(b.x / 145) % 2 === 0;
+    const sway = Math.sin(tick * 1.8 + b.x) * 0.035;
+    if (drawRefinedPlant(ctx, REFINED_FLORA_FRAMES[berryBush ? 9 : 4], sx, GY, berryBush ? 18 : 10, sway, this.isNight)) return;
     if (drawLandscapeProp(ctx, berryBush ? 4 : 5, sx, GY, berryBush ? 18 : 10, berryBush)) return;
     ctx.fillStyle = this.isNight ? '#133122' : '#14532d';
     ctx.fillRect(sx - 10, GY - 8, 20, 8);
@@ -1543,7 +1630,7 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
     const sx = Math.round(wl.x - cam);
     if (sx < -30 || sx > W + 30) return;
     if (wl.level === 0) {
-      if (drawConstruction(ctx, 8, sx, GY)) return;
+      if (drawStoneProp(ctx, 'foundation', sx, GY, 11) || drawConstruction(ctx, 8, sx, GY)) return;
       ctx.fillStyle = '#57534e';
       ctx.fillRect(sx - 7, GY - 4, 14, 4);
     } else if (wl.hp > 0) {
@@ -1595,7 +1682,7 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
         ctx.fillRect(sx - 9, wallTop - 14, Math.round(18 * (wl.hp / wl.maxHp)), 3);
       }
     } else {
-      if (drawConstruction(ctx, 15, sx, GY)) return;
+      if (drawStoneProp(ctx, 'rubble', sx, GY, 11) || drawConstruction(ctx, 15, sx, GY)) return;
       ctx.fillStyle = '#3f3f46';
       ctx.fillRect(sx - 9, GY - 5, 18, 5);
     }
@@ -1732,7 +1819,7 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     const sx = Math.round(a.x - cam);
     if (sx < -25 || sx > W + 25) return;
     const sprKey = this.getAnimalSprite(a);
-    const shadowHalfWidth = sprKey === 'animal_arqueiro_large' ? 9 : sprKey === 'animal_arqueiro_small' ? 6 : 5;
+    const shadowHalfWidth = K8.Sprites.getWildlifeBody(sprKey).halfWidth;
     ctx.fillStyle = 'rgba(0,0,0,0.32)';
     ctx.fillRect(sx - shadowHalfWidth, a.y - 1, shadowHalfWidth * 2, 2);
     const flying = this.themeId === 'mago';
@@ -1747,7 +1834,7 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     const sx = Math.round(v.x - cam);
     if (sx < -25 || sx > W + 25) return;
     ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.fillRect(sx - 6, v.y - 1, 12, 2);
+    ctx.fillRect(sx - 7, v.y - 1, 14, 2);
     const moving = Math.abs(v.vx) > 2;
     const frame = moving ? K8.Sprites.walkFrame(tick, 10, v.id) : 'idle';
     if (moving) this.renderGrassStep(ctx, sx, v.dir, v.x * v.dir);
@@ -1889,7 +1976,7 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
 };
 
 // Reflexo na agua (efeito assinatura de Kingdom: New Lands!)
-K8.World.prototype.renderWaterReflection = function (ctx, mainCanvas, tick) {
+K8.World.prototype.renderWaterReflection = function (ctx, mainCanvas, tick, foreground) {
   const W = K8.CONFIG.WIDTH;
   const H = K8.CONFIG.HEIGHT;
   const GY = K8.CONFIG.GROUND_Y;
@@ -1906,6 +1993,12 @@ K8.World.prototype.renderWaterReflection = function (ctx, mainCanvas, tick) {
   wc.imageSmoothingEnabled = false;
   wc.drawImage(mainCanvas, 0, (GY - waterH) * sourceScale, mainCanvas.width, waterH * sourceScale,
     0, 0, this.waterBuf.width, this.waterBuf.height);
+  if (foreground) {
+    const { canvas, x, y, density } = foreground;
+    wc.drawImage(canvas, 0, 0, canvas.width, canvas.height,
+      x * bufferScale, (y - GY + waterH) * bufferScale,
+      canvas.width * bufferScale / density, canvas.height * bufferScale / density);
+  }
   wc.restore();
 
   // A borda fixa cobre a junção com o cenário quando a câmera treme.

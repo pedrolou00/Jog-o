@@ -125,7 +125,7 @@ K8.Player.prototype.update = function (dt, input, world) {
   }
 
   // Regeneracao passiva leve perto da fogueira de dia
-  if (!world.bossArena && !world.isNight && Math.abs(this.x - world.base.x) < 70 && this.hp < this.maxHp) {
+  if (!world.bossArena && !world.isNight && Math.abs(this.x - world.base.x) < 70 && this.hp > 0 && this.hp < this.maxHp) {
     this.hp = Math.min(this.maxHp, this.hp + dt * 4);
   }
 

@@ -13,6 +13,8 @@ K8.Game = (function () {
 
   let canvas, ctx;
   let sceneCanvas, sceneCtx;
+  let playerCanvas, playerCtx;
+  let playerLayerWidth = UW;
   let uiCanvas, uiCtx;
   let state = 'title'; // 'title' | 'departure' | 'map' | 'play' | 'pause' | 'victory' | 'gameover'
   let tick = 0;
@@ -484,7 +486,7 @@ K8.Game = (function () {
     const cls = K8.CharacterRegistry.getNomadClass();
     const ch = K8.CharacterRegistry.withLoadout(hero, cls);
 
-    world = new K8.World(cls.id);
+    world = new K8.World();
     player = new K8.Player(cls, ch);
     world.equipmentX = player.x;
 
@@ -869,9 +871,8 @@ K8.Game = (function () {
     });
     world.animals.forEach((animal) => {
       if (animal.hp <= 0) return;
-      const large = animal.kind === 'deer';
-      const height = world.themeId === 'mago' ? (large ? 24 : 17) : (large ? 17 : 11);
-      addTarget('animal', animal, large ? 11 : 8, height);
+      const body = K8.Sprites.getWildlifeBody(world.getAnimalSprite(animal));
+      addTarget('animal', animal, body.halfWidth, body.height);
     });
     if (p.y >= GY) {
       const time = startY >= GY ? 0 : (GY - startY) / (p.y - startY);
@@ -1347,6 +1348,7 @@ K8.Game = (function () {
         if (world.boss.devourTimer > 0) return;
       }
       state = 'gameover';
+      player.defeatAt = tick;
       if (K8.Audio && K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
       if (K8.Audio && K8.Audio.stopPennywiseTheme) K8.Audio.stopPennywiseTheme();
       K8.Audio.play('gameover');
@@ -1365,6 +1367,23 @@ K8.Game = (function () {
     }
   }
 
+  function clearPlayerLayer() {
+    const backingWidth = Math.max(1, Math.round(playerLayerWidth * window.devicePixelRatio));
+    if (playerCanvas.width !== backingWidth) {
+      playerCanvas.width = backingWidth;
+      playerCanvas.height = Math.max(1, Math.round(backingWidth * H / W));
+    }
+    playerCtx.resetTransform();
+    playerCtx.clearRect(0, 0, playerCanvas.width, playerCanvas.height);
+  }
+
+  function prepareMenuHeroLayer() {
+    clearPlayerLayer();
+    playerCanvas.style.transform = '';
+    playerCanvas.style.filter = '';
+    playerCtx.setTransform(playerCanvas.width / UW, 0, 0, playerCanvas.height / UH, 0, 0);
+  }
+
   function renderPlay() {
     if (canvas) {
       if (dizzyWarpTimer > 0) {
@@ -1378,10 +1397,10 @@ K8.Game = (function () {
         canvas.style.filter = '';
       }
     }
+    const shakeX = world.shake > 0 ? (Math.random() - 0.5) * 4 : 0;
+    const shakeY = world.shake > 0 ? (Math.random() - 0.5) * 4 : 0;
     sceneCtx.save();
-    if (world.shake > 0) {
-      sceneCtx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
-    }
+    sceneCtx.translate(shakeX, shakeY);
     world.renderBackground(sceneCtx, tick);
     world.renderStructures(sceneCtx, tick);
     if (player.cls.id === 'nomade') {
@@ -1394,15 +1413,19 @@ K8.Game = (function () {
       sceneCtx.fillRect(stashX - 2, GY - 7, 4, 3);
     }
     world.renderEntitiesAndEffects(sceneCtx, tick);
-    player.render(sceneCtx, world, tick);
     sceneCtx.restore();
-
-    world.renderWaterReflection(sceneCtx, sceneCanvas, tick);
     const viewWidth = W / GAME_ZOOM;
     const viewHeight = H / GAME_ZOOM;
     const x = (W - viewWidth) / 2;
     const y = Math.max(0, Math.min(H - viewHeight, GY - H * 0.81 / GAME_ZOOM));
     const scale = K8.CONFIG.UI_SCALE;
+    clearPlayerLayer();
+    const density = GAME_ZOOM * playerCanvas.width / W;
+    playerCtx.setTransform(density, 0, 0, density, (shakeX - x) * density, (shakeY - y) * density);
+    player.render(playerCtx, world, tick);
+    playerCanvas.style.transform = canvas.style.transform;
+    playerCanvas.style.filter = canvas.style.filter;
+    world.renderWaterReflection(sceneCtx, sceneCanvas, tick, { canvas: playerCanvas, x, y, density });
     ctx.drawImage(sceneCanvas, x * scale, y * scale, viewWidth * scale, viewHeight * scale, 0, 0, W, H);
     K8.UI.HUD.renderWorldOverlays(uiCtx, world, player, getNearbyPrompt(), bannerText, bannerTimer, { x, y, zoom: GAME_ZOOM }, tick);
     if (state === 'pause') K8.UI.Menu.renderPause(uiCtx);
@@ -1437,10 +1460,13 @@ K8.Game = (function () {
     else K8.Audio.stopWildlife();
 
     uiCtx.clearRect(0, 0, UW, UH);
+    const menuHeroes = state === 'title' || state === 'departure';
+    playerCanvas.hidden = !menuHeroes && !['play', 'pause', 'equipment', 'victory', 'gameover'].includes(state);
+    if (menuHeroes) prepareMenuHeroLayer();
 
     const classes = K8.CharacterRegistry.getAllClasses();
-    if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes, selClassIdx);
-    else if (state === 'departure') K8.UI.Menu.renderDeparture(ctx, uiCtx, tick, classes, selClassIdx, departureElapsed);
+    if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes, selClassIdx, null, playerCtx);
+    else if (state === 'departure') K8.UI.Menu.renderDeparture(ctx, uiCtx, tick, classes, selClassIdx, departureElapsed, playerCtx);
     else if (state === 'map') K8.UI.WorldMap.render(uiCtx, tick, selectedRegion);
     else if (state === 'mario') renderMario();
     else if (state === 'play' || state === 'pause' || state === 'equipment') renderPlay();
@@ -1453,7 +1479,12 @@ K8.Game = (function () {
         K8.UI.Menu.renderEnd(uiCtx, true, world, player);
       }
     }
-    else if (state === 'gameover') K8.UI.Menu.renderEnd(uiCtx, false, world, player);
+    else if (state === 'gameover') {
+      renderPlay();
+      if (player.eaten || player.defeatAt === undefined || tick - player.defeatAt >= 0.5) {
+        K8.UI.Menu.renderEnd(uiCtx, false, world, player);
+      }
+    }
 
     if (K8.UI && K8.UI.Settings) K8.UI.Settings.render(uiCtx, UW, UH);
 
@@ -1474,6 +1505,15 @@ K8.Game = (function () {
     sceneCtx = sceneCanvas.getContext('2d');
     sceneCtx.setTransform(K8.CONFIG.UI_SCALE, 0, 0, K8.CONFIG.UI_SCALE, 0, 0);
     sceneCtx.imageSmoothingEnabled = false;
+
+    playerCanvas = document.getElementById('playerCanvas');
+    playerCanvas.width = UW;
+    playerCanvas.height = UH;
+    playerCtx = playerCanvas.getContext('2d');
+    playerLayerWidth = canvas.clientWidth || UW;
+    new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0) playerLayerWidth = entry.contentRect.width;
+    }).observe(canvas);
 
     uiCanvas = document.getElementById('uiCanvas');
     uiCanvas.width = UW;

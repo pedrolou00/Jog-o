@@ -30,7 +30,7 @@
       width: min(96vw, calc(86vh * 16 / 9));
       aspect-ratio: 16 / 9;
     }
-    #gameCanvas, #uiCanvas {
+    #gameCanvas, #playerCanvas, #uiCanvas {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -42,6 +42,12 @@
       image-rendering: crisp-edges;
       z-index: 1;
     }
+    #playerCanvas {
+      image-rendering: pixelated;
+      z-index: 1;
+      pointer-events: none;
+    }
+    #playerCanvas[hidden] { display: none; }
     #uiCanvas {
       z-index: 2;
       pointer-events: none;
@@ -103,6 +109,7 @@
 <body>
   <div class="frame" id="gameFrame">
     <canvas id="gameCanvas" width="640" height="360"></canvas>
+    <canvas id="playerCanvas" aria-hidden="true" hidden></canvas>
     <canvas id="uiCanvas" width="1280" height="720"></canvas>
     <div class="crt-overlay" id="crtOverlay"></div>
   </div>
@@ -126,6 +133,7 @@
 
   <!-- Engine & Recursos Visuais -->
   <script src="src/engine/audio.js"></script>
+  <script src="src/visuals/nomad_animation_art.js"></script>
   <script src="src/visuals/sprites.js"></script>
   <script src="src/visuals/player_renderer.js"></script>
   <script src="src/engine/world.js"></script>

@@ -5,6 +5,10 @@ window.K8 = window.K8 || {};
 
 K8.Sprites = (function () {
   const cache = {};
+  const refinedAnimals = new Image();
+  refinedAnimals.src = 'src/visuals/art/wildlife-woodland.png';
+  const refinedMountAndBird = new Image();
+  refinedMountAndBird.src = 'src/visuals/art/mount-bird-woodland.png';
   const wildlifeArt = new Image();
   wildlifeArt.src = 'src/visuals/art/villagers-and-wildlife.png';
   const coinArt = new Image();
@@ -72,12 +76,12 @@ K8.Sprites = (function () {
   const tankFrames = { idle: 0, fire: 1, intro: 2, charge: 3, hit: 4, burning: 5 };
   // Source rectangle and standing height in world pixels.
   const illustratedSprites = {
-    idle: [0, 0, 112, 130, 21],
-    builder: [113, 0, 126, 141, 22],
-    archer: [240, 0, 127, 143, 22],
-    rabbit: [0, 151, 103, 94, 14],
-    deer: [105, 151, 155, 186, 27],
-    horse: [261, 151, 194, 169, 22],
+    idle: [0, 0, 112, 130, 28],
+    builder: [113, 0, 126, 141, 29],
+    archer: [240, 0, 127, 143, 30],
+    rabbit: [0, 151, 103, 94, 13],
+    deer: [105, 151, 155, 186, 34],
+    horse: [261, 151, 194, 169, 37],
   };
   const archerWildlife = {
     animal_arqueiro_small: illustratedSprites.rabbit,
@@ -163,7 +167,32 @@ K8.Sprites = (function () {
     animal_tank_large: [3, 2],
   };
 
-  function drawArt(ctx, image, art, x, y, facing, scale, bob, stride, flap = 0) {
+  const refinedAnimalFrames = {
+    animal_arqueiro_small: [108, 188, 203, 215, 13],
+    animal_arqueiro_large: [488, 24, 287, 379, 34],
+    animal_guerreiro_small: [901, 141, 363, 262, 24],
+    animal_guerreiro_large: [1371, 163, 382, 240, 25],
+    animal_tank_small: [48, 530, 314, 316, 23],
+    animal_tank_large: [439, 553, 430, 291, 35],
+    animal_mago_small: [885, 462, 395, 388, 27],
+    animal_mago_large: [1326, 461, 440, 388, 39],
+  };
+  const refinedMountFrames = {
+    horse_idle: [52, 108, 498, 419, 37, 0.49],
+    horse_gallop: [614, 137, 611, 380, 33, 0.50],
+    bird1: [163, 700, 315, 338, 8],
+    bird2: [721, 843, 358, 272, 7],
+  };
+
+  function getWildlifeBody(key) {
+    const [, , width, sourceHeight, height] = refinedAnimalFrames[key] || refinedAnimalFrames.animal_arqueiro_small;
+    return {
+      halfWidth: Math.max(4, Math.round(height * width / sourceHeight * 0.42)),
+      height: Math.round(height * (key === 'animal_arqueiro_large' ? 0.76 : 0.88)),
+    };
+  }
+
+  function drawArt(ctx, image, art, x, y, facing, scale, bob, stride, flap = 0, smooth = false) {
     if (!image.naturalWidth) return false;
     const [sx, sy, sw, sh, height, anchor = .5] = art;
     const h = Math.round(height * scale);
@@ -172,7 +201,8 @@ K8.Sprites = (function () {
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y + bob));
     ctx.scale(facing < 0 ? -1 : 1, 1);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = smooth;
+    if (smooth) ctx.imageSmoothingQuality = 'high';
     if (flap) {
       const wingSource = Math.round(sh * .53);
       const wing = Math.round(h * .53);
@@ -194,50 +224,204 @@ K8.Sprites = (function () {
     return true;
   }
 
+  const campIdleArt = new Image();
+  campIdleArt.src = 'src/visuals/art/camp-heroes-crisp.png';
+  const campIdleFrames = {
+    ignis: [54, 65, 340, 608, 0.60],
+    kael: [483, 66, 329, 607, 0.57],
+    theron: [896, 61, 333, 612, 0.59],
+    bram: [1321, 65, 344, 608, 0.54],
+    assassino: [1728, 85, 393, 588, 0.57],
+  };
+
+  const detailedHeroFrames = {
+    ignis: [
+      [66, 12, 158, 294], [382, 15, 176, 293], [699, 18, 162, 288], [1009, 18, 184, 288],
+      [34, 332, 247, 279], [381, 332, 177, 283], [664, 334, 241, 280], [1003, 333, 186, 282],
+      [46, 637, 187, 232], [356, 647, 222, 280], [650, 647, 265, 280], [988, 646, 217, 281],
+      [18, 977, 256, 268], [330, 1036, 280, 206], [623, 1111, 304, 122], [1009, 953, 163, 295],
+    ],
+    kael: [
+      [79, 11, 174, 299], [371, 14, 208, 295], [692, 15, 161, 296], [999, 18, 206, 291],
+      [34, 335, 273, 279], [370, 336, 182, 284], [661, 337, 258, 274], [987, 338, 198, 283],
+      [57, 632, 199, 263], [351, 651, 243, 285], [661, 647, 273, 288], [985, 646, 213, 290],
+      [33, 981, 255, 263], [327, 1027, 271, 217], [621, 1129, 300, 111], [1004, 951, 173, 295],
+    ],
+    theron: [
+      [75, 8, 157, 300], [382, 15, 171, 293], [692, 17, 208, 291], [1013, 16, 152, 292],
+      [33, 329, 261, 277], [377, 331, 182, 287], [663, 336, 257, 260], [996, 333, 189, 285],
+      [47, 634, 207, 267], [346, 649, 237, 285], [652, 651, 268, 283], [987, 646, 213, 288],
+      [21, 973, 272, 273], [325, 1039, 268, 207], [627, 1131, 300, 112], [1013, 947, 163, 299],
+    ],
+    bram: [
+      [72, 13, 164, 296], [377, 18, 183, 291], [700, 18, 157, 291], [992, 24, 213, 285],
+      [30, 335, 255, 278], [377, 335, 184, 286], [648, 340, 262, 280], [1006, 340, 185, 280],
+      [49, 641, 188, 257], [348, 650, 228, 285], [648, 648, 273, 288], [991, 646, 216, 288],
+      [22, 995, 271, 252], [322, 1037, 285, 210], [627, 1135, 300, 108], [1009, 949, 168, 302],
+    ],
+    assassino: [
+      [63, 11, 202, 306], [373, 14, 228, 303], [682, 16, 189, 301], [987, 21, 217, 301],
+      [27, 341, 271, 285], [364, 343, 189, 278], [655, 345, 247, 281], [976, 345, 217, 276],
+      [31, 637, 238, 270], [352, 662, 235, 274], [655, 658, 277, 278], [978, 661, 233, 275],
+      [16, 984, 279, 263], [337, 1035, 259, 213], [621, 1115, 304, 132], [986, 952, 217, 297],
+    ],
+  };
+  const detailedHeroImages = Object.fromEntries(Object.keys(detailedHeroFrames).map(id => {
+    const image = new Image();
+    image.src = 'src/visuals/art/nomad-motion-' + id + '.png';
+    return [id, image];
+  }));
+  const detailedHeroPoses = {
+    idle: 0, idle2: 15, ready: 0, mounted: 0,
+    walk1: 1, walk2: 2, walk3: 3, walk4: 2,
+    run1: 4, run2: 5, run3: 6, run4: 7, sprint: 4, jump: 8,
+    attack1: 9, attack2: 9, attack: 10, attack3: 10, attack4: 10, attack5: 11,
+    fall1: 12, fall2: 13, fall3: 14, fall4: 14,
+  };
+
+  const animationImage = new Image();
+  let animationAtlas;
+  const animationRows = { ignis: 0, kael: 2, theron: 4, bram: 6, assassino: 8 };
+  const movementCuts = [0, 79, 159, 236, 303, 373, 442, 538, 632, 718, 805, 894];
+  const combatCuts = [0, 81, 166, 275, 362, 440, 546, 656, 770, 894];
+  const movementAnchors = [42, 120, 200, 270, 340, 410, 490, 582, 671, 758, 849];
+  const combatAnchors = [41, 123, 219, 316, 400, 488, 591, 700, 830];
+  const poses = { idle: [0, 0], idle2: [0, 1], ready: [0, 0], mounted: [0, 0],
+    walk1: [0, 2], walk2: [0, 3], walk3: [0, 4], walk4: [0, 5],
+    run1: [0, 6], run2: [0, 7], run3: [0, 8], run4: [0, 9], sprint: [0, 6], jump: [0, 10],
+    attack1: [1, 0], attack2: [1, 1], attack: [1, 2], attack3: [1, 2],
+    attack4: [1, 3], attack5: [1, 4],
+    fall1: [1, 5], fall2: [1, 6], fall3: [1, 7], fall4: [1, 8] };
+
+  animationImage.addEventListener('load', () => {
+    const surface = document.createElement('canvas');
+    surface.width = animationImage.naturalWidth;
+    surface.height = animationImage.naturalHeight;
+    const brush = surface.getContext('2d');
+    brush.drawImage(animationImage, 0, 0);
+    const pixels = brush.getImageData(0, 0, surface.width, surface.height);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      if (Math.max(pixels.data[i], pixels.data[i + 1], pixels.data[i + 2]) <= 8) pixels.data[i + 3] = 0;
+    }
+    brush.putImageData(pixels, 0, 0);
+    animationAtlas = surface;
+  });
+  animationImage.src = K8.NomadAnimationArt;
+
   const readableNomadFrames = new Map();
 
-  function getReadableFrame(key, art, source, drawWidth, drawHeight) {
-    const existing = readableNomadFrames.get(key);
-    if (existing) return existing;
+  function sharpenOpaqueDetails(brush, width, height) {
+    const pixels = brush.getImageData(0, 0, width, height);
+    const original = pixels.data.slice();
+    const stride = width * 4;
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const i = y * stride + x * 4;
+        if (original[i + 3] < 245 || original[i - 1] < 245 || original[i + 7] < 245 ||
+          original[i - stride + 3] < 245 || original[i + stride + 3] < 245) continue;
+        for (let channel = 0; channel < 3; channel++) {
+          const p = i + channel;
+          const mean = (original[p - 4] + original[p + 4] + original[p - stride] + original[p + stride]) / 4;
+          pixels.data[p] += Math.max(-20, Math.min(20, (original[p] - mean) * 0.5));
+        }
+      }
+    }
+    brush.putImageData(pixels, 0, 0);
+  }
 
-    // Reduz uma vez na resolução da cena, evitando amostragem dura do atlas a cada quadro.
-    const density = K8.CONFIG.UI_SCALE;
-    const glyph = document.createElement('canvas');
-    glyph.width = drawWidth * density;
-    glyph.height = drawHeight * density;
-    const brush = glyph.getContext('2d');
-    brush.imageSmoothingEnabled = true;
-    brush.imageSmoothingQuality = 'high';
-    brush.filter = 'brightness(1.16) saturate(1.08)';
-    brush.drawImage(art, ...source, 0, 0, glyph.width, glyph.height);
-    brush.filter = 'none';
+  function drawReadableFrame(ctx, key, art, source, x, y, width, height) {
+    const { a, b, c, d, e, f } = ctx.getTransform();
+    const density = Math.hypot(a, b);
+    const pixelWidth = Math.max(1, Math.round(width * density));
+    const pixelHeight = Math.max(1, Math.round(height * density));
+    const cacheKey = key + ':' + pixelWidth + ':' + pixelHeight;
+    let sprite = readableNomadFrames.get(cacheKey);
+    if (!sprite) {
+      sprite = document.createElement('canvas');
+      sprite.width = pixelWidth;
+      sprite.height = pixelHeight;
+      const brush = sprite.getContext('2d');
+      const downsampling = pixelWidth < source[2] || pixelHeight < source[3];
+      brush.imageSmoothingEnabled = downsampling;
+      brush.imageSmoothingQuality = 'medium';
+      brush.drawImage(art, ...source, 0, 0, pixelWidth, pixelHeight);
+      if (downsampling && art === animationAtlas) sharpenOpaqueDetails(brush, pixelWidth, pixelHeight);
+      if (readableNomadFrames.size >= 240) readableNomadFrames.clear();
+      readableNomadFrames.set(cacheKey, sprite);
+    }
+    if (Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6) {
+      ctx.imageSmoothingEnabled = false;
+      const alignedX = (Math.round(a * x + e) - e) / a;
+      const alignedY = (Math.round(d * y + f) - f) / d;
+      ctx.drawImage(sprite, alignedX, alignedY, pixelWidth / Math.abs(a), pixelHeight / Math.abs(d));
+    } else {
+      ctx.drawImage(sprite, x, y, width, height);
+    }
+  }
 
-    const mask = document.createElement('canvas');
-    mask.width = glyph.width;
-    mask.height = glyph.height;
-    const silhouette = mask.getContext('2d');
-    silhouette.drawImage(glyph, 0, 0);
-    silhouette.globalCompositeOperation = 'source-in';
-    silhouette.fillStyle = '#b5a38a';
-    silhouette.fillRect(0, 0, mask.width, mask.height);
-
-    const frame = document.createElement('canvas');
-    frame.width = glyph.width + 2 * density;
-    frame.height = glyph.height + 2 * density;
-    const output = frame.getContext('2d');
-    output.globalAlpha = 0.5;
-    output.drawImage(mask, density, 0);
-    output.drawImage(mask, 0, density);
-    output.drawImage(mask, 2 * density, density);
-    output.drawImage(mask, density, 2 * density);
-    output.globalAlpha = 1;
-    output.drawImage(glyph, density, density);
-    readableNomadFrames.set(key, frame);
-    return frame;
+  function drawAnimationPose(ctx, id, pose, x, y, facing, scale, bob, readable) {
+    const [row, frame] = poses[pose];
+    const cuts = row ? combatCuts : movementCuts;
+    const anchors = row ? combatAnchors : movementAnchors;
+    const left = cuts[frame];
+    const width = cuts[frame + 1] - left;
+    const top = (animationRows[id] + row) * 112 + 2;
+    const height = pose === 'jump' ? 93 : 108;
+    const pixel = heroProportions[id].height * scale / 98;
+    const drawX = Math.round((left - anchors[frame]) * pixel);
+    const drawWidth = Math.round(width * pixel);
+    const drawHeight = Math.round(height * pixel);
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y + bob));
+    ctx.scale(facing < 0 ? -1 : 1, 1);
+    ctx.imageSmoothingEnabled = false;
+    if (readable) {
+      const key = [id, row, frame, drawWidth, drawHeight].join('/');
+      drawReadableFrame(ctx, key, animationAtlas, [left, top, width, height], drawX, -drawHeight, drawWidth, drawHeight);
+    } else {
+      ctx.drawImage(animationAtlas, left, top, width, height, drawX, -drawHeight, drawWidth, drawHeight);
+    }
+    ctx.restore();
   }
 
   function drawNomad(ctx, id, pose, x, y, facing, scale, bob, readable) {
     if (!Object.hasOwn(nomadFrames, id)) return;
+    if (readable === 'camp' && (pose === 'idle' || pose === 'idle2') && campIdleArt.naturalWidth) {
+      const frame = campIdleFrames[id];
+      if (frame) {
+        const [left, top, sourceWidth, sourceHeight, anchor] = frame;
+        const height = Math.round(heroProportions[id].height * scale);
+        const width = Math.round(sourceWidth * height / sourceHeight);
+        ctx.save();
+        ctx.translate(Math.round(x), Math.round(y + bob));
+        ctx.scale(facing < 0 ? -1 : 1, 1);
+        ctx.imageSmoothingEnabled = false;
+        drawReadableFrame(ctx, 'camp:' + id, campIdleArt, [left, top, sourceWidth, sourceHeight], -Math.round(width * anchor), -height, width, height);
+        ctx.restore();
+        return;
+      }
+    }
+    const detailed = detailedHeroImages[id];
+    const detailedPose = detailedHeroPoses[pose];
+    if (detailed?.naturalWidth && detailedPose !== undefined) {
+      const frames = detailedHeroFrames[id];
+      const source = frames[detailedPose];
+      const ratio = heroProportions[id].height * scale / frames[0][3];
+      const width = Math.max(1, Math.round(source[2] * ratio));
+      const height = Math.max(1, Math.round(source[3] * ratio));
+      const anchor = detailedPose === 10 ? 0.38 : detailedPose >= 12 && detailedPose <= 14 ? 0.43 : 0.5;
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y + bob));
+      ctx.scale(facing < 0 ? -1 : 1, 1);
+      ctx.imageSmoothingEnabled = false;
+      drawReadableFrame(ctx, 'motion:' + id + ':' + detailedPose, detailed, source, -Math.round(width * anchor), -height, width, height);
+      ctx.restore();
+      return;
+    }
+    if (animationAtlas && Object.hasOwn(poses, pose)) {
+      drawAnimationPose(ctx, id, pose, x, y, facing, scale, bob, readable);
+      return;
+    }
     const action = Object.hasOwn(actionPoses, pose) ? actionPoses[pose] : undefined;
     const useAction = nomadActions.naturalWidth && (action !== undefined || !nomadArt.naturalWidth);
     const art = useAction ? nomadActions : nomadArt;
@@ -262,8 +446,7 @@ K8.Sprites = (function () {
     const drawHeight = Math.round(height * pixel);
     if (readable) {
       const key = [id, useAction, frame, drawWidth, drawHeight].join(':');
-      const sprite = getReadableFrame(key, art, [left, top, width, height], drawWidth, drawHeight);
-      ctx.drawImage(sprite, drawX - 1, -drawHeight - 1, drawWidth + 2, drawHeight + 2);
+      drawReadableFrame(ctx, key, art, [left, top, width, height], drawX, -drawHeight, drawWidth, drawHeight);
     } else {
       ctx.drawImage(art, left, top, width, height, drawX, -drawHeight, drawWidth, drawHeight);
     }
@@ -317,6 +500,11 @@ K8.Sprites = (function () {
     }
     const stride = key.endsWith('_walk1') || key.endsWith('_gallop') ? 1 : key.endsWith('_walk2') ? -1 : 0;
     const base = key.replace(/_walk[12]$/, '');
+    const refinedAnimal = refinedAnimalFrames[base];
+    if (refinedAnimal && drawArt(ctx, refinedAnimals, refinedAnimal, x, y, facing, scale, bob,
+      base.startsWith('animal_mago_') ? 0 : stride, base.startsWith('animal_mago_') && stride ? 2 : 0, true)) return true;
+    const refinedMount = refinedMountFrames[key];
+    if (refinedMount && drawArt(ctx, refinedMountAndBird, refinedMount, x, y, facing, scale, bob, 0, 0, true)) return true;
     const approvedKey = key === 'bird1' || key === 'bird2' ? 'bird' : base.replace(/_idle$/, '');
     const approved = approvedFrames[approvedKey];
     if (approved && approvedArt.naturalWidth) {
@@ -328,8 +516,8 @@ K8.Sprites = (function () {
     const villager = /^villager_(?:(?:mago|arqueiro|guerreiro|tank)_)?(idle|builder|archer|knight)_(?:idle|walk[12])$/.exec(key);
     if (villager?.[1] === 'knight') {
       const frame = stride ? 1 : 0;
-      return drawArt(ctx, villageKnightArt, [frame * 510, 0, 510, 482, 24, 233 / 510], x, y, facing, scale, bob, 0)
-        || drawArt(ctx, approvedArt, [0, frame * 56, 96, 56, 26], x, y, facing, scale, bob, 0);
+      return drawArt(ctx, villageKnightArt, [frame * 510, 0, 510, 482, 32, 233 / 510], x, y, facing, scale, bob, 0)
+        || drawArt(ctx, approvedArt, [0, frame * 56, 96, 56, 32], x, y, facing, scale, bob, 0);
     }
     if (villager) return drawArt(ctx, wildlifeArt, illustratedSprites[villager[1]], x, y, facing, scale, bob, stride);
     if (archerWildlife[base]) return drawArt(ctx, wildlifeArt, archerWildlife[base], x, y, facing, scale, bob, stride);
@@ -1131,5 +1319,5 @@ K8.Sprites = (function () {
     ctx.restore();
   }
 
-  return { init, draw, getSize, walkFrame, hasHeroArt, hasKaelArt, drawNpcPortrait, drawCoin };
+  return { init, draw, getSize, getWildlifeBody, walkFrame, hasHeroArt, hasKaelArt, drawNpcPortrait, drawCoin };
 })();
