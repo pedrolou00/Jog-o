@@ -12,7 +12,6 @@ K8.UI.Menu = (function () {
   const UH = H * K8.CONFIG.UI_SCALE;
 
   let lastTick = 0;
-  let onlineNoticeTimer = 0;
   let hoverX = -1;
   let hoverY = -1;
   let hoverBound = false;
@@ -21,25 +20,32 @@ K8.UI.Menu = (function () {
   let panY = 0;
 
   const menuBgArt = new Image();
-  menuBgArt.src = 'src/visuals/art/menu-bg.jpg';
+  menuBgArt.src = 'src/visuals/art/menu-camp-empty.png';
 
-  // Coordenadas dos botoes (1280x720) alinhadas ao novo menu
-  const BTN_SINGLE = { x: UW / 2 - 216, y: 528, w: 210, h: 54 };
-  const BTN_ONLINE = { x: UW / 2 + 6, y: 528, w: 210, h: 54 };
   const BTN_TITLE_CFG = { x: 966, y: 18, w: 218, h: 38 };
+  // Coordenadas na imagem original do acampamento.
+  const CAMP_W = 1024;
+  const CAMP_H = 571;
+  const heroes = {
+    kael: { feet: [304, 318], hit: [246, 159, 106, 151] },
+    assassino: { feet: [350, 443], hit: [289, 302, 110, 145] },
+    ignis: { feet: [420, 310], hit: [355, 151, 112, 150] },
+    theron: { feet: [671, 312], hit: [608, 149, 125, 159] },
+    bram: { feet: [834, 381], hit: [781, 168, 130, 212] },
+  };
 
-  const HERO_HOTSPOTS = [
-    { id: 'kael', label: 'KAEL • ARQUEIRO', color: '#4ade80', x: 300, y: 190, w: 120, h: 170 },
-    { id: 'assassino', label: 'KAI • ASSASSINO', color: '#e879f9', x: 350, y: 365, w: 120, h: 165 },
-    { id: 'ignis', label: 'IGNIS • MAGO', color: '#fb923c', x: 455, y: 175, w: 125, h: 175 },
-    { id: 'theron', label: 'THERON • GUERREIRO', color: '#38bdf8', x: 750, y: 175, w: 135, h: 175 },
-    { id: 'bram', label: 'BRAM • TANK', color: '#facc15', x: 985, y: 210, w: 145, h: 245 },
-  ];
+  function campPoint(x, y) {
+    const zoom = 1.035;
+    return [UW * ((1 - zoom) / 2 + x * zoom / CAMP_W) + panX * 2,
+      UH * ((1 - zoom) / 2 + y * zoom / CAMP_H) + panY * 2];
+  }
 
-  const BTN_SELECT_BACK = { x: 34, y: 18, w: 164, h: 38 };
-  const BTN_SELECT_CFG = { x: UW - 198, y: 18, w: 164, h: 38 };
-  const BTN_SELECT_RANDOM = { x: UW / 2 - 332, y: 642, w: 176, h: 56 };
-  const BTN_SELECT_START = { x: UW / 2 - 140, y: 642, w: 410, h: 56 };
+  function hitHero(mx, my, hero) {
+    const [x, y, w, h] = hero.hit;
+    const [left, top] = campPoint(x, y);
+    const [right, bottom] = campPoint(x + w, y + h);
+    return inRect(mx, my, { x: left, y: top, w: right - left, h: bottom - top });
+  }
 
   function ensureHoverListener() {
     if (hoverBound) return;
@@ -121,15 +127,6 @@ K8.UI.Menu = (function () {
     uiCtx.restore();
   }
 
-  function drawBevelButton(uiCtx, r, bg, border, radius, hovered) {
-    const T = K8.UI.Theme;
-    T.box(uiCtx, r.x, r.y, r.w, r.h, bg, border, radius || 8);
-    uiCtx.save();
-    uiCtx.fillStyle = hovered ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.07)';
-    uiCtx.fillRect(r.x + 8, r.y + 3, r.w - 16, 2);
-    uiCtx.restore();
-  }
-
   function drawCrownCrest(uiCtx, cx, cy) {
     uiCtx.save();
     uiCtx.fillStyle = '#facc15';
@@ -187,18 +184,17 @@ K8.UI.Menu = (function () {
     uiCtx.restore();
   }
 
-  function renderTitle(ctx, uiCtx, tick, classes) {
+  function renderTitle(ctx, uiCtx, tick, classes, selected, departure = null) {
     ensureHoverListener();
     const T = K8.UI.Theme;
     const dt = lastTick > 0 ? Math.min(0.1, Math.max(0, tick - lastTick)) : 0;
     lastTick = tick;
-    if (onlineNoticeTimer > 0) onlineNoticeTimer = Math.max(0, onlineNoticeTimer - dt);
 
     // Parallax suave com o mouse + respiracao da cena
     const targetPanX = hoverX >= 0 ? ((hoverX / UW) - 0.5) * -10 : Math.sin(tick * 0.5) * 3;
     const targetPanY = hoverY >= 0 ? ((hoverY / UH) - 0.5) * -5 : Math.cos(tick * 0.4) * 1.5;
-    panX += (targetPanX - panX) * Math.min(1, dt * 5 || 0.15);
-    panY += (targetPanY - panY) * Math.min(1, dt * 5 || 0.15);
+    if (!departure) panX += (targetPanX - panX) * Math.min(1, dt * 5 || 0.15);
+    if (!departure) panY += (targetPanY - panY) * Math.min(1, dt * 5 || 0.15);
 
     ctx.fillStyle = '#05080f';
     ctx.fillRect(0, 0, W, H);
@@ -212,6 +208,12 @@ K8.UI.Menu = (function () {
       const dx = (W - dw) / 2 + panX;
       const dy = (H - dh) / 2 + panY;
       ctx.drawImage(menuBgArt, dx, dy, dw, dh);
+      ctx.fillStyle = '#18201f';
+      ctx.fillRect(dx + dw * 0.346, dy + dh * 0.227, dw * 0.309, dh * 0.027);
+      ctx.fillStyle = '#e7e5dc';
+      ctx.font = 'bold 7px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('NOVAS TERRAS', dx + dw * 0.5, dy + dh * 0.248);
       ctx.restore();
     }
 
@@ -228,18 +230,6 @@ K8.UI.Menu = (function () {
     ctx.fillStyle = fireGlow;
     ctx.fillRect(fireX - 96, fireY - 96, 192, 192);
 
-    // Brilho magico no cajado do Mago, espada do Guerreiro e escudo do Tank
-    const staffPulse = 0.25 + 0.2 * Math.sin(tick * 4.5);
-    ctx.fillStyle = `rgba(239, 68, 68, ${staffPulse.toFixed(2)})`;
-    ctx.fillRect(Math.round(244 + panX), Math.round(108 + panY), 4, 4);
-
-    const swordPulse = 0.25 + 0.25 * Math.sin(tick * 5.2 + 1.2);
-    ctx.fillStyle = `rgba(56, 189, 248, ${swordPulse.toFixed(2)})`;
-    ctx.fillRect(Math.round(396 + panX), Math.round(182 + panY), 2, 14);
-
-    const shieldPulse = 0.2 + 0.2 * Math.sin(tick * 3.8 + 2.4);
-    ctx.fillStyle = `rgba(250, 204, 21, ${shieldPulse.toFixed(2)})`;
-    ctx.fillRect(Math.round(538 + panX), Math.round(202 + panY), 5, 5);
     ctx.restore();
 
     // Brasas e faiscas subindo da fogueira
@@ -260,21 +250,26 @@ K8.UI.Menu = (function () {
       ctx.fillRect(fx, fy, 2, 2);
     }
 
-    // Hotspots interativos dos herois ao redor da fogueira
-    let hoveredHero = null;
-    HERO_HOTSPOTS.forEach((hs) => {
-      const rx = hs.x + panX * 2;
-      const ry = hs.y + panY * 2;
-      if (inRect(hoverX, hoverY, { x: rx, y: ry, w: hs.w, h: hs.h })) {
-        hoveredHero = hs;
-      }
-    });
-    if (hoveredHero) {
-      const bx = hoveredHero.x + hoveredHero.w / 2 + panX * 2;
-      const by = Math.max(76, hoveredHero.y - 42 + panY * 2);
-      T.box(uiCtx, bx - 108, by, 216, 38, 'rgba(9, 13, 26, 0.92)', hoveredHero.color, 6);
-      T.text(uiCtx, hoveredHero.label, bx, by + 17, 13, hoveredHero.color, 'center', '900');
-      T.text(uiCtx, 'Clique para selecionar', bx, by + 32, 10, '#cbd5e1', 'center', '700');
+    for (const cls of classes) {
+      const hero = cls.characters[0];
+      if (departure?.hero.id === hero.id && departure.elapsed >= 0.16) continue;
+      const [x, y] = campPoint(...heroes[hero.id].feet);
+      K8.Sprites.draw(uiCtx, 'nomad_' + hero.id + '_idle', Math.round(x), Math.round(y),
+        x > UW / 2 ? -1 : 1, campHeroScale(hero.id), 0);
+    }
+
+    const hoveredClass = departure ? null : classes.find(cls => hitHero(hoverX, hoverY, heroes[cls.characters[0].id]));
+    if (hoveredClass) {
+      const hero = hoveredClass.characters[0];
+      const [x, y, w] = heroes[hero.id].hit;
+      const [bx, by] = campPoint(x + w / 2, y - 32);
+      T.box(uiCtx, bx - 110, by, 220, 32, 'rgba(9, 13, 26, 0.92)', hoveredClass.color, 6);
+      T.text(uiCtx, hero.name, bx, by + 21, 14, hoveredClass.color, 'center', '900');
+    } else if (!departure && classes[selected]) {
+      const cls = classes[selected];
+      const [x, y, w, h] = heroes[cls.characters[0].id].hit;
+      const [cx, cy] = campPoint(x + w / 2, y + h);
+      T.text(uiCtx, '▼', cx, cy + 18, 15, '#facc15', 'center', '900');
     }
 
     // Botao Configuracoes no canto superior direito (estilo pixel art da arte)
@@ -291,302 +286,101 @@ K8.UI.Menu = (function () {
     );
     T.text(uiCtx, 'CONFIGS [O]', BTN_TITLE_CFG.x + BTN_TITLE_CFG.w / 2, BTN_TITLE_CFG.y + 24, 14, hovCfg ? '#fef08a' : '#cbd5e1', 'center', '800');
 
-    // Aviso estilizado ao clicar em ONLINE
-    if (onlineNoticeTimer > 0) {
-      drawPixelRpgButton(
-        uiCtx,
-        { x: UW / 2 - 280, y: 438, w: 560, h: 74 },
-        '#0f172a',
-        '#a855f7',
-        'rgba(216,180,254,0.18)',
-        'rgba(0,0,0,0.6)',
-        null,
-        false
-      );
-      T.text(uiCtx, 'MODO CO-OP & ONLINE EM DESENVOLVIMENTO', UW / 2, 468, 16, '#f3e8ff', 'center', '900');
-      T.text(uiCtx, 'Em breve você poderá defender o reino com amigos!', UW / 2, 494, 13, '#cbd5e1', 'center', '600');
+    if (!departure) {
+      T.text(uiCtx, 'Clique em um herói para viajar', UW / 2, UH - 45, 17, '#f9eac2', 'center', '800');
     }
-
-    // Botao UM JOGADOR em pixel art RPG (verde esmeralda + moldura dourada)
-    const hovSingle = inRect(hoverX, hoverY, BTN_SINGLE);
-    const pulseBorder = hovSingle ? '#fef08a' : (Math.floor(tick * 3) % 2 === 0 ? '#facc15' : '#eab308');
-    drawPixelRpgButton(
-      uiCtx,
-      BTN_SINGLE,
-      hovSingle ? '#16a34a' : '#15803d',
-      pulseBorder,
-      'rgba(187, 247, 208, 0.35)',
-      'rgba(5, 46, 22, 0.78)',
-      '#22c55e',
-      hovSingle
-    );
-    T.text(uiCtx, 'UM JOGADOR', BTN_SINGLE.x + BTN_SINGLE.w / 2, BTN_SINGLE.y + 34, 20, '#ffffff', 'center', '900');
-
-    // Botao ONLINE em pixel art RPG (ferro escuro + tag EM BREVE)
-    const hovOnline = inRect(hoverX, hoverY, BTN_ONLINE);
-    drawPixelRpgButton(
-      uiCtx,
-      BTN_ONLINE,
-      hovOnline ? '#1e293b' : '#0f172a',
-      hovOnline ? '#a855f7' : '#475569',
-      'rgba(255,255,255,0.10)',
-      'rgba(2, 6, 23, 0.65)',
-      null,
-      hovOnline
-    );
-    T.text(uiCtx, 'ONLINE', BTN_ONLINE.x + BTN_ONLINE.w / 2 - 28, BTN_ONLINE.y + 34, 20, hovOnline ? '#f3e8ff' : '#cbd5e1', 'center', '900');
-    drawPixelRpgButton(
-      uiCtx,
-      { x: BTN_ONLINE.x + BTN_ONLINE.w - 78, y: BTN_ONLINE.y + 15, w: 66, h: 23 },
-      '#3b0764',
-      '#a855f7',
-      'rgba(216,180,254,0.2)',
-      'rgba(0,0,0,0.45)',
-      null,
-      false
-    );
-    T.text(uiCtx, 'EM BREVE', BTN_ONLINE.x + BTN_ONLINE.w - 45, BTN_ONLINE.y + 31, 9, '#f3e8ff', 'center', '800');
-
-    T.text(uiCtx, 'Clique em UM JOGADOR ou pressione ENTER para iniciar', UW / 2, 612, 14, '#e2e8f0', 'center', '700');
-    setCursor(hovCfg || hovSingle || hovOnline || Boolean(hoveredHero));
+    setCursor(!departure && (hovCfg || Boolean(hoveredClass)));
   }
 
-  function handleTitleClick(mx, my, actions) {
+  function handleTitleClick(mx, my, classes, actions) {
     if (inRect(mx, my, BTN_TITLE_CFG)) {
-      if (actions && actions.openSettings) actions.openSettings();
+      actions.openSettings();
       return;
     }
-    if (inRect(mx, my, BTN_SINGLE)) {
-      if (actions && actions.goToSelect) actions.goToSelect();
-      return;
-    }
-    if (inRect(mx, my, BTN_ONLINE)) {
-      onlineNoticeTimer = 2.4;
-      if (K8.Audio && K8.Audio.play) K8.Audio.play('select');
-      return;
-    }
-    const clickedHero = HERO_HOTSPOTS.find((hs) =>
-      inRect(mx, my, { x: hs.x + panX * 2, y: hs.y + panY * 2, w: hs.w, h: hs.h })
-    );
-    if (clickedHero && actions && actions.goToSelect) {
-      if (actions.selectClassById) actions.selectClassById(clickedHero.id);
-      actions.goToSelect();
-    }
+    const index = classes.findIndex(cls => hitHero(mx, my, heroes[cls.characters[0].id]));
+    if (index >= 0) actions.chooseHero(index);
   }
 
-  function classCardLayout(count) {
-    const gap = 20;
-    const cw = Math.min(288, Math.floor((UW - 68 - gap * (count - 1)) / Math.max(1, count)));
-    const startX = Math.floor((UW - cw * count - gap * (count - 1)) / 2);
-    return { cw, gap, startX };
+  function campHeroScale(id) {
+    const scales = { ignis: 5.3, kael: 5.1, theron: 5.5, bram: 6.0, assassino: 5.0 };
+    return scales[id];
   }
 
-  function renderSelect(ctx, uiCtx, tick, classes, selClassIdx) {
-    ensureHoverListener();
+  function renderDeparture(ctx, uiCtx, tick, classes, index, elapsed) {
+    const hero = classes[index].characters[0];
+    renderTitle(ctx, uiCtx, tick, classes, index, { hero, elapsed });
+    if (elapsed < 0.16) return;
+
+    const [startX, startY] = campPoint(...heroes[hero.id].feet);
+    const [pathX, pathY] = campPoint(519, 454);
+    const [fireX] = campPoint(510, 319);
+    const side = startX < fireX ? -1 : 1;
+    const facing = -side;
+    const walkingTime = Math.max(0, elapsed - 1.02);
+    const travel = Math.min(1, walkingTime / 1.98);
+    const progress = travel * travel * (2 - travel);
+    const remaining = 1 - progress;
+
+    // A curva segura o herói do lado da fogueira até chegar à trilha.
+    const edgeX = side < 0 ? Math.min(startX, fireX - 115) : Math.max(startX, fireX + 115);
+    const x = Math.round(remaining ** 3 * startX + 3 * remaining ** 2 * progress * edgeX +
+      (3 * remaining * progress ** 2 + progress ** 3) * pathX);
+    const y = Math.round(remaining ** 3 * startY + 3 * remaining ** 2 * progress * (startY + 90) +
+      3 * remaining * progress ** 2 * (pathY + 48) + progress ** 3 * (UH + 182));
+
+    const rise = Math.min(1, (elapsed - 0.16) / 0.5);
+    const straighten = rise * rise * (3 - 2 * rise);
+    const settle = Math.max(0, 1 - Math.abs(elapsed - 0.81) / 0.17);
+    const cadence = 8 + 4 * Math.min(1, walkingTime / 0.42);
+    const step = Math.floor(walkingTime * cadence) % 8;
+    const gait = ['walk1', 'ready', 'walk2', 'ready'];
+    const frame = travel > 0 ? gait[Math.floor(step / 2)] : 'idle';
+    const scale = campHeroScale(hero.id);
+    const bob = travel > 0 ? -Math.round(Math.sin(step * Math.PI / 4) ** 2 * 2) : 0;
+
+    uiCtx.save();
+    uiCtx.imageSmoothingEnabled = false;
+    uiCtx.translate(x, y);
+    uiCtx.fillStyle = 'rgba(5, 8, 14, .42)';
+    uiCtx.beginPath();
+    uiCtx.ellipse(0, 1, scale * 5.2, 4, 0, 0, Math.PI * 2);
+    uiCtx.fill();
+    // O peso passa para a frente antes de levantar, com os pés fixos no chão.
+    uiCtx.rotate(facing * ((1 - straighten) * 0.16 + settle * 0.038));
+    K8.Sprites.draw(uiCtx, 'nomad_' + hero.id + '_' + frame, 0, 0, facing, scale, bob);
+    uiCtx.restore();
+  }
+
+  const equipmentRows = { x: UW / 2 - 252, y: 243, w: 504, h: 38, gap: 8 };
+  const equipmentNames = ['Cajado', 'Arco', 'Espada', 'Escudo', 'Adaga'];
+
+  function hitEquipment(x, y) {
+    const row = equipmentRows;
+    const position = y - row.y;
+    if (x < row.x || x > row.x + row.w || position < 0) return -1;
+    const index = Math.floor(position / (row.h + row.gap));
+    return index < equipmentNames.length && position % (row.h + row.gap) < row.h ? index : -1;
+  }
+
+  function renderEquipment(uiCtx, classes, found) {
     const T = K8.UI.Theme;
-
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, '#070b1a');
-    bgGrad.addColorStop(1, '#121a36');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
-    for (let i = 0; i < 48; i++) {
-      const sx = (i * 73) % W;
-      const sy = (i * 41) % H;
-      if (Math.floor(tick * 2 + i) % 3 !== 0) {
-        ctx.fillStyle = 'rgba(255,255,230,0.45)';
-        ctx.fillRect(sx, sy, 1, 1);
-      }
-    }
-
-    // Botao Voltar (canto superior esquerdo)
-    const hovBack = inRect(hoverX, hoverY, BTN_SELECT_BACK);
-    drawBevelButton(
-      uiCtx,
-      BTN_SELECT_BACK,
-      hovBack ? 'rgba(30, 41, 59, 0.96)' : 'rgba(15, 23, 42, 0.9)',
-      hovBack ? '#facc15' : '#475569',
-      6,
-      hovBack
-    );
-    T.text(uiCtx, '← VOLTAR [ESC]', BTN_SELECT_BACK.x + BTN_SELECT_BACK.w / 2, 42, 14, hovBack ? '#fef08a' : '#cbd5e1', 'center', '800');
-
-    T.text(uiCtx, 'ESCOLHA SUA CLASSE E HERÓI', UW / 2, 44, 32, '#facc15', 'center', '900');
-    T.text(uiCtx, 'Um guardião exclusivo para cada estilo de combate', UW / 2, 70, 15, '#94a3b8', 'center', '600');
-
-    // Botao Configs (canto superior direito)
-    const hovCfg = inRect(hoverX, hoverY, BTN_SELECT_CFG);
-    drawBevelButton(
-      uiCtx,
-      BTN_SELECT_CFG,
-      hovCfg ? 'rgba(30, 41, 59, 0.96)' : 'rgba(15, 23, 42, 0.9)',
-      hovCfg ? '#facc15' : '#475569',
-      6,
-      hovCfg
-    );
-    T.text(uiCtx, 'CONFIGS [O]', BTN_SELECT_CFG.x + BTN_SELECT_CFG.w / 2, 42, 14, hovCfg ? '#fef08a' : '#cbd5e1', 'center', '800');
-
-    const { cw, gap, startX } = classCardLayout(classes.length);
-    let hovAnyCard = false;
-
+    const row = equipmentRows;
+    const hover = hitEquipment(hoverX, hoverY);
+    setCursor(hover >= 0);
+    uiCtx.fillStyle = 'rgba(5,9,14,.78)';
+    uiCtx.fillRect(0, 0, UW, UH);
+    T.box(uiCtx, row.x - 30, 153, row.w + 60, 360, '#131b21', '#bdaa82', 10);
+    T.text(uiCtx, 'Equipamentos do acampamento', UW / 2, 188, 25, '#f3dfb6', 'center', '900');
+    T.text(uiCtx, 'Equipe um item para adotar sua classe nesta fase', UW / 2, 215, 14, '#e2d4b8', 'center', '700');
     classes.forEach((cls, i) => {
-      const ch = cls.characters[0];
-      const cx = startX + i * (cw + gap);
-      const cy = 92;
-      const chH = 428;
-      const active = i === selClassIdx;
-      const hovered = inRect(hoverX, hoverY, { x: cx, y: cy, w: cw, h: chH });
-      if (hovered) hovAnyCard = true;
-      const pulse = active ? (Math.sin(tick * 5) * 0.5 + 0.5) : 0;
-
-      const cardBorder = active ? (pulse > 0.5 ? '#fef08a' : cls.color) : (hovered ? '#94a3b8' : '#334155');
-      T.box(
-        uiCtx,
-        cx,
-        cy,
-        cw,
-        chH,
-        active ? 'rgba(19, 32, 66, 0.96)' : (hovered ? 'rgba(17, 26, 52, 0.94)' : 'rgba(13, 20, 40, 0.90)'),
-        cardBorder,
-        10
-      );
-
-      // Cabecalho da classe + atalho [1-4]
-      T.box(uiCtx, cx + 12, cy + 12, cw - 24, 38, active ? cls.color : '#1e293b', active ? '#fef08a' : '#475569', 6);
-      T.text(uiCtx, cls.name.toUpperCase(), cx + cw / 2, cy + 38, 19, active ? '#09090b' : cls.color, 'center', '900');
-      T.text(uiCtx, '[' + (i + 1) + ']', cx + cw - 24, cy + 36, 12, active ? '#09090b' : '#94a3b8', 'right', '800');
-
-      // Vitrine iluminada (sprite 8-bit 5x nitido diretamente no uiCtx)
-      T.box(uiCtx, cx + 24, cy + 60, cw - 48, 138, active ? '#091124' : '#0b1020', active ? '#64748b' : '#1e293b', 8);
-
-      const cxMid = cx + cw / 2;
-      const pedY = cy + 182;
-      const glow = uiCtx.createRadialGradient(cxMid, cy + 130, 6, cxMid, cy + 130, 68);
-      glow.addColorStop(0, active ? cls.color + '66' : cls.color + '22');
-      glow.addColorStop(1, 'rgba(0,0,0,0)');
-      uiCtx.fillStyle = glow;
-      uiCtx.fillRect(cx + 26, cy + 62, cw - 52, 134);
-
-      // Particulas tematicas da classe quando ativo ou em hover
-      if (active || hovered) {
-        const pCol = cls.color;
-        for (let p = 0; p < 6; p++) {
-          const life = (tick * 0.9 + p * 0.17) % 1;
-          const px = cxMid + Math.sin(tick * 3 + p * 1.9) * 54;
-          const py = pedY - 12 - life * 104;
-          uiCtx.fillStyle = pCol;
-          uiCtx.globalAlpha = (1 - life) * 0.85;
-          uiCtx.fillRect(Math.round(px), Math.round(py), 4, 4);
-        }
-        uiCtx.globalAlpha = 1;
-      }
-
-      uiCtx.fillStyle = active ? '#eab308' : '#475569';
-      uiCtx.fillRect(cxMid - 48, pedY, 96, 6);
-      uiCtx.fillStyle = '#334155';
-      uiCtx.fillRect(cxMid - 56, pedY + 6, 112, 6);
-
-      const animStep = Math.floor(tick * 6) % 3;
-      const frame = (active || hovered) ? (animStep === 0 ? 'idle' : (animStep === 1 ? 'walk1' : 'walk2')) : 'idle';
-      const preferredScale = (ch.visual && ch.visual.uiScale) || 5;
-      const scale = K8.Sprites.hasHeroArt(ch.id) ? Math.min(4, preferredScale) : preferredScale;
-      uiCtx.save();
-      uiCtx.beginPath();
-      uiCtx.rect(cx + 25, cy + 61, cw - 50, 136);
-      uiCtx.clip();
-      uiCtx.imageSmoothingEnabled = false;
-      K8.Sprites.draw(uiCtx, 'hero_' + ch.id + '_' + frame, cxMid, pedY + 2, 1, scale, 0);
-      uiCtx.restore();
-
-      T.text(uiCtx, ch.name.split(',')[0], cxMid, cy + 220, 20, active ? '#fef08a' : '#e2e8f0', 'center', '900');
-      const realmLabel = ch.kingdomName || (ch.visual && ch.visual.themeLabel) || ch.title;
-      T.text(uiCtx, realmLabel, cxMid, cy + 239, 12, cls.color, 'center', '700');
-
-      const stats = [
-        ['VIDA', ch.hp / 240, '#ef4444', ch.hp],
-        ['DANO', ch.damage / 38, '#f97316', ch.damage],
-        ['VELOC', ch.speed / 130, '#22c55e', ch.speed],
-        ['ALCANCE', ch.range / 260, '#38bdf8', ch.range],
-      ];
-      stats.forEach(([lbl, pct, col, val], si) => {
-        const sy = cy + 256 + si * 22;
-        const barWidth = cw - 136;
-        T.text(uiCtx, lbl, cx + 16, sy + 12, 12, '#cbd5e1', 'left', '700');
-        uiCtx.fillStyle = '#1e293b';
-        uiCtx.fillRect(cx + 82, sy + 3, barWidth, 10);
-        uiCtx.fillStyle = col;
-        uiCtx.fillRect(cx + 82, sy + 3, Math.min(barWidth, Math.round(barWidth * pct)), 10);
-        T.text(uiCtx, String(val), cx + cw - 16, sy + 12, 12, '#f8fafc', 'right', '700');
-      });
-
-      drawWeaponBadge(uiCtx, ch.weaponType, cx + 16, cy + 350, cls.color);
-      T.text(uiCtx, ch.specialName, cx + 46, cy + 366, 14, '#38bdf8', 'left', '800');
-      T.wrapText(uiCtx, ch.specialDesc, cx + 16, cy + 388, cw - 32, 15, 12, '#cbd5e1', 'left', '600');
-
-      if (active) {
-        T.box(uiCtx, cx + cw / 2 - 74, cy + chH - 16, 148, 24, '#eab308', '#fef08a', 6);
-        T.text(uiCtx, '✓ SELECIONADO', cxMid, cy + chH + 1, 12, '#09090b', 'center', '900');
+      const y = row.y + i * (row.h + row.gap);
+      T.box(uiCtx, row.x, y, row.w, row.h, i === hover ? '#30404b' : '#1c2832', cls.color, 5);
+      T.text(uiCtx, (i + 1) + '  ' + equipmentNames[i] + ' · ' + cls.name, row.x + 16, y + 25, 15, '#f8fafc', 'left', '800');
+      if (Array.isArray(found) && found.includes(cls.id)) {
+        T.text(uiCtx, 'Já obtido', row.x + row.w - 14, y + 24, 12, '#d6c496', 'right', '700');
       }
     });
-
-    T.box(uiCtx, 34, 542, UW - 68, 84, 'rgba(15, 23, 42, 0.92)', '#475569', 8);
-    T.text(uiCtx, 'OBJETIVO: Evolua a Fogueira, recrute aldeões, derrube árvores [E], erga muralhas e destrua os 2 Portais!', UW / 2, 572, 16, '#fde047', 'center', '700');
-    T.text(uiCtx, 'A/D ou ←/→: Mover / Escolher  |  SHIFT: Correr  |  E / S: Construir & Recrutar  |  ESPAÇO / J: Atacar  |  Q: Especial  |  R: Ultimate  |  B: Boss Teste', UW / 2, 602, 14, '#cbd5e1', 'center', '600');
-
-    const hovRandom = inRect(hoverX, hoverY, BTN_SELECT_RANDOM);
-    drawBevelButton(
-      uiCtx,
-      BTN_SELECT_RANDOM,
-      hovRandom ? '#334155' : '#1e293b',
-      hovRandom ? '#fef08a' : '#38bdf8',
-      8,
-      hovRandom
-    );
-    T.text(uiCtx, 'ALEATÓRIO', BTN_SELECT_RANDOM.x + BTN_SELECT_RANDOM.w / 2, 677, 16, '#e0f2fe', 'center', '900');
-
-    const hovStart = inRect(hoverX, hoverY, BTN_SELECT_START);
-    drawBevelButton(
-      uiCtx,
-      BTN_SELECT_START,
-      hovStart ? '#16a34a' : '#15803d',
-      hovStart ? '#ffffff' : '#facc15',
-      8,
-      hovStart
-    );
-    T.text(uiCtx, 'ABRIR MAPA [ENTER]', BTN_SELECT_START.x + BTN_SELECT_START.w / 2, 678, 21, '#ffffff', 'center', '900');
-
-    setCursor(hovBack || hovCfg || hovAnyCard || hovRandom || hovStart);
-  }
-
-  function handleSelectClick(mx, my, classes, actions) {
-    if (inRect(mx, my, BTN_SELECT_BACK)) {
-      if (actions && actions.goToTitle) actions.goToTitle();
-      return;
-    }
-    if (inRect(mx, my, BTN_SELECT_CFG)) {
-      if (actions && actions.openSettings) actions.openSettings();
-      return;
-    }
-
-    const { cw, gap, startX } = classCardLayout(classes.length);
-    if (my >= 92 && my <= 526) {
-      classes.forEach((_, i) => {
-        const cx = startX + i * (cw + gap);
-        if (mx >= cx && mx <= cx + cw) {
-          if (actions && actions.selectClass) actions.selectClass(i);
-        }
-      });
-    }
-    if (inRect(mx, my, BTN_SELECT_RANDOM)) {
-      if (actions && actions.selectClass && classes.length > 0) {
-        const randIdx = Math.floor(Math.random() * classes.length);
-        actions.selectClass(randIdx);
-      }
-      return;
-    }
-    if (inRect(mx, my, BTN_SELECT_START)) {
-      if (actions && actions.startGame) actions.startGame();
-    }
+    T.text(uiCtx, 'Esc para voltar', UW / 2, 490, 13, '#d5c9b0', 'center', '700');
   }
 
   function renderPause(uiCtx) {
@@ -604,7 +398,7 @@ K8.UI.Menu = (function () {
     T.text(uiCtx, '[ESC] Continuar', UW / 2 - 145, UH / 2 + 15, 13, '#ffffff', 'center', '800');
 
     T.box(uiCtx, UW / 2 - 65, UH / 2 - 12, 130, 44, '#1e293b', '#38bdf8', 6);
-    T.text(uiCtx, '[R] Herói', UW / 2, UH / 2 + 15, 13, '#e0f2fe', 'center', '800');
+    T.text(uiCtx, '[R] Mapa', UW / 2, UH / 2 + 15, 13, '#e0f2fe', 'center', '800');
 
     T.box(uiCtx, UW / 2 + 80, UH / 2 - 12, 130, 44, '#1e293b', '#94a3b8', 6);
     T.text(uiCtx, '[O] Configs', UW / 2 + 145, UH / 2 + 15, 13, '#cbd5e1', 'center', '800');
@@ -627,7 +421,7 @@ K8.UI.Menu = (function () {
       T.box(uiCtx, UW / 2 - 320, UH / 2 - 66, 92, 92, '#091124', (player.cls && player.cls.color) || '#475569', 8);
       uiCtx.save();
       uiCtx.imageSmoothingEnabled = false;
-      K8.Sprites.draw(uiCtx, 'hero_' + player.char.id + '_idle', UW / 2 - 274, UH / 2 + 14, 1, 3, 0);
+      K8.Sprites.draw(uiCtx, 'nomad_' + player.char.id + '_idle', UW / 2 - 274, UH / 2 + 14, 1, 3, 0);
       uiCtx.restore();
     }
 
@@ -659,14 +453,15 @@ K8.UI.Menu = (function () {
     }
 
     T.box(uiCtx, UW / 2 - 210, UH / 2 + 64, 420, 48, '#1e293b', isWin ? '#facc15' : '#94a3b8', 8);
-    T.text(uiCtx, world.bossArena ? 'Pressione ENTER ou R para voltar ao mapa' : 'Pressione ENTER ou R para escolher outro herói', UW / 2, UH / 2 + 94, 16, '#f8fafc', 'center', '800');
+    T.text(uiCtx, 'Pressione ENTER ou R para voltar ao mapa', UW / 2, UH / 2 + 94, 16, '#f8fafc', 'center', '800');
   }
 
   return {
     renderTitle,
     handleTitleClick,
-    renderSelect,
-    handleSelectClick,
+    renderDeparture,
+    renderEquipment,
+    hitEquipment,
     renderPause,
     renderEnd,
   };

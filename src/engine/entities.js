@@ -13,6 +13,7 @@ K8.Player = function (cls, charDef) {
   this.dir = 1;
   this.stunTimer = 0;
   this.knockupActive = false;
+  this.jumping = false;
   this.knockbackTimer = 0;
   this.grabbedByBoss = false;
   this.grabEscapeClicks = 0;
@@ -38,9 +39,8 @@ K8.Player = function (cls, charDef) {
   this.swingDuration = 0;
   this.swingDir = 1;
   this.specialDir = 1;
-  this.kaelShots = [];
+  this.queuedArrows = [];
   this.walkDistance = 0;
-  this.archerGait = this.char.id === 'kael' ? { phase: 0, pace: 0, running: 0 } : null;
   this.specialPoseTimer = 0;
   this.shieldTimer = 0; // Bram special
   this.frenzyTimer = 0; // Kira special
@@ -49,12 +49,22 @@ K8.Player = function (cls, charDef) {
   this.ultimateDash = null;
 };
 
+K8.Player.prototype.equipClass = function (cls) {
+  const healthRatio = this.hp / this.maxHp;
+  this.cls = cls;
+  this.char = K8.CharacterRegistry.withLoadout(this.char, cls);
+  this.maxHp = this.char.hp;
+  this.hp = Math.min(this.maxHp, Math.max(1, Math.round(this.maxHp * healthRatio)));
+  this.swingTimer = 0;
+};
+
 K8.Player.prototype.launchUp = function (vy, stunDur, pushX) {
   if (this.shieldTimer > 0) return;
   this.vy = vy || -240;
   this.stunTimer = Math.max(this.stunTimer, stunDur || 1.5);
   this.vx = pushX || 0;
   this.knockupActive = true;
+  this.jumping = false;
   this.dashTimer = 0;
   this.ultimateDash = null;
   this.swingTimer = 0;
@@ -77,6 +87,7 @@ K8.Player.prototype.update = function (dt, input, world) {
 
   if (this.grabbedByBoss || this.trappedInMouth) {
     if (this.grabbedByBoss) this.y = GY;
+    this.jumping = false;
     this.vx = 0;
     this.dashTimer = 0;
     this.swingTimer = 0;
@@ -84,7 +95,8 @@ K8.Player.prototype.update = function (dt, input, world) {
   }
 
   // Atordoado / lancado para cima pelo golpe no chao do Comandante
-  if (this.stunTimer > 0 || this.y < GY) {
+  if (this.stunTimer > 0 || (this.y < GY && !this.jumping)) {
+    this.jumping = false;
     if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
     this.vy += 420 * dt;
     this.y += this.vy * dt;
@@ -98,7 +110,7 @@ K8.Player.prototype.update = function (dt, input, world) {
     if (this.stunTimer <= 0 && this.y >= GY) {
       this.knockupActive = false;
     }
-    if (this.stunTimer > 0) return;
+    if (this.stunTimer > 0 || this.y < GY) return;
   }
 
   if (this.knockbackTimer > 0) {
@@ -107,6 +119,8 @@ K8.Player.prototype.update = function (dt, input, world) {
     this.vx *= Math.pow(0.06, dt);
     this.x = Math.max(80, Math.min(K8.CONFIG.WORLD_WIDTH - 80, this.x));
     this.y = GY;
+    this.vy = 0;
+    this.jumping = false;
     return;
   }
 
@@ -155,22 +169,27 @@ K8.Player.prototype.update = function (dt, input, world) {
   this.x = Math.max(minX, Math.min(maxX, this.x));
   const distance = Math.abs(this.x - dashStart);
   this.walkDistance = (this.walkDistance + distance) % 144;
-  if (this.archerGait) {
-    const gait = this.archerGait;
-    const walking = distance > 0;
-    gait.pace += (Number(walking) - gait.pace) * (1 - Math.exp(-dt * 18));
-    gait.running += (Number(walking && isSprinting) - gait.running) * (1 - Math.exp(-dt * 14));
-    gait.phase = (gait.phase + distance / (48 + 16 * gait.running)) % 1;
+  if (input.jumpPressed && !this.jumping && !this.mounted && !this.halved && !dashing && this.y >= GY) {
+    this.jumping = true;
+    this.vy = -178;
   }
-  this.y = GY;
+  if (this.jumping) {
+    this.y += this.vy * dt + K8.CONFIG.GRAVITY * dt * dt / 2;
+    this.vy += K8.CONFIG.GRAVITY * dt;
+    if (this.y >= GY && this.vy >= 0) {
+      this.jumping = false;
+      this.y = GY;
+      this.vy = 0;
+    }
+  }
   if (dashing) {
     this.damageNearbyMelee(world, this.char.damage * (ultimateDash ? 5 : 1.4), ultimateDash ? 42 : 34,
       ultimateDash ? 120 : 65, true, this.dashHits, dashStart, Boolean(ultimateDash));
   }
   if (this.dashTimer <= 0) this.ultimateDash = null;
 
-  if (this.kaelShots.length) {
-    this.kaelShots = this.kaelShots.filter((shot) => {
+  if (this.queuedArrows.length) {
+    this.queuedArrows = this.queuedArrows.filter((shot) => {
       shot.delay -= dt;
       if (shot.delay > 0) return true;
       for (const arrow of shot.arrows) arrow.x += this.x - shot.originX;
@@ -197,7 +216,7 @@ K8.Player.prototype.update = function (dt, input, world) {
   }
 
   // Habilidade especial da classe/personagem (Q / Clique Dir)
-  if (input.special && this.specCd <= 0 && !this.ultimateDash) {
+  if (input.special && this.char.specialCooldown > 0 && this.specCd <= 0 && !this.ultimateDash) {
     this.performSpecial(world);
     if (this.halved) this.specCd *= 1.35;
   }
@@ -318,12 +337,7 @@ K8.Player.prototype.performAttack = function (world) {
       pierce: w === 'bolt' ? 2 : 1,
       life: 1.1,
     };
-    if (this.char.id === 'kael' && !this.mounted && K8.Sprites.hasKaelArt()) {
-      this.kaelShots.push({ delay: this.swingDuration / 2, originX: this.x, bowSound: true, arrows: [arrow] });
-    } else {
-      K8.Audio.play('bow');
-      world.projectiles.push(arrow);
-    }
+    this.queuedArrows.push({ delay: this.swingDuration / 2, originX: this.x, bowSound: true, arrows: [arrow] });
   } else {
     // Corpo a corpo (Guerreiro / Tank)
     K8.Audio.play(w === 'hammer' || w === 'greatshield' ? 'hammer' : 'slash');
@@ -334,11 +348,12 @@ K8.Player.prototype.performAttack = function (world) {
 };
 
 K8.Player.prototype.performSpecial = function (world) {
+  const id = this.cls.characters?.[0].id;
+  if (!id) return;
   this.specCd = this.char.specialCooldown;
   this.specialPoseTimer = 0.42;
   this.specialDir = this.dir;
   K8.Audio.play('special');
-  const id = this.char.id;
 
   if (id === 'ignis') {
     // Chuva de Meteoros
@@ -391,11 +406,7 @@ K8.Player.prototype.performSpecial = function (world) {
         life: 1.2,
       });
     }
-    if (!this.mounted && K8.Sprites.hasKaelArt()) {
-      this.kaelShots.push({ delay: this.specialPoseTimer / 2, originX: this.x, arrows });
-    } else {
-      world.projectiles.push(...arrows);
-    }
+    this.queuedArrows.push({ delay: this.specialPoseTimer / 2, originX: this.x, arrows });
   } else if (id === 'vesper') {
     // Virote Explosivo
     world.addText(this.x, this.y - 26, 'VIROTE EXPLOSIVO!', '#fb7185');
@@ -468,6 +479,7 @@ K8.Player.prototype.performUltimate = function (world) {
   const ultimate = this.char.ultimate;
   if (!ultimate || this.ultCd > 0) return false;
   const { x, y, dir, char } = this;
+  const id = this.cls.characters?.[0].id;
   this.ultCd = ultimate.cooldown;
   this.ultFx = 0.85;
   this.specialPoseTimer = 0.42;
@@ -478,28 +490,24 @@ K8.Player.prototype.performUltimate = function (world) {
   world.spawnParticles(x, y - 12, char.palette.trim, 26, 110);
   world.shake = Math.max(world.shake || 0, 0.28);
 
-  if (char.id === 'ignis') {
+  if (id === 'ignis') {
     for (let i = 0; i < 7; i++) {
       world.projectiles.push({
         fromPlayer: true, kind: 'meteor', x: x + dir * (28 + 49 * i), y: 130 - i * 12,
         vx: dir * 20, vy: 290, damage: 82, aoe: 52, life: 1.5,
       });
     }
-  } else if (char.id === 'kael') {
+  } else if (id === 'kael') {
     const arrow = {
       fromPlayer: true, kind: 'arrow', x: x + dir * 8, y: y - 9, vx: dir * 475,
       vy: 0, damage: 145, pierce: 8, life: 1.55, ultimate: true,
     };
-    if (!this.mounted && K8.Sprites.hasKaelArt()) {
-      this.kaelShots.push({ delay: this.specialPoseTimer / 2, originX: x, bowSound: true, arrows: [arrow] });
-    } else {
-      K8.Audio.play('bow');
-      world.projectiles.push(arrow);
-    }
-  } else if (char.id === 'theron') {
+    K8.Audio.play('bow');
+    world.projectiles.push(arrow);
+  } else if (id === 'theron') {
     this.damageNearbyMelee(world, 155, 95, 190, true, new Set(), x - dir * 95, true);
     this.invuln = Math.max(this.invuln, 0.5);
-  } else if (char.id === 'bram') {
+  } else if (id === 'bram') {
     this.shieldTimer = Math.max(this.shieldTimer, 7);
     this.damageNearbyMelee(world, 85, 70, 225, true, new Set(), x - dir * 70, true);
     for (const wall of world.walls) {
@@ -507,7 +515,7 @@ K8.Player.prototype.performUltimate = function (world) {
         wall.hp = Math.min(wall.maxHp, wall.hp + 100);
       }
     }
-  } else if (char.id === 'assassino') {
+  } else if (id === 'assassino') {
     this.dashTimer = 0.48;
     this.ultimateDash = { direction: dir };
     this.dashHits.clear();

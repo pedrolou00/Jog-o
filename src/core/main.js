@@ -14,7 +14,7 @@ K8.Game = (function () {
   let canvas, ctx;
   let sceneCanvas, sceneCtx;
   let uiCanvas, uiCtx;
-  let state = 'title'; // 'title' | 'select' | 'play' | 'pause' | 'victory' | 'gameover'
+  let state = 'title'; // 'title' | 'departure' | 'map' | 'play' | 'pause' | 'victory' | 'gameover'
   let tick = 0;
   let lastTime = 0;
   let victoryRevealUntil = 0;
@@ -455,7 +455,7 @@ K8.Game = (function () {
     // Heroi no mini-game
     const psx = Math.round(m.px - cam);
     const frame = Math.abs(m.vx) > 5 ? K8.Sprites.walkFrame(tick, 12) : 'idle';
-    K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + frame, psx, Math.round(m.py), m.dir, 1, 0);
+    K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + frame, psx, Math.round(m.py), m.dir, 1, 0);
 
     // HUD do mini-game
     const T = K8.UI.Theme;
@@ -480,15 +480,15 @@ K8.Game = (function () {
     if (K8.Audio && K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
     if (typeof classIdxOverride === 'number') selClassIdx = classIdxOverride;
     const classes = K8.CharacterRegistry.getAllClasses();
-    const cls = classes[selClassIdx] || classes[0];
-    const ch = cls.characters[0];
+    const hero = (classes[selClassIdx] || classes[0]).characters[0];
+    const cls = K8.CharacterRegistry.getNomadClass();
+    const ch = K8.CharacterRegistry.withLoadout(hero, cls);
 
     world = new K8.World(cls.id);
     player = new K8.Player(cls, ch);
-    coopPlayer = null;
+    world.equipmentX = player.x;
 
     if (!arenaRegion) {
-      startCoopPartner(-15);
       world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X - 24));
       world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X + 24));
       for (let i = 0; i < 6; i++) {
@@ -502,46 +502,50 @@ K8.Game = (function () {
     K8.Audio.startMusic();
     K8.Audio.setMood('day');
     K8.Audio.play('dawn');
-    if (!arenaRegion) showBanner('DIA 1 — ACENDA A FOGUEIRA OU APERTE [B] PARA O BOSS TESTE!', 4.0);
+    if (!arenaRegion) showBanner('[E] PARA ESCOLHER EQUIPAMENTO OU SIGA COMO NÔMADE', 4.0);
     emitEvent('game:started', { heroId: ch.id, classId: cls.id, day: 1 });
   }
 
-  let selectedRegion = 1;
-  let coopPlayer = null;
+  let selectedRegion = 0;
+  let departureElapsed = 0;
 
-  function startCoopPartner(offset) {
-    const guestHero = K8.Coop.getGuestHero();
-    const guestClass = K8.CharacterRegistry.getAllClasses().find(cls => cls.characters[0].id === guestHero);
-    if (!guestClass) return;
-    coopPlayer = new K8.Player(guestClass, guestClass.characters[0]);
-    coopPlayer.x = player.x + offset;
-    coopPlayer.dir = player.dir;
-    K8.Coop.stage(true);
+  function startDeparture() {
+    departureElapsed = 0;
+    state = 'departure';
+    K8.Audio.play('select');
   }
 
-  function openWorldMap() {
-    K8.Coop.stage(false);
-    selectedRegion = 1;
+  function openWorldMap(resetSelection = false) {
+    if (resetSelection) selectedRegion = 0;
+    else {
+      K8.Audio.stopBossMusic?.();
+      K8.Audio.stopPennywiseTheme?.();
+      K8.Dialogues?.stopIsaacIntro?.();
+    }
     state = 'map';
     K8.Audio.play('select');
   }
 
   function enterRegion() {
     const region = K8.UI.WorldMap.regions[selectedRegion];
-    if (K8.Coop.isHost() && !K8.Coop.getGuestHero()) {
-      K8.Coop.showStatus('Aguarde o segundo jogador entrar na sala antes de começar.');
+    if (region.pending) return;
+    startNewGame(undefined, region.boss ? region : null);
+    world.regionId = region.id;
+    if (!region.boss) {
+      if (region.id === 'stage1') world.portals.length = 0;
+      const goals = {
+        camp: 'ACAMPAMENTO INICIAL · DEFENDA O REINO E DESTRUA OS PORTAIS',
+        stage1: 'FASE 1 · ACENDA A FOGUEIRA DO ACAMPAMENTO',
+        stage2: 'FASE 2 · DESTRUA OS PORTAIS DA GANÂNCIA',
+      };
+      showBanner(goals[region.id], 4);
       return;
     }
-    if (region.id === 'campaign') {
-      startNewGame();
-      return;
-    }
-    startNewGame(undefined, region);
     const west = region.id === 'commander';
     const center = west ? 610 : K8.CONFIG.WORLD_WIDTH - 610;
     const minX = center - 208;
     const maxX = center + 208;
-    world.bossArena = { id: region.id, center, minX, maxX, title: region.name };
+    world.bossArena = { id: region.id, center, minX, maxX, title: region.location };
     world.timeOfDay = west ? 0.53 : 0.75;
     world.isNight = !west;
     K8.Audio.setMood(world.isNight ? 'night' : 'day');
@@ -556,8 +560,8 @@ K8.Game = (function () {
     world.buildingSites = [[center, 215]];
     player.x = west ? maxX - 20 : minX + 20;
     player.dir = west ? -1 : 1;
+    world.equipmentX = player.x;
     world.cameraX = center - W / 2;
-    startCoopPartner(west ? 15 : -15);
     if (west) spawnTestBoss({ x: minX - 18 });
     else if (region.id === 'pennywise') spawnPennywise(maxX - 20);
     else {
@@ -570,39 +574,30 @@ K8.Game = (function () {
       showBanner('ISAAC NIGAN · [F] PARA PULAR A ENTRADA', 5.5);
       return;
     }
-    showBanner('DERROTE O CHEFE · ' + region.name.toUpperCase(), 3.5);
+    showBanner('DERROTE O CHEFE · ' + region.location.toUpperCase(), 3.5);
   }
 
   // Interface publica entregue ao menu do Nicolas (desacoplado da narrativa)
   const menuActions = {
-    goToTitle() {
-      state = 'title';
-      K8.Audio.play('select');
-    },
-    goToSelect() {
-      state = 'select';
-      K8.Audio.play('select');
-    },
-    selectClass(i) {
-      selClassIdx = i;
-      K8.Audio.play('select');
-    },
-    selectClassById(id) {
-      const classes = K8.CharacterRegistry.getAllClasses();
-      const idx = classes.findIndex((c) => c.characters && c.characters[0] && c.characters[0].id === id);
-      if (idx >= 0) selClassIdx = idx;
-    },
-    startGame() {
-      openWorldMap();
+    chooseHero(index) {
+      selClassIdx = index;
+      startDeparture();
     },
     openSettings() {
       if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleOpen();
     },
   };
 
-  function getNearbyPrompt(hero = player) {
-    if (!world || !hero || hero.hp <= 0 || world.bossArena) return null;
-    const px = hero.x;
+  function getNearbyPrompt() {
+    if (!world || !player) return null;
+    const px = player.x;
+    if (player.cls.id === 'nomade' && Math.abs(px - world.equipmentX) < 30) {
+      return {
+        x: world.equipmentX, y: GY - 25, cost: 0, label: 'Escolher equipamento',
+        action: () => { state = 'equipment'; },
+      };
+    }
+    if (world.bossArena) return null;
 
     for (const c of world.camps) {
       if (c.available > 0 && Math.abs(px - c.x) < 26) {
@@ -723,7 +718,7 @@ K8.Game = (function () {
         label: 'Montaria: Cavalo Real',
         action: () => {
           world.stable.unlocked = true;
-          hero.mounted = true;
+          player.mounted = true;
           K8.Audio.play('recruit');
           showBanner('CAVALO REAL DESBLOQUEADO! (+38% VELOCIDADE)', 2.6);
         },
@@ -737,7 +732,7 @@ K8.Game = (function () {
         action: () => {
           world.shrine.cooldown = 45;
           world.shrineBuffTimer = 35;
-          hero.hp = hero.maxHp;
+          player.hp = player.maxHp;
           K8.Audio.play('special');
           showBanner('BÊNÇÃO REAL ATIVA! (+30% DANO)', 2.4);
         },
@@ -760,16 +755,45 @@ K8.Game = (function () {
     return null;
   }
 
-  function tryInteract(hero) {
-    const prompt = getNearbyPrompt(hero);
+  const EQUIPMENT_SAVE = 'jogao.equipamentos.v1';
+
+  function readEquipment() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(EQUIPMENT_SAVE));
+      return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    } catch {
+      return {};
+    }
+  }
+
+  let equipmentHistory;
+
+  function equipClass(index) {
+    const cls = K8.CharacterRegistry.getAllClasses()[index];
+    if (!cls || state !== 'equipment' || player.cls.id !== 'nomade') return;
+    player.equipClass(cls);
+    equipmentHistory ??= readEquipment();
+    const found = equipmentHistory[player.char.id];
+    equipmentHistory[player.char.id] = [...new Set([...(Array.isArray(found) ? found : []), cls.id])];
+    try { localStorage.setItem(EQUIPMENT_SAVE, JSON.stringify(equipmentHistory)); } catch {}
+    state = 'play';
+    input.interactPressed = false;
+    K8.Audio.play('build');
+    showBanner('EQUIPAMENTO OBTIDO · ' + cls.name.toUpperCase(), 2.6);
+  }
+
+  function tryInteract() {
+    const prompt = getNearbyPrompt();
     if (!prompt) return;
-    if (hero.coins >= prompt.cost) {
-      hero.coins -= prompt.cost;
-      K8.Audio.play('coinDrop');
+    if (player.coins >= prompt.cost) {
+      if (prompt.cost > 0) {
+        player.coins -= prompt.cost;
+        K8.Audio.play('coinDrop');
+      }
       prompt.action();
     } else {
       K8.Audio.play('hit');
-      world.addText(hero.x, hero.y - 26, 'PRECISA DE ' + prompt.cost + ' MOEDAS!', '#fca5a5');
+      world.addText(player.x, player.y - 26, 'PRECISA DE ' + prompt.cost + ' MOEDAS!', '#fca5a5');
     }
   }
 
@@ -946,33 +970,17 @@ K8.Game = (function () {
     const activeInput = inBossCutscene
       ? { left: false, right: false, sprint: false, attack: false, special: false, interactPressed: false }
       : input;
-    if (player.hp > 0) player.update(dt, activeInput, world);
-    const partner = K8.Coop.getGuestHero() && coopPlayer?.hp > 0 ? coopPlayer : null;
-    if (partner) {
-      const remote = inBossCutscene ? {} : K8.Coop.readInput();
-      if (partner.grabbedByBoss) partner.grabEscapeClicks += remote.escapeClicks || 0;
-      if (!world.bossArena && player.hp > 0 && !inBossCutscene) {
-        // Os dois jogadores compartilham a mesma câmera.
-        const maxDistance = W / GAME_ZOOM - 96;
-        player.x = Math.max(partner.x - maxDistance, Math.min(partner.x + maxDistance, player.x));
-        partner.update(dt, remote, world);
-        partner.x = Math.max(player.x - maxDistance, Math.min(player.x + maxDistance, partner.x));
-      } else {
-        partner.update(dt, remote, world);
-      }
-      if (remote.interactPressed && !inBossCutscene) tryInteract(partner);
-    }
+    player.update(dt, activeInput, world);
 
     if (!inBossCutscene && input.interactPressed) {
-      tryInteract(player);
+      tryInteract();
       input.interactPressed = false;
     } else if (inBossCutscene) {
       input.interactPressed = false;
     }
 
     const clampCam = (cx) => Math.max(0, Math.min(K8.CONFIG.WORLD_WIDTH - W, cx));
-    const focusX = partner ? (player.hp > 0 ? (player.x + partner.x) / 2 : partner.x) : player.x;
-    const playerCam = clampCam((world.bossArena?.center ?? focusX) - W / 2);
+    const playerCam = clampCam((world.bossArena?.center ?? player.x) - W / 2);
     if (inBossCutscene) {
       bossCutsceneElapsed += dt;
       if (bossCutsceneLine === 0 && bossCutsceneElapsed >= 0.3) {
@@ -1005,7 +1013,7 @@ K8.Game = (function () {
       } else {
         bossCutsceneElapsed = -1;
         bossCutsceneLine = 0;
-        world.boss.introTimer = 0;
+        world.boss.finishIntro();
         showBanner('A LUTA COMEÇOU! DEFENDA A COROA!', 2.8);
       }
       world.cameraX = targetCam;
@@ -1108,7 +1116,9 @@ K8.Game = (function () {
       }
     });
 
-    if (!world.bossArena && world.portals.every((pt) => pt.destroyed)) {
+    const campfireLit = world.regionId === 'stage1' && world.base.level >= 1;
+    const portalsDestroyed = world.portals.length > 0 && world.portals.every(pt => pt.destroyed);
+    if (!world.bossArena && (campfireLit || portalsDestroyed)) {
       state = 'victory';
       if (K8.Audio && K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
       victoryRevealUntil = tick + 2.7;
@@ -1118,20 +1128,16 @@ K8.Game = (function () {
 
     if (world.boss) {
       if (world.bossArena?.id === 'isaac' && world.boss.introTimer > 0 && K8.Audio.isMuted()) {
-        world.boss.finishIntro();
+        world.boss.introTimer = 0;
         K8.Dialogues?.stopIsaacIntro?.();
       }
       world.boss.beginTankPhase(world);
       if (world.boss.hp > 0) {
-        const target = partner && (partner.grabbedByBoss || partner.trappedInMouth || partner.eaten ||
-          (!player.grabbedByBoss && !player.trappedInMouth && !player.eaten &&
-          (player.hp <= 0 || Math.abs(partner.x - world.boss.x) < Math.abs(player.x - world.boss.x)))) ? partner : player;
-        world.boss.update(dt, world, target);
+        world.boss.update(dt, world, player);
         if (world.bossArena) {
           const { minX, maxX } = world.bossArena;
           world.boss.x = Math.max(minX, Math.min(maxX, world.boss.x));
           player.x = Math.max(minX, Math.min(maxX, player.x));
-          if (partner) partner.x = Math.max(minX, Math.min(maxX, partner.x));
         }
       } else {
         K8.Audio.play('bossDefeat');
@@ -1203,11 +1209,7 @@ K8.Game = (function () {
       }
     }
 
-    world.enemies.forEach(e => {
-      const target = !world.bossArena && partner &&
-        (player.hp <= 0 || Math.abs(partner.x - e.x) < Math.abs(player.x - e.x)) ? partner : player;
-      e.update(dt, world, target);
-    });
+    world.enemies.forEach((e) => e.update(dt, world, player));
     for (let i = world.enemies.length - 1; i >= 0; i--) {
       const e = world.enemies[i];
       if (e.hp <= 0) {
@@ -1276,19 +1278,17 @@ K8.Game = (function () {
             }
           }
         }
-        const defender = !remove && [player, partner].find((hero) => hero?.hp > 0 &&
-          projectileContact(p, startX, startY, hero.x, hero.y + 4, 13, 32) !== null);
-        if (defender) {
+        if (!remove && projectileContact(p, startX, startY, player.x, player.y + 4, 13, 32) !== null) {
           if (p.kind === 'doll' && world.boss && !p.isRain) world.boss.dollMisses = 0;
-          if (defender.shieldTimer > 0) {
+          if (player.shieldTimer > 0) {
             K8.Audio.play('hammer');
-            world.addText(defender.x, defender.y - 28, p.kind === 'tankShell' ? 'DISPARO BLOQUEADO!' : 'BONECA BLOQUEADA!', '#38bdf8');
-          } else if (defender.invuln <= 0) {
-            defender.hp -= p.damage;
-            defender.invuln = 0.65;
+            world.addText(player.x, player.y - 28, p.kind === 'tankShell' ? 'DISPARO BLOQUEADO!' : 'BONECA BLOQUEADA!', '#38bdf8');
+          } else if (player.invuln <= 0) {
+            player.hp -= p.damage;
+            player.invuln = 0.65;
             world.shake = 0.25;
             K8.Audio.play(p.kind === 'balloon' ? 'balloonPop' : 'playerHit');
-            world.addText(defender.x, defender.y - 26, '-' + p.damage + ' VIDA', '#f472b6');
+            world.addText(player.x, player.y - 26, '-' + p.damage + ' VIDA', '#f472b6');
           }
           world.spawnParticles(p.x, p.y, p.kind === 'tankShell' ? '#fb923c' : (p.kind === 'balloon' ? '#ef4444' : '#ec4899'), 10, 90);
           remove = true;
@@ -1322,12 +1322,8 @@ K8.Game = (function () {
         c.vx *= 0.7;
         if (Math.abs(c.vy) < 15) c.vy = 0;
       }
-      if (c.age <= c.pickupDelay) continue;
-      const hostDistance = player.hp > 0 ? Math.abs(c.x - player.x) : Infinity;
-      const guestDistance = partner?.hp > 0 ? Math.abs(c.x - partner.x) : Infinity;
-      if (Math.min(hostDistance, guestDistance) < 18) {
-        const collector = guestDistance < hostDistance ? partner : player;
-        collector.coins++;
+      if (c.age > c.pickupDelay && Math.abs(c.x - player.x) < 18) {
+        player.coins++;
         K8.Audio.play('coin');
         world.coinPickups.push({ x: c.x, y: c.y - 4, tick });
         world.coins.splice(i, 1);
@@ -1343,7 +1339,7 @@ K8.Game = (function () {
       if (ft.life <= 0) world.floatingTexts.splice(i, 1);
     }
 
-    if (player.hp <= 0 && !partner) {
+    if (player.hp <= 0) {
       if (world.boss && world.boss.isPennywise) {
         if (!player.eaten) {
           world.boss.startDevour(player, world);
@@ -1388,9 +1384,17 @@ K8.Game = (function () {
     }
     world.renderBackground(sceneCtx, tick);
     world.renderStructures(sceneCtx, tick);
+    if (player.cls.id === 'nomade') {
+      const stashX = Math.round(world.equipmentX - world.cameraX);
+      sceneCtx.fillStyle = '#2f241b';
+      sceneCtx.fillRect(stashX - 10, GY - 10, 20, 9);
+      sceneCtx.fillStyle = '#896442';
+      sceneCtx.fillRect(stashX - 9, GY - 9, 18, 3);
+      sceneCtx.fillStyle = '#d0ae68';
+      sceneCtx.fillRect(stashX - 2, GY - 7, 4, 3);
+    }
     world.renderEntitiesAndEffects(sceneCtx, tick);
-    if (player.hp > 0 || player.eaten) player.render(sceneCtx, world, tick);
-    if (K8.Coop.getGuestHero() && coopPlayer?.hp > 0) coopPlayer.render(sceneCtx, world, tick);
+    player.render(sceneCtx, world, tick);
     sceneCtx.restore();
 
     world.renderWaterReflection(sceneCtx, sceneCanvas, tick);
@@ -1401,35 +1405,15 @@ K8.Game = (function () {
     const scale = K8.CONFIG.UI_SCALE;
     ctx.drawImage(sceneCanvas, x * scale, y * scale, viewWidth * scale, viewHeight * scale, 0, 0, W, H);
     K8.UI.HUD.renderWorldOverlays(uiCtx, world, player, getNearbyPrompt(), bannerText, bannerTimer, { x, y, zoom: GAME_ZOOM }, tick);
-    if (K8.Coop.getGuestHero() && coopPlayer) {
-      const T = K8.UI.Theme;
-      const guestPrompt = getNearbyPrompt(coopPlayer);
-      T.box(uiCtx, 14, 105, guestPrompt ? 322 : 220, guestPrompt ? 69 : 47, 'rgba(9,9,11,.85)', '#38bdf8', 5);
-      T.text(uiCtx, 'P2 · ' + coopPlayer.char.name + ' · ' + Math.max(0, Math.ceil(coopPlayer.hp)) + ' PV',
-        24, 124, 13, '#d1edfb', 'left', '800');
-      const label = coopPlayer.grabbedByBoss ? 'P2: clique rápido para escapar'
-        : 'Q ' + (coopPlayer.specCd > 0 ? Math.ceil(coopPlayer.specCd) + 's' : 'pronto') +
-          '   ·   R ' + (coopPlayer.ultCd > 0 ? Math.ceil(coopPlayer.ultCd) + 's' : 'pronto') +
-          (world.bossArena ? '' : '   ·   ' + coopPlayer.coins + ' moedas');
-      T.text(uiCtx, label, 24, 143, 12, '#a6c0ce', 'left', '700');
-      if (guestPrompt) {
-        const affordable = coopPlayer.coins >= guestPrompt.cost;
-        T.text(uiCtx, '[E] ' + guestPrompt.label + ' · ' + guestPrompt.cost, 24, 162, 12,
-          affordable ? '#fde047' : '#fca5a5', 'left', '700');
-      }
-    }
     if (state === 'pause') K8.UI.Menu.renderPause(uiCtx);
+    if (state === 'equipment') {
+      equipmentHistory ??= readEquipment();
+      K8.UI.Menu.renderEquipment(uiCtx, K8.CharacterRegistry.getAllClasses(), equipmentHistory[player.char.id]);
+    }
   }
 
   function loop(ts) {
-    if (K8.Coop.isGuest()) {
-      K8.Audio.setMenuMusicActive(false);
-      K8.Coop.renderGuest(ctx, uiCtx);
-      lastTime = ts;
-      requestAnimationFrame(loop);
-      return;
-    }
-    K8.Audio.setMenuMusicActive(state === 'title' || state === 'select' || state === 'map');
+    K8.Audio.setMenuMusicActive(state === 'title' || state === 'departure' || state === 'map');
     const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0.016);
     lastTime = ts;
     tick += dt;
@@ -1443,18 +1427,23 @@ K8.Game = (function () {
     const settingsOpen = K8.UI && K8.UI.Settings && K8.UI.Settings.isOpen();
     if (state === 'play' && !settingsOpen) updatePlay(dt);
     else if (state === 'mario' && !settingsOpen) updateMario(dt);
+    else if (state === 'departure' && !settingsOpen) {
+      departureElapsed += dt;
+      if (departureElapsed >= 3) openWorldMap(true);
+    }
     input.ultimatePressed = false;
+    input.jumpPressed = false;
     if (state === 'play' && !settingsOpen) K8.Audio.updateWildlife(dt, world, player.x);
     else K8.Audio.stopWildlife();
 
     uiCtx.clearRect(0, 0, UW, UH);
 
     const classes = K8.CharacterRegistry.getAllClasses();
-    if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes);
-    else if (state === 'select') K8.UI.Menu.renderSelect(ctx, uiCtx, tick, classes, selClassIdx);
-    else if (state === 'map') K8.UI.WorldMap.render(uiCtx, tick, selectedRegion, (classes[selClassIdx] || classes[0]).characters[0]);
+    if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes, selClassIdx);
+    else if (state === 'departure') K8.UI.Menu.renderDeparture(ctx, uiCtx, tick, classes, selClassIdx, departureElapsed);
+    else if (state === 'map') K8.UI.WorldMap.render(uiCtx, tick, selectedRegion);
     else if (state === 'mario') renderMario();
-    else if (state === 'play' || state === 'pause') renderPlay();
+    else if (state === 'play' || state === 'pause' || state === 'equipment') renderPlay();
     else if (state === 'victory') {
       if (tick < victoryRevealUntil) {
         world.shake = Math.max(0, world.shake - dt);
@@ -1467,7 +1456,6 @@ K8.Game = (function () {
     else if (state === 'gameover') K8.UI.Menu.renderEnd(uiCtx, false, world, player);
 
     if (K8.UI && K8.UI.Settings) K8.UI.Settings.render(uiCtx, UW, UH);
-    K8.Coop.publish(canvas, uiCanvas, ts);
 
     requestAnimationFrame(loop);
   }
@@ -1493,7 +1481,6 @@ K8.Game = (function () {
     uiCtx = uiCanvas.getContext('2d');
 
     K8.CharacterRegistry.init();
-    K8.Coop.init();
     K8.Sprites.init();
     if (K8.Quests && K8.Quests.init) K8.Quests.init();
     if (K8.Story && K8.Story.init) K8.Story.init();
@@ -1501,7 +1488,6 @@ K8.Game = (function () {
     window.addEventListener('pointerup', K8.Audio.unlock, { once: true });
 
     window.addEventListener('keydown', (e) => {
-      if (K8.Coop.isGuest() || document.getElementById('coopDialog').open) return;
       keys[e.code] = true;
       K8.Audio.unlock();
 
@@ -1519,22 +1505,22 @@ K8.Game = (function () {
       }
 
       if (state === 'title') {
-        if (e.code === 'Enter' || e.code === 'Space') menuActions.goToSelect();
+        const classes = K8.CharacterRegistry.getAllClasses();
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          selClassIdx = (selClassIdx + 1) % classes.length;
+        } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          selClassIdx = (selClassIdx + classes.length - 1) % classes.length;
+        } else if (/^Digit[1-9]$/.test(e.code)) {
+          const index = Number(e.code.slice(5)) - 1;
+          if (index < classes.length) menuActions.chooseHero(index);
+        } else if (e.code === 'Enter' || e.code === 'Space') {
+          if (!e.repeat) startDeparture();
+        }
         return;
       }
 
-      if (state === 'select') {
-        const classes = K8.CharacterRegistry.getAllClasses();
-        if (e.code === 'ArrowRight' || e.code === 'KeyD') {
-          menuActions.selectClass((selClassIdx + 1) % classes.length);
-        } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
-          menuActions.selectClass((selClassIdx + classes.length - 1) % classes.length);
-        } else if (/^Digit[1-9]$/.test(e.code)) {
-          const index = Number(e.code.slice(5)) - 1;
-          if (index < classes.length) menuActions.selectClass(index);
-        } else if (e.code === 'Enter' || e.code === 'Space') {
-          if (!e.repeat) openWorldMap();
-        }
+      if (state === 'departure') {
+        if (e.code === 'Escape') state = 'title';
         return;
       }
 
@@ -1542,13 +1528,23 @@ K8.Game = (function () {
         const count = K8.UI.WorldMap.regions.length;
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') selectedRegion = (selectedRegion + count - 1) % count;
         else if (e.code === 'ArrowRight' || e.code === 'KeyD') selectedRegion = (selectedRegion + 1) % count;
+        else if (/^Digit[0-5]$/.test(e.code)) selectedRegion = Number(e.code.slice(5));
         else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) enterRegion();
-        else if (e.code === 'Escape') state = 'select';
+        else if (e.code === 'Escape') state = 'title';
+        return;
+      }
+
+      if (state === 'equipment') {
+        if (e.code === 'Escape') state = 'play';
+        else if (!e.repeat && /^Digit[1-5]$/.test(e.code)) equipClass(Number(e.code.slice(5)) - 1);
         return;
       }
 
       if (state === 'play') {
-        if (e.code === 'KeyE' || e.code === 'KeyS' || e.code === 'ArrowDown') {
+        if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !e.repeat) {
+          e.preventDefault();
+          input.jumpPressed = true;
+        } else if (e.code === 'KeyE' || e.code === 'KeyS' || e.code === 'ArrowDown') {
           input.interactPressed = true;
         } else if (e.code === 'KeyF' && K8.Dialogues) {
           if (world.bossArena?.id === 'isaac' && world.boss?.introTimer > 0) {
@@ -1557,10 +1553,6 @@ K8.Game = (function () {
           } else {
             K8.Dialogues.advance();
           }
-        } else if (e.code === 'KeyB' && !world.bossArena) {
-          spawnTestBoss();
-        } else if (e.code === 'KeyP' && !world.bossArena) {
-          spawnPennywise();
         } else if (e.code === 'KeyR' && !e.repeat) {
           input.ultimatePressed = true;
         } else if (e.code === 'Escape') {
@@ -1568,17 +1560,10 @@ K8.Game = (function () {
         }
       } else if (state === 'pause') {
         if (e.code === 'Escape') state = 'play';
-        else if (e.code === 'KeyR') {
-          K8.Coop.stage(false);
-          state = 'select';
-        }
+        else if (e.code === 'KeyR') openWorldMap();
       } else if (state === 'victory' || state === 'gameover') {
         if ((e.code === 'Enter' || e.code === 'KeyR') && !e.repeat) {
-          if (world?.bossArena) openWorldMap();
-          else {
-            K8.Coop.stage(false);
-            state = 'select';
-          }
+          openWorldMap();
         }
       }
     });
@@ -1588,7 +1573,6 @@ K8.Game = (function () {
     });
 
     canvas.addEventListener('mousedown', (e) => {
-      if (K8.Coop.isGuest()) return;
       K8.Audio.unlock();
       const rect = canvas.getBoundingClientRect();
       const mx = ((e.clientX - rect.left) / rect.width) * UW;
@@ -1601,19 +1585,19 @@ K8.Game = (function () {
 
       const classes = K8.CharacterRegistry.getAllClasses();
       if (state === 'title') {
-        K8.UI.Menu.handleTitleClick(mx, my, menuActions);
-        return;
-      }
-      if (state === 'select') {
-        K8.UI.Menu.handleSelectClick(mx, my, classes, menuActions);
+        if (e.button === 0) K8.UI.Menu.handleTitleClick(mx, my, classes, menuActions);
         return;
       }
       if (state === 'map') {
         if (e.button !== 0) return;
         const target = K8.UI.WorldMap.hitTest(mx, my);
-        if (target === 'back') state = 'select';
+        if (target === 'back') state = 'title';
         else if (target === 'enter') enterRegion();
         else if (typeof target === 'number') selectedRegion = target;
+        return;
+      }
+      if (state === 'equipment') {
+        if (e.button === 0) equipClass(K8.UI.Menu.hitEquipment(mx, my));
         return;
       }
       if (state === 'play') {

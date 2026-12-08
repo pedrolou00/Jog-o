@@ -31,6 +31,31 @@ K8.Sprites = (function () {
   tankArt.src = 'src/visuals/art/commander-tank.png';
   const heroArt = new Image();
   heroArt.src = 'src/visuals/art/hero-poses.png';
+  const nomadArt = new Image();
+  nomadArt.src = 'src/visuals/art/nomad-clothes.png';
+
+  const nomadActions = new Image();
+  nomadActions.src = 'src/visuals/art/nomad-movements.png';
+  const nomadColumns = [0, 341, 683, 1024];
+  const actionColumns = [0, 280, 560, 840, 1122];
+  const actionPoses = { run1: 0, run2: 1, sprint: 0, jump: 2, attack: 3 };
+
+  // Cada entrada contém o eixo horizontal do corpo, o topo e a linha de apoio da pose inteira.
+  const nomadFrames = {
+    ignis: [[176, 17, 296], [511, 19, 294], [846, 19, 296]],
+    kael: [[179, 313, 603], [512, 318, 602], [850, 316, 601]],
+    theron: [[177, 618, 926], [512, 622, 924], [852, 622, 926]],
+    bram: [[179, 943, 1237], [517, 950, 1235], [853, 951, 1234]],
+    assassino: [[181, 1253, 1529], [515, 1256, 1529], [850, 1256, 1529]],
+  };
+  const actionFrames = {
+    ignis: [[151, 33, 268], [427, 32, 270], [702, 24, 227], [958, 37, 266]],
+    kael: [[149, 304, 553], [426, 303, 554], [695, 298, 502], [960, 314, 553]],
+    theron: [[150, 582, 829], [430, 583, 837], [697, 577, 762], [956, 590, 834]],
+    bram: [[149, 866, 1106], [425, 866, 1113], [697, 856, 1039], [954, 876, 1111]],
+    assassino: [[150, 1149, 1386], [426, 1147, 1383], [695, 1129, 1314], [956, 1153, 1385]],
+  };
+
   const kaelArt = new Image();
   kaelArt.src = 'src/visuals/art/kael-animation.png';
   const heroRows = { ignis: 0, kael: 2, bram: 4, theron: 6, assassino: 8 };
@@ -167,6 +192,33 @@ K8.Sprites = (function () {
     }
     ctx.restore();
     return true;
+  }
+
+  function drawNomad(ctx, id, pose, x, y, facing, scale, bob) {
+    if (!Object.hasOwn(nomadFrames, id)) return;
+    const action = Object.hasOwn(actionPoses, pose) ? actionPoses[pose] : undefined;
+    const useAction = nomadActions.naturalWidth && (action !== undefined || !nomadArt.naturalWidth);
+    const art = useAction ? nomadActions : nomadArt;
+    if (!art.naturalWidth) return;
+
+    const frames = (useAction ? actionFrames : nomadFrames)[id];
+    const columns = useAction ? actionColumns : nomadColumns;
+    const frame = useAction ? action ?? 0 : pose === 'walk1' ? 1 : pose === 'walk2' ? 2 : 0;
+    const [center, top, feet] = frames[frame];
+    const [, firstTop, firstFeet] = frames[0];
+    const left = columns[frame];
+    const width = columns[frame + 1] - left;
+    const height = feet - top;
+    const pixel = heroProportions[id].height * scale / (firstFeet - firstTop);
+
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y + bob));
+    ctx.scale(facing < 0 ? -1 : 1, 1);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(art, left, top, width, height,
+      Math.round((left - center) * pixel), -Math.round(height * pixel),
+      Math.round(width * pixel), Math.round(height * pixel));
+    ctx.restore();
   }
 
   function drawIllustratedSprite(ctx, key, x, y, facing, scale, bob) {
@@ -963,6 +1015,11 @@ K8.Sprites = (function () {
   }
 
   function draw(ctx, key, x, y, facing, scale, bobY) {
+    const nomad = /^nomad_([^_]+)_(\w+)$/.exec(key);
+    if (nomad) {
+      drawNomad(ctx, nomad[1], nomad[2], x, y, facing, scale || 1, bobY || 0);
+      return;
+    }
     if (drawIllustratedSprite(ctx, key, x, y, facing, scale || 1, bobY || 0)) return;
     init();
     // Fallback para hero_* se chamado sem sufixo

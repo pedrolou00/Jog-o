@@ -5,15 +5,6 @@ window.K8 = window.K8 || {};
 
 K8.PlayerRenderer = (function () {
   const gait = ['walk1', 'ready', 'walk2', 'ready'];
-  const archerWalk = ['walk0', 'stride0', 'walk1', 'stride1', 'walk2', 'stride2', 'walk3', 'stride3'];
-
-  function bowFrame(progress) {
-    if (progress < 0.19) return 0;
-    if (progress < 0.50) return 1;
-    if (progress < 0.69) return 2;
-    return 3;
-  }
-
   function renderWeapon(ctx, id, x, y, facing, progress, mounted, reach) {
     const release = progress < 0.54;
     ctx.save();
@@ -65,6 +56,36 @@ K8.PlayerRenderer = (function () {
     ctx.restore();
   }
 
+  function renderHeldEquipment(ctx, kit, x, y, facing, progress) {
+    const swinging = progress !== null;
+    ctx.save();
+    const reaching = swinging && progress < 0.62;
+    ctx.translate(x + facing * (reaching ? 14 : 5), y - (reaching ? 18 : 15));
+    ctx.scale(facing, 1);
+    if (kit === 'kael') {
+      if (!swinging) renderWeapon(ctx, kit, 0, 14, 1, 0.9, false, 0);
+    } else if (kit === 'ignis') {
+      ctx.fillStyle = '#78563c';
+      ctx.fillRect(1, -13, 2, 24);
+      ctx.fillStyle = '#ee8660';
+      ctx.fillRect(0, -15, 4, 4);
+    } else if (kit === 'bram') {
+      ctx.fillStyle = '#b09357';
+      ctx.fillRect(-1, -7, 9, 13);
+      ctx.fillStyle = '#545866';
+      ctx.fillRect(1, -5, 5, 9);
+      ctx.fillStyle = '#e5bc73';
+      ctx.fillRect(3, -3, 1, 5);
+    } else {
+      ctx.rotate(swinging ? -1.6 + progress * 2.2 : -0.35);
+      ctx.fillStyle = '#ded6c3';
+      ctx.fillRect(0, 1, 2, kit === 'theron' ? 15 : 7);
+      ctx.fillStyle = '#906746';
+      ctx.fillRect(-2, 0, 6, 2);
+    }
+    ctx.restore();
+  }
+
   function render(player, ctx, world, tick) {
     if (player.eaten) return;
 
@@ -72,7 +93,7 @@ K8.PlayerRenderer = (function () {
     const sx = Math.round(player.x - cam);
     const sy = Math.round(player.y);
     const groundY = K8.CONFIG.GROUND_Y;
-    const stunned = player.stunTimer > 0 || player.y < groundY - 1 || player.grabbedByBoss || player.trappedInMouth;
+    const stunned = player.stunTimer > 0 || (!player.jumping && player.y < groundY - 1) || player.grabbedByBoss || player.trappedInMouth;
 
     // Sombra em duas camadas no chao
     ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
@@ -84,47 +105,30 @@ K8.PlayerRenderer = (function () {
     const hitFlash = player.invuln > 0 && player.dashTimer <= 0 && Math.floor(tick * 20) % 2 === 0;
 
     const moving = Math.abs(player.vx) > 5;
-    if (moving && !stunned) world.renderGrassStep?.(ctx, sx, Math.sign(player.vx), player.walkDistance || 0);
+    if (moving && !stunned && !player.jumping) world.renderGrassStep?.(ctx, sx, Math.sign(player.vx), player.walkDistance || 0);
     const sprinting = Math.abs(player.vx) > player.char.speed * (player.mounted ? 1.38 : 1) * 1.35;
     const stepFrame = moving ? K8.Sprites.walkFrame(tick, sprinting ? 16 : 12) : 'idle';
     const illustrated = K8.Sprites.hasHeroArt(player.char.id);
-    const animatedKael = player.char.id === 'kael' && !player.mounted && K8.Sprites.hasKaelArt();
     const attacking = player.swingTimer > 0;
     const attackProgress = attacking ? 1 - player.swingTimer / (player.swingDuration || 0.22) : 0;
-    const volleyPose = animatedKael && player.specialPoseTimer > 0;
-    const facing = volleyPose ? player.specialDir : attacking ? player.swingDir || player.dir : player.dir;
+    const facing = attacking ? player.swingDir || player.dir : player.dir;
     // O ciclo segue a distância percorrida, sem reiniciar quando o relógio muda.
     const gaitPhase = Math.floor((player.walkDistance || 0) / 6) % 4;
+    const runFrame = Math.floor((player.walkDistance || 0) / 9) % 2 === 0 ? 'run1' : 'run2';
     const bob = moving && stepFrame !== 'idle' && (!illustrated || player.mounted) ? -1 : 0;
     const saddleOffset = illustrated ? -10 : -7;
-    let archerLean = 0;
-    let archerLift = 0;
     let heroFrame = stepFrame;
     if (illustrated) {
       if (player.mounted) heroFrame = 'mounted';
-      else if (attacking) heroFrame = attackProgress < 0.54 ? 'attack' : attackProgress < 0.79 ? 'walk1' : 'ready';
-      else if (player.specialPoseTimer > 0) heroFrame = 'special';
-      else if (player.dashTimer > 0) heroFrame = 'sprint';
-      else if (moving) heroFrame = gait[gaitPhase] || 'ready';
+      else if (attacking) heroFrame = attackProgress < 0.62 ? 'attack' : player.jumping ? 'jump' : 'ready';
+      else if (player.specialPoseTimer > 0) heroFrame = 'attack';
+      else if (player.jumping) heroFrame = 'jump';
+      else if (player.dashTimer > 0 || sprinting) heroFrame = runFrame;
+      else if (moving) heroFrame = gait[gaitPhase];
       else heroFrame = 'ready';
     }
-    if (animatedKael) {
-      if (volleyPose) heroFrame = 'volley' + bowFrame(1 - player.specialPoseTimer / 0.42);
-      else if (attacking) heroFrame = 'shot' + bowFrame(attackProgress);
-      else {
-        const { phase, pace, running } = player.archerGait || { phase: 0, pace: 0, running: 0 };
-        const runningPose = moving && running > 0.55;
-        heroFrame = runningPose ? 'run' + Math.floor(phase * 4)
-          : moving ? archerWalk[Math.floor(phase * archerWalk.length)] : 'walk0';
-        const sway = Math.sin(phase * 2 * Math.PI);
-        const breathing = Math.sin(tick * 3.2) * 0.013;
-        archerLean = breathing * (1 - pace) + (0.035 + sway * 0.024 + running * 0.045) * pace;
-        archerLift = runningPose ? -1.2 * sway * sway : 0;
-      }
-    }
-
     // Poeira 8-bit nos pes / cascos ao correr ou cavalgar
-    if (moving && (sprinting || player.mounted)) {
+    if (moving && !stunned && !player.jumping && (sprinting || player.mounted)) {
       for (let d = 0; d < 3; d++) {
         const phase = (tick * 4 + d * 0.33) % 1;
         const dx = sx - player.dir * Math.round(4 + phase * 14);
@@ -138,9 +142,9 @@ K8.PlayerRenderer = (function () {
     if (player.dashTimer > 0) {
       ctx.save();
       ctx.globalAlpha = 0.35;
-      K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_walk1', sx - player.dir * 8, sy, player.dir, 1, 0);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_walk1', sx - player.dir * 8, sy, player.dir, 1, 0);
       ctx.globalAlpha = 0.18;
-      K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_walk2', sx - player.dir * 16, sy, player.dir, 1, 0);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_walk2', sx - player.dir * 16, sy, player.dir, 1, 0);
       ctx.restore();
     }
 
@@ -167,7 +171,7 @@ K8.PlayerRenderer = (function () {
       ctx.beginPath();
       ctx.rect(-24, -26, 48, 22);
       ctx.clip();
-      K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, 1, 0);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, 1, 0);
       // Corte sangrento na cintura
       ctx.fillStyle = '#dc2626';
       ctx.fillRect(-5, -6, 10, 3);
@@ -177,7 +181,7 @@ K8.PlayerRenderer = (function () {
       // Personagem deitado voando para cima / caindo atordoado
       ctx.translate(sx, sy - 10);
       ctx.rotate((-Math.PI / 2) * facing);
-      K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, 1, 0);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, 1, 0);
     } else if (player.mounted) {
       const hKey = moving && Math.floor(tick * 12) % 2 === 0 ? 'horse_gallop' : 'horse_idle';
       K8.Sprites.draw(ctx, hKey, sx, sy, facing, 1, bob);
@@ -186,16 +190,9 @@ K8.PlayerRenderer = (function () {
       ctx.fillRect(sx - 5, sy - 12 + bob, 10, 4);
       ctx.fillStyle = player.char.palette.trim;
       ctx.fillRect(sx - 5, sy - 9 + bob, 10, 1);
-      K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + (illustrated ? 'mounted' : 'idle'), sx - facing * 2, sy + saddleOffset, facing, 1, bob);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'mounted' : 'idle'), sx - facing * 2, sy + saddleOffset, facing, 1, bob);
     } else {
-      if (animatedKael) {
-        // Inclina o tronco em torno do apoio dos pés, sem deslocar a base.
-        ctx.translate(sx, sy);
-        ctx.transform(1, 0, -archerLean * facing, 1, 0, 0);
-        K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + heroFrame, 0, 0, facing, 1, archerLift);
-      } else {
-        K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + heroFrame, sx, sy, facing, 1, attacking ? 0 : bob);
-      }
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + heroFrame, sx, sy, facing, 1, attacking ? 0 : bob);
     }
     ctx.restore();
 
@@ -209,22 +206,10 @@ K8.PlayerRenderer = (function () {
       }
     }
 
-    // Brilho caracteristico da arma/classe em 8 bits
     const yOff = player.mounted ? saddleOffset + bob : 0;
-    const aura = vis.auraEffect || player.char.id;
-    if (!illustrated && (aura === 'fire_staff' || aura === 'ignis')) {
-      const fl = Math.floor(tick * 10) % 2;
-      ctx.fillStyle = fl ? '#fde047' : '#fb923c';
-      ctx.fillRect(sx + player.dir * 6, sy - 19 + yOff - fl, 2, 2);
-    } else if ((aura === 'rune_shield' || aura === 'bram') && Math.floor(tick * 5) % 4 === 0) {
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(sx + player.dir * 6, sy - 13 + yOff, 2, 2);
-    } else if ((aura === 'sun_blade' || aura === 'theron') && Math.floor(tick * 6) % 4 === 0) {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(sx + player.dir * 6, sy - 22 + yOff, 2, 2);
-    } else if (!illustrated && (aura === 'forest_quiver' || aura === 'kael') && Math.floor(tick * 5) % 5 === 0) {
-      ctx.fillStyle = '#a3e635';
-      ctx.fillRect(sx - player.dir * 5, sy - 17 + yOff, 2, 2);
+    const kitId = player.cls.characters?.[0].id;
+    if (kitId && !stunned && !player.halved) {
+      renderHeldEquipment(ctx, kitId, sx, sy + yOff, facing, attacking ? attackProgress : null);
     }
 
     if (player.ultFx > 0 && !stunned) {
@@ -251,7 +236,7 @@ K8.PlayerRenderer = (function () {
 
     // Efeito visual de escudo ou frenesi com particulas orbitando
     if (player.shieldTimer > 0) {
-      const golden = illustrated && player.char.id === 'bram';
+      const golden = illustrated && kitId === 'bram';
       ctx.strokeStyle = golden ? '#facc15' : '#38bdf8';
       ctx.lineWidth = 1;
       ctx.strokeRect(sx - 12, sy - 25, 24, 25);
@@ -270,27 +255,8 @@ K8.PlayerRenderer = (function () {
       ctx.fillRect(spX, sy - 26, 2, 2);
     }
 
-    // Arco de golpe corpo a corpo ou brilho de magia
-    // O arco e o clarão do Kael já fazem parte do atlas.
-    if (attacking && illustrated && !animatedKael) {
-      renderWeapon(ctx, player.char.id, sx, sy + yOff, facing, attackProgress, player.mounted, player.char.range);
-    } else if (attacking && !illustrated && !animatedKael) {
-      if (player.cls.id === 'guerreiro' || player.cls.id === 'tank' || player.cls.id === 'assassino') {
-        const frame = Math.min(4, Math.floor(attackProgress * 5));
-        for (let part = 0; part <= frame; part++) {
-          const reach = Math.round(player.char.range * (0.63 + (part < 3 ? part : 4 - part) * 0.11));
-          const y = sy - 22 + part * 3 + yOff;
-          const x = sx + facing * reach;
-          const tip = part === frame;
-          ctx.fillStyle = tip ? '#ffffff' : player.char.palette.trim;
-          ctx.fillRect(x - (facing > 0 ? 6 : 0), y, tip ? 7 : 5, tip ? 2 : 1);
-        }
-      } else if (!illustrated) {
-        ctx.fillStyle = player.char.palette.gem;
-        ctx.fillRect(sx + facing * 11, sy - 14 + yOff, 4, 4);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(sx + facing * 13, sy - 13 + yOff, 2, 2);
-      }
+    if (kitId && attacking) {
+      renderWeapon(ctx, kitId, sx, sy + yOff, facing, attackProgress, player.mounted, player.char.range);
     }
   }
 

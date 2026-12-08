@@ -189,7 +189,7 @@ K8.UI.HUD = (function () {
     uiCtx.save();
     uiCtx.imageSmoothingEnabled = false;
     const portraitScale = K8.Sprites.hasHeroArt(player.char.id) ? 1.9 : 2.5;
-    K8.Sprites.draw(uiCtx, 'hero_' + player.char.id + '_idle', 55, 80, 1, portraitScale, 0);
+    K8.Sprites.draw(uiCtx, 'nomad_' + player.char.id + '_idle', 55, 80, 1, portraitScale, 0);
     uiCtx.restore();
 
     const px = 98;
@@ -210,7 +210,7 @@ K8.UI.HUD = (function () {
     uiCtx.fillRect(px, 42, Math.max(0, Math.round(210 * (player.hp / player.maxHp))), 13);
     T.text(uiCtx, Math.ceil(player.hp) + '/' + player.maxHp, px + 218, 53, 13, '#ffffff', 'left', '700');
 
-    const skills = [['Q', 'Especial', player.specCd, player.char.specialCooldown, '#38bdf8']];
+    const skills = player.char.specialCooldown > 0 ? [['Q', 'Especial', player.specCd, player.char.specialCooldown, '#38bdf8']] : [];
     if (player.char.ultimate) skills.push(['R', 'Ultimate', player.ultCd, player.char.ultimate.cooldown, '#facc15']);
     for (const [index, [key, label, cooldown, duration, color]] of skills.entries()) {
       const x = px + index * 145;

@@ -5,6 +5,7 @@ window.K8 = window.K8 || {};
 
 K8.CharacterRegistry = (function () {
   const ORDER = ['ignis', 'kael', 'theron', 'bram', 'assassino'];
+  const NOMAD = { id: 'nomade', name: 'Nômade', color: '#bfab89' };
   let classesCache = null;
   let byIdCache = null;
 
@@ -70,6 +71,20 @@ K8.CharacterRegistry = (function () {
     getAllClasses() {
       ensureInit();
       return classesCache;
+    },
+    getNomadClass() {
+      return NOMAD;
+    },
+    withLoadout(hero, cls) {
+      const kit = cls.characters?.[0];
+      if (!kit) {
+        return { ...hero, hp: 130, speed: 115, damage: 14, attackCooldown: 0.36,
+          specialCooldown: 0, range: 26, weaponType: 'unarmed', ultimate: null };
+      }
+      const { hp, speed, damage, attackCooldown, specialCooldown, range, weaponType,
+        specialName, specialDesc, ultimate } = kit;
+      return { ...hero, hp, speed, damage, attackCooldown, specialCooldown, range, weaponType,
+        specialName, specialDesc, ultimate };
     },
     getById(id) {
       ensureInit();
