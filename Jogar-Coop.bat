@@ -1,13 +1,22 @@
 @echo off
+setlocal
 title Jogao - Cooperativo
 cd /d "%~dp0"
-where node >nul 2>&1
-if errorlevel 1 (
-  echo Instale o Node.js para iniciar o servidor cooperativo.
-  pause
-  exit /b 1
+set "JOGAO_NODE=node"
+where node.exe >nul 2>&1
+if errorlevel 1 set "JOGAO_NODE=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe"
+if not "%JOGAO_NODE%"=="node" if not exist "%JOGAO_NODE%" goto no_node
+set "JOGAO_OPEN=--open"
+if /I "%~1"=="--no-open" set "JOGAO_OPEN="
+"%JOGAO_NODE%" "%~dp0server.mjs" %JOGAO_OPEN%
+if errorlevel 1 pause
+exit /b
+
+:no_node
+echo O servidor cooperativo precisa do Node.js.
+if /I "%~1"=="--offline-fallback" (
+  start "" "%~dp0index.html"
+  exit /b
 )
-if not defined PORT set PORT=8080
-start "" /B powershell -NoProfile -Command "$url = 'http://localhost:' + $env:PORT; for ($i = 0; $i -lt 20; $i++) { try { $null = Invoke-WebRequest -UseBasicParsing -Uri $url -Method Head -TimeoutSec 1; Start-Process $url; exit } catch { Start-Sleep -Milliseconds 250 } }"
-node server.mjs
 pause
+exit /b 1

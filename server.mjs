@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { networkInterfaces } from 'node:os';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -43,6 +44,9 @@ function createClient() {
 }
 
 async function api(req, res, url) {
+  if (req.method === 'GET' && url.pathname === '/coop/status') {
+    return send(res, 200, { service: 'jogao-coop' });
+  }
   if (req.method === 'POST' && url.pathname === '/coop/create') {
     let code;
     do { code = randomBytes(3).toString('hex').toUpperCase(); } while (rooms.has(code));
@@ -152,12 +156,44 @@ setInterval(() => {
 }, 60000).unref();
 
 const port = Number(process.env.PORT || 8080);
-server.listen(port, '0.0.0.0', () => {
+const openBrowser = process.argv.includes('--open');
+
+function openLocalPage(address) {
+  if (!openBrowser || process.platform !== 'win32') return;
+  const browser = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', address], { windowsHide: true, stdio: 'ignore' });
+  browser.on('error', () => console.log(`Abra o jogo no navegador: ${address}`));
+  browser.unref();
+}
+
+server.on('listening', () => {
   const actualPort = server.address().port;
-  console.log(`Jogão cooperativo: http://localhost:${actualPort}`);
+  const address = `http://127.0.0.1:${actualPort}`;
+  console.log(`Jogão cooperativo: ${address}`);
   for (const addresses of Object.values(networkInterfaces())) {
     for (const address of addresses) {
       if (address.family === 'IPv4' && !address.internal) console.log(`Na rede: http://${address.address}:${actualPort}`);
     }
   }
+  openLocalPage(address);
 });
+
+server.on('error', async (error) => {
+  if (error.code !== 'EADDRINUSE' || !port) {
+    console.error('Não foi possível iniciar o servidor:', error.message);
+    process.exitCode = 1;
+    return;
+  }
+  const address = `http://127.0.0.1:${port}`;
+  try {
+    const response = await fetch(address + '/coop/status', { signal: AbortSignal.timeout(1500) });
+    if (response.ok && (await response.json()).service === 'jogao-coop') {
+      console.log(`O servidor já está aberto: ${address}`);
+      openLocalPage(address);
+      return;
+    }
+  } catch { /* A porta pertence a outro serviço. */ }
+  console.log(`A porta ${port} está em uso. Escolhendo outra porta para o Jogão.`);
+  server.listen(0, '0.0.0.0');
+});
+
+server.listen(port, '0.0.0.0');
