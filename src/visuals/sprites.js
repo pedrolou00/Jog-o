@@ -194,7 +194,49 @@ K8.Sprites = (function () {
     return true;
   }
 
-  function drawNomad(ctx, id, pose, x, y, facing, scale, bob) {
+  const readableNomadFrames = new Map();
+
+  function getReadableFrame(key, art, source, drawWidth, drawHeight) {
+    const existing = readableNomadFrames.get(key);
+    if (existing) return existing;
+
+    // Reduz uma vez na resolução da cena, evitando amostragem dura do atlas a cada quadro.
+    const density = K8.CONFIG.UI_SCALE;
+    const glyph = document.createElement('canvas');
+    glyph.width = drawWidth * density;
+    glyph.height = drawHeight * density;
+    const brush = glyph.getContext('2d');
+    brush.imageSmoothingEnabled = true;
+    brush.imageSmoothingQuality = 'high';
+    brush.filter = 'brightness(1.16) saturate(1.08)';
+    brush.drawImage(art, ...source, 0, 0, glyph.width, glyph.height);
+    brush.filter = 'none';
+
+    const mask = document.createElement('canvas');
+    mask.width = glyph.width;
+    mask.height = glyph.height;
+    const silhouette = mask.getContext('2d');
+    silhouette.drawImage(glyph, 0, 0);
+    silhouette.globalCompositeOperation = 'source-in';
+    silhouette.fillStyle = '#b5a38a';
+    silhouette.fillRect(0, 0, mask.width, mask.height);
+
+    const frame = document.createElement('canvas');
+    frame.width = glyph.width + 2 * density;
+    frame.height = glyph.height + 2 * density;
+    const output = frame.getContext('2d');
+    output.globalAlpha = 0.5;
+    output.drawImage(mask, density, 0);
+    output.drawImage(mask, 0, density);
+    output.drawImage(mask, 2 * density, density);
+    output.drawImage(mask, density, 2 * density);
+    output.globalAlpha = 1;
+    output.drawImage(glyph, density, density);
+    readableNomadFrames.set(key, frame);
+    return frame;
+  }
+
+  function drawNomad(ctx, id, pose, x, y, facing, scale, bob, readable) {
     if (!Object.hasOwn(nomadFrames, id)) return;
     const action = Object.hasOwn(actionPoses, pose) ? actionPoses[pose] : undefined;
     const useAction = nomadActions.naturalWidth && (action !== undefined || !nomadArt.naturalWidth);
@@ -215,9 +257,16 @@ K8.Sprites = (function () {
     ctx.translate(Math.round(x), Math.round(y + bob));
     ctx.scale(facing < 0 ? -1 : 1, 1);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(art, left, top, width, height,
-      Math.round((left - center) * pixel), -Math.round(height * pixel),
-      Math.round(width * pixel), Math.round(height * pixel));
+    const drawX = Math.round((left - center) * pixel);
+    const drawWidth = Math.round(width * pixel);
+    const drawHeight = Math.round(height * pixel);
+    if (readable) {
+      const key = [id, useAction, frame, drawWidth, drawHeight].join(':');
+      const sprite = getReadableFrame(key, art, [left, top, width, height], drawWidth, drawHeight);
+      ctx.drawImage(sprite, drawX - 1, -drawHeight - 1, drawWidth + 2, drawHeight + 2);
+    } else {
+      ctx.drawImage(art, left, top, width, height, drawX, -drawHeight, drawWidth, drawHeight);
+    }
     ctx.restore();
   }
 
@@ -1014,10 +1063,10 @@ K8.Sprites = (function () {
     ], { W: '#1e293b' }, false);
   }
 
-  function draw(ctx, key, x, y, facing, scale, bobY) {
+  function draw(ctx, key, x, y, facing, scale, bobY, readable = false) {
     const nomad = /^nomad_([^_]+)_(\w+)$/.exec(key);
     if (nomad) {
-      drawNomad(ctx, nomad[1], nomad[2], x, y, facing, scale || 1, bobY || 0);
+      drawNomad(ctx, nomad[1], nomad[2], x, y, facing, scale || 1, bobY || 0, readable);
       return;
     }
     if (drawIllustratedSprite(ctx, key, x, y, facing, scale || 1, bobY || 0)) return;

@@ -4,7 +4,7 @@
 window.K8 = window.K8 || {};
 
 K8.PlayerRenderer = (function () {
-  const gait = ['walk1', 'ready', 'walk2', 'ready'];
+  const PLAYER_SCALE = 1.15;
   function renderWeapon(ctx, id, x, y, facing, progress, mounted, reach) {
     const release = progress < 0.54;
     ctx.save();
@@ -113,9 +113,10 @@ K8.PlayerRenderer = (function () {
     const attackProgress = attacking ? 1 - player.swingTimer / (player.swingDuration || 0.22) : 0;
     const facing = attacking ? player.swingDir || player.dir : player.dir;
     // O ciclo segue a distância percorrida, sem reiniciar quando o relógio muda.
-    const gaitPhase = Math.floor((player.walkDistance || 0) / 6) % 4;
-    const runFrame = Math.floor((player.walkDistance || 0) / 9) % 2 === 0 ? 'run1' : 'run2';
-    const bob = moving && stepFrame !== 'idle' && (!illustrated || player.mounted) ? -1 : 0;
+    const distance = player.walkDistance || 0;
+    const step = Math.floor(distance / 9) % 2 === 0 ? 'walk1' : 'walk2';
+    const runFrame = step === 'walk1' ? 'run1' : 'run2';
+    const bob = moving && !player.jumping ? -Math.round(Math.sin(distance * Math.PI / 9) ** 2) : 0;
     const saddleOffset = illustrated ? -10 : -7;
     let heroFrame = stepFrame;
     if (illustrated) {
@@ -124,7 +125,7 @@ K8.PlayerRenderer = (function () {
       else if (player.specialPoseTimer > 0) heroFrame = 'attack';
       else if (player.jumping) heroFrame = 'jump';
       else if (player.dashTimer > 0 || sprinting) heroFrame = runFrame;
-      else if (moving) heroFrame = gait[gaitPhase];
+      else if (moving) heroFrame = step;
       else heroFrame = 'ready';
     }
     // Poeira 8-bit nos pes / cascos ao correr ou cavalgar
@@ -161,7 +162,7 @@ K8.PlayerRenderer = (function () {
     }
 
     ctx.save();
-    if (hitFlash) ctx.globalAlpha *= 0.68;
+    if (hitFlash) ctx.globalAlpha *= 0.86;
     if (player.halved) {
       // Sem metade do corpo, deitado se arrastando no chao!
       const crawlBob = moving ? Math.round(Math.sin(tick * 10) * 1) : 0;
@@ -171,7 +172,7 @@ K8.PlayerRenderer = (function () {
       ctx.beginPath();
       ctx.rect(-24, -26, 48, 22);
       ctx.clip();
-      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, 1, 0);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, PLAYER_SCALE, 0, true);
       // Corte sangrento na cintura
       ctx.fillStyle = '#dc2626';
       ctx.fillRect(-5, -6, 10, 3);
@@ -181,7 +182,7 @@ K8.PlayerRenderer = (function () {
       // Personagem deitado voando para cima / caindo atordoado
       ctx.translate(sx, sy - 10);
       ctx.rotate((-Math.PI / 2) * facing);
-      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, 1, 0);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, PLAYER_SCALE, 0, true);
     } else if (player.mounted) {
       const hKey = moving && Math.floor(tick * 12) % 2 === 0 ? 'horse_gallop' : 'horse_idle';
       K8.Sprites.draw(ctx, hKey, sx, sy, facing, 1, bob);
@@ -190,9 +191,9 @@ K8.PlayerRenderer = (function () {
       ctx.fillRect(sx - 5, sy - 12 + bob, 10, 4);
       ctx.fillStyle = player.char.palette.trim;
       ctx.fillRect(sx - 5, sy - 9 + bob, 10, 1);
-      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'mounted' : 'idle'), sx - facing * 2, sy + saddleOffset, facing, 1, bob);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'mounted' : 'idle'), sx - facing * 2, sy + saddleOffset, facing, PLAYER_SCALE, bob, true);
     } else {
-      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + heroFrame, sx, sy, facing, 1, attacking ? 0 : bob);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + heroFrame, sx, sy, facing, PLAYER_SCALE, attacking ? 0 : bob, true);
     }
     ctx.restore();
 
@@ -206,7 +207,7 @@ K8.PlayerRenderer = (function () {
       }
     }
 
-    const yOff = player.mounted ? saddleOffset + bob : 0;
+    const yOff = (player.mounted ? saddleOffset : 0) + bob - 2;
     const kitId = player.cls.characters?.[0].id;
     if (kitId && !stunned && !player.halved) {
       renderHeldEquipment(ctx, kitId, sx, sy + yOff, facing, attacking ? attackProgress : null);
