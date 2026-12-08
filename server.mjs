@@ -16,6 +16,12 @@ const types = {
 };
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
+function localAddresses() {
+  return Object.values(networkInterfaces()).flat()
+    .filter((address) => address.family === 'IPv4' && !address.internal)
+    .map((address) => address.address);
+}
+
 function send(res, status, data) {
   res.writeHead(status, { ...headers, 'Content-Type': 'application/json' });
   res.end(JSON.stringify(data));
@@ -52,11 +58,14 @@ async function api(req, res, url) {
     do { code = randomBytes(3).toString('hex').toUpperCase(); } while (rooms.has(code));
     const host = createClient();
     rooms.set(code, { host, guest: null, active: false, touched: Date.now() });
-    return send(res, 201, { code, token: host.token });
+    const onLoopback = req.socket.localAddress === '127.0.0.1';
+    const lan = onLoopback ? localAddresses()[0] : null;
+    const inviteOrigin = lan ? `http://${lan}:${server.address().port}` : null;
+    return send(res, 201, { code, token: host.token, inviteOrigin });
   }
   const code = url.searchParams.get('code')?.toUpperCase();
   const room = rooms.get(code);
-  if (!room) return send(res, 404, { error: 'Sala não encontrada.' });
+  if (!room) return send(res, 404, { error: 'Sala não encontrada neste servidor. Abra o link de convite do anfitrião.' });
   room.touched = Date.now();
   if (req.method === 'POST' && url.pathname === '/coop/join') {
     if (room.guest || room.active) return send(res, 409, { error: 'A sala está cheia ou em combate.' });
@@ -169,11 +178,7 @@ server.on('listening', () => {
   const actualPort = server.address().port;
   const address = `http://127.0.0.1:${actualPort}`;
   console.log(`Jogão cooperativo: ${address}`);
-  for (const addresses of Object.values(networkInterfaces())) {
-    for (const address of addresses) {
-      if (address.family === 'IPv4' && !address.internal) console.log(`Na rede: http://${address.address}:${actualPort}`);
-    }
-  }
+  for (const address of localAddresses()) console.log(`Na rede: http://${address}:${actualPort}`);
   openLocalPage(address);
 });
 

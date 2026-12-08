@@ -51,6 +51,7 @@ K8.Coop = (function () {
     ultimatePressed = false;
     escapeClicks = 0;
     document.getElementById('coopLeave').hidden = true;
+    document.getElementById('coopInvite').hidden = true;
     drawStatus(message);
   }
 
@@ -58,6 +59,12 @@ K8.Coop = (function () {
     const source = new EventSource('/coop/events?code=' + data.code + '&token=' + data.token);
     room = { ...data, role, source };
     document.getElementById('coopLeave').hidden = false;
+    if (role === 'host') {
+      const invite = new URL('/', data.inviteOrigin || location.origin);
+      invite.searchParams.set('sala', data.code);
+      document.getElementById('coopInviteLink').value = invite.href;
+      document.getElementById('coopInvite').hidden = false;
+    }
     drawStatus('Sala ' + data.code + ' · ' + (role === 'host' ? 'aguardando convidado' : 'aguardando o anfitrião escolher o chefe'));
     source.addEventListener('guest', (event) => {
       const player = JSON.parse(event.data);
@@ -133,6 +140,7 @@ K8.Coop = (function () {
     const form = document.getElementById('coopJoin');
     const create = document.getElementById('coopCreate');
     const select = document.getElementById('coopHero');
+    const codeInput = document.getElementById('coopCode');
     for (const cls of K8.CharacterRegistry.getAllClasses()) {
       const hero = cls.characters[0];
       select.add(new Option(hero.name + ' · ' + cls.name, hero.id));
@@ -142,6 +150,19 @@ K8.Coop = (function () {
       if (location.protocol === 'file:') drawStatus('Abra o Jogão pelo servidor cooperativo para criar ou entrar em uma sala.');
     };
     document.getElementById('coopClose').onclick = () => dialog.close();
+    document.getElementById('coopCopyInvite').onclick = async () => {
+      const link = document.getElementById('coopInviteLink');
+      try {
+        if (!navigator.clipboard?.writeText) throw Error();
+        await navigator.clipboard.writeText(link.value);
+        document.getElementById('coopMessage').textContent = 'Convite copiado.';
+      } catch {
+        link.focus();
+        link.select();
+        const copied = document.execCommand('copy');
+        document.getElementById('coopMessage').textContent = copied ? 'Convite copiado.' : 'Copie o link selecionado com Ctrl+C.';
+      }
+    };
     document.getElementById('coopLeave').onclick = () => {
       request('leave').catch(() => {});
       leave();
@@ -150,7 +171,7 @@ K8.Coop = (function () {
     create.onclick = async () => {
       if (room || location.protocol === 'file:') return;
       create.disabled = true;
-      try { connect(await request('create'), 'host'); dialog.close(); }
+      try { connect(await request('create'), 'host'); }
       catch (error) { drawStatus(error.message); }
       finally { create.disabled = false; }
     };
@@ -160,7 +181,7 @@ K8.Coop = (function () {
       const button = form.querySelector('button');
       button.disabled = true;
       try {
-        const code = document.getElementById('coopCode').value.trim().toUpperCase();
+        const code = codeInput.value.trim().toUpperCase();
         connect(await request('join', { hero: select.value }, { code }), 'guest');
         dialog.close();
       } catch (error) { drawStatus(error.message); }
@@ -188,6 +209,11 @@ K8.Coop = (function () {
     });
     window.addEventListener('blur', () => { buttons.clear(); ultimatePressed = false; escapeClicks = 0; sendInput(); });
     setInterval(sendInput, 100);
+    const inviteCode = new URLSearchParams(location.search).get('sala');
+    if (inviteCode && /^[a-f0-9]{6}$/i.test(inviteCode)) {
+      codeInput.value = inviteCode.toUpperCase();
+      dialog.showModal();
+    }
   }
 
   function publish(game, ui, now) {
