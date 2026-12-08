@@ -120,14 +120,30 @@
     <button class="btn" id="btnMute">SOM: LIGADO [M]</button>
     <button class="btn btn-crt" id="btnCrt">CRT: DESLIGADO [C]</button>
     <button class="btn" id="btnSettings">CONFIGS [O]</button>
+    <button class="btn" id="btnCoop">COOP ONLINE</button>
+    <span id="coopStatus" aria-live="polite"></span>
     <button class="btn btn-boss" id="btnBoss">INVOCAR BOSS TESTE [B]</button>
     <button class="btn" id="btnPennywise" style="color:#fca5a5;border-color:#dc2626;">INVOCAR PENNYWISE [P]</button>
     <span>A/D Mover • Shift Correr • E/S Construir • Espaço/J Atacar • Q Especial • R Ultimate • F Diálogo</span>
   </div>
 
+  <dialog id="coopDialog" style="background:#171c24;color:#f4e3bf;border:1px solid #9a815c;border-radius:8px;padding:20px;max-width:min(400px,90vw)">
+    <h2 style="margin:0 0 12px">Cooperativo</h2>
+    <p id="coopMessage" role="status">Duas pessoas, um chefe.</p>
+    <button type="button" class="btn" id="coopCreate">Criar sala</button>
+    <form id="coopJoin" style="display:grid;gap:8px;margin:15px 0">
+      <label>Código <input id="coopCode" required maxlength="6" pattern="[A-Fa-f0-9]{6}" autocomplete="off" style="width:8em;text-transform:uppercase"></label>
+      <label>Herói <select id="coopHero"></select></label>
+      <button class="btn">Entrar na sala</button>
+    </form>
+    <button type="button" class="btn" id="coopLeave" hidden>Sair da sala</button>
+    <button type="button" class="btn" id="coopClose">Fechar</button>
+  </dialog>
+
   <!-- Core Base & Eventos -->
   <script src="src/core/config.js"></script>
   <script src="src/core/events.js"></script>
+  <script src="src/core/coop.js"></script>
 
   <!-- Dados Separados dos Personagens (Visual: Nicolas | Lore: Pedro) -->
   <script src="src/visuals/character_visuals.js"></script>

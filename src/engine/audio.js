@@ -20,12 +20,34 @@ K8.Audio = (function () {
   const wildlifeRadius = 195;
   let wildlifeCooldown = 0;
   let activeWildlife = null;
+  let menuMusic = null;
+  let menuMusicActive = false;
   let bossMusic = null;
   let bossMusicActive = false;
   let pennywiseTheme = null;
   let pennywiseThemeActive = false;
   let pennywiseChaseClip = null;
   let pennywiseBiteClip = null;
+
+  function syncMenuMusic() {
+    if (!menuMusicActive || muted || !musicEnabled) {
+      menuMusic?.pause();
+      return;
+    }
+    if (!window.Audio) return;
+    if (!menuMusic) {
+      menuMusic = new window.Audio('src/engine/audio/menu-theme.mp3');
+      menuMusic.loop = true;
+      menuMusic.volume = 0.24;
+    }
+    if (menuMusic.paused) menuMusic.play().catch(() => {});
+  }
+
+  function setMenuMusicActive(active) {
+    if (menuMusicActive === active) return;
+    menuMusicActive = active;
+    syncMenuMusic();
+  }
 
   function syncPennywiseTheme() {
     if (!pennywiseTheme) return;
@@ -429,7 +451,7 @@ K8.Audio = (function () {
   function startMusic() {
     if (musicTimer) return;
     musicTimer = setInterval(() => {
-      if (muted || !musicEnabled || bossMusicActive || pennywiseThemeActive || marioMode || !ctx || ctx.state !== 'running') return;
+      if (muted || !musicEnabled || menuMusicActive || bossMusicActive || pennywiseThemeActive || marioMode || !ctx || ctx.state !== 'running') return;
       const arr = currentMood === 'night' ? NIGHT_MELODY : DAY_MELODY;
       const freq = arr[stepIndex % arr.length];
       stepIndex++;
@@ -440,7 +462,11 @@ K8.Audio = (function () {
   }
 
   return {
-    unlock: ensureCtx,
+    unlock() {
+      const audioContext = ensureCtx();
+      syncMenuMusic();
+      return audioContext;
+    },
     play(name) {
       ensureCtx();
       if (sfx[name]) sfx[name]();
@@ -449,6 +475,7 @@ K8.Audio = (function () {
       currentMood = mood;
     },
     startMusic,
+    setMenuMusicActive,
     startMarioMusic,
     stopMarioMusic,
     playBossMusic,
@@ -468,6 +495,7 @@ K8.Audio = (function () {
       }
       syncBossMusic();
       syncPennywiseTheme();
+      syncMenuMusic();
       return muted;
     },
     isMuted() {
@@ -477,6 +505,7 @@ K8.Audio = (function () {
       musicEnabled = !musicEnabled;
       syncBossMusic();
       syncPennywiseTheme();
+      syncMenuMusic();
       return musicEnabled;
     },
     isMusicEnabled() {

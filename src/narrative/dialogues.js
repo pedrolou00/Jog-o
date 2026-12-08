@@ -227,6 +227,8 @@ K8.Dialogues = (function () {
     playCommanderVoice: (name) => playClip('commander/' + name + '.mp3', 0.92),
     playPennywiseVoice: (name, onEnd) => playClip('pennywise/' + name + '.mp3', 0.95, onEnd),
     playIsaacIntro: (onEnd) => playClip('isaac/intro.m4a', 0.95, onEnd),
+    playIsaacWhistle: (onEnd) => playClip('isaac/whistle.mp3', 0.9, onEnd),
+    getIsaacIntroTime: () => clips.get('isaac/intro.m4a')?.currentTime || 0,
     stopIsaacIntro() {
       const clip = clips.get('isaac/intro.m4a');
       if (clip) {

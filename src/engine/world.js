@@ -315,6 +315,43 @@ function drawArenaBackdrop(ctx, world, tick, ground) {
   }
   if (arena.id === 'isaac') {
     drawConstruction(ctx, 3, x, ground);
+    const gateX = Math.round(arena.gateX - world.cameraX);
+    const gateTop = ground - 52;
+    const openness = world.boss?.gateOpen ?? 1;
+    const rattle = world.boss?.gateRattle ?? 0;
+    ctx.fillStyle = '#29232a';
+    ctx.fillRect(gateX - 27, gateTop, 54, 52);
+    ctx.fillStyle = '#131117';
+    ctx.fillRect(gateX - 21, gateTop + 5, 42, 47);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(gateX - 21, gateTop + 5, 42, 47);
+    ctx.clip();
+    for (const side of [-1, 1]) {
+      const slide = Math.round(openness * 23);
+      const left = gateX + (side < 0 ? -21 : 0) + side * slide + rattle;
+      ctx.fillStyle = '#484044';
+      ctx.fillRect(left, gateTop + 6, 21, 46);
+      ctx.fillStyle = '#312d33';
+      for (let bar = 0; bar < 21; bar += 4) ctx.fillRect(left + bar, gateTop + 8, 1, 43);
+      ctx.fillStyle = '#7c4e3a';
+      ctx.fillRect(left, gateTop + 12, 21, 3);
+      ctx.fillRect(left, gateTop + 37, 21, 4);
+      for (let i = 0; i < 11; i++) {
+        ctx.fillStyle = i % 2 ? '#885041' : '#a06343';
+        ctx.fillRect(left + (i * 13 + 4) % 19, gateTop + 10 + (i * 17) % 39, 2 + i % 2, 1);
+      }
+      ctx.fillStyle = '#a38a73';
+      ctx.fillRect(left + 9, gateTop + 30, 3, 4);
+    }
+    ctx.restore();
+    for (const side of [-1, 1]) {
+      const pillar = gateX + side * 23;
+      ctx.fillStyle = '#514348';
+      ctx.fillRect(pillar - 2, gateTop + 1, 5, 51);
+      ctx.fillStyle = '#8a6955';
+      ctx.fillRect(pillar - 2, gateTop + 2, 2, 48);
+    }
     for (const side of [-1, 1]) {
       const pole = x + side * 29;
       ctx.fillStyle = '#51362b';
