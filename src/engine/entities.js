@@ -31,6 +31,8 @@ K8.Player = function (cls, charDef) {
 
   this.atkCd = 0;
   this.specCd = 0;
+  this.ultCd = 0;
+  this.ultFx = 0;
   this.invuln = 0;
   this.swingTimer = 0;
   this.swingDuration = 0;
@@ -38,11 +40,13 @@ K8.Player = function (cls, charDef) {
   this.specialDir = 1;
   this.kaelShots = [];
   this.walkDistance = 0;
+  this.archerGait = this.char.id === 'kael' ? { phase: 0, pace: 0, running: 0 } : null;
   this.specialPoseTimer = 0;
   this.shieldTimer = 0; // Bram special
   this.frenzyTimer = 0; // Kira special
   this.dashTimer = 0;   // Theron special
   this.dashHits = new Set();
+  this.ultimateDash = null;
 };
 
 K8.Player.prototype.launchUp = function (vy, stunDur, pushX) {
@@ -52,6 +56,7 @@ K8.Player.prototype.launchUp = function (vy, stunDur, pushX) {
   this.vx = pushX || 0;
   this.knockupActive = true;
   this.dashTimer = 0;
+  this.ultimateDash = null;
   this.swingTimer = 0;
 };
 
@@ -62,6 +67,8 @@ K8.Player.prototype.update = function (dt, input, world) {
 
   if (this.atkCd > 0) this.atkCd -= dt;
   if (this.specCd > 0) this.specCd -= dt;
+  if (this.ultCd > 0) this.ultCd -= dt;
+  if (this.ultFx > 0) this.ultFx -= dt;
   if (this.invuln > 0) this.invuln -= dt;
   if (this.swingTimer > 0) this.swingTimer -= dt;
   if (this.specialPoseTimer > 0) this.specialPoseTimer -= dt;
@@ -104,7 +111,7 @@ K8.Player.prototype.update = function (dt, input, world) {
   }
 
   // Regeneracao passiva leve perto da fogueira de dia
-  if (!world.isNight && Math.abs(this.x - world.base.x) < 70 && this.hp < this.maxHp) {
+  if (!world.bossArena && !world.isNight && Math.abs(this.x - world.base.x) < 70 && this.hp < this.maxHp) {
     this.hp = Math.min(this.maxHp, this.hp + dt * 4);
   }
 
@@ -114,7 +121,7 @@ K8.Player.prototype.update = function (dt, input, world) {
   if (input.right) move += 1;
   if (move !== 0) this.dir = move;
 
-  const isSprinting = input.sprint && move !== 0 && this.stamina > 2;
+  const isSprinting = Boolean(input.sprint) && move !== 0 && this.stamina > 2;
   if (isSprinting) {
     this.stamina = Math.max(0, this.stamina - dt * 28);
   } else {
@@ -133,18 +140,34 @@ K8.Player.prototype.update = function (dt, input, world) {
 
   const dashStart = this.x;
   const dashing = !this.halved && this.dashTimer > 0;
+  const ultimateDash = dashing ? this.ultimateDash : null;
   if (dashing) {
     this.dashTimer -= dt;
-    this.vx = this.dir * 290;
+    if (ultimateDash) this.dir = ultimateDash.direction;
+    this.vx = this.dir * (ultimateDash ? 440 : 290);
   } else {
     this.vx = move * spd;
   }
 
   this.x += this.vx * dt;
-  this.x = Math.max(80, Math.min(K8.CONFIG.WORLD_WIDTH - 80, this.x));
-  this.walkDistance = (this.walkDistance + Math.abs(this.x - dashStart)) % 144;
+  const minX = world.bossArena?.minX ?? 80;
+  const maxX = world.bossArena?.maxX ?? K8.CONFIG.WORLD_WIDTH - 80;
+  this.x = Math.max(minX, Math.min(maxX, this.x));
+  const distance = Math.abs(this.x - dashStart);
+  this.walkDistance = (this.walkDistance + distance) % 144;
+  if (this.archerGait) {
+    const gait = this.archerGait;
+    const walking = distance > 0;
+    gait.pace += (Number(walking) - gait.pace) * (1 - Math.exp(-dt * 18));
+    gait.running += (Number(walking && isSprinting) - gait.running) * (1 - Math.exp(-dt * 14));
+    gait.phase = (gait.phase + distance / (48 + 16 * gait.running)) % 1;
+  }
   this.y = GY;
-  if (dashing) this.damageNearbyMelee(world, this.char.damage * 1.4, 34, 65, true, this.dashHits, dashStart);
+  if (dashing) {
+    this.damageNearbyMelee(world, this.char.damage * (ultimateDash ? 5 : 1.4), ultimateDash ? 42 : 34,
+      ultimateDash ? 120 : 65, true, this.dashHits, dashStart, Boolean(ultimateDash));
+  }
+  if (this.dashTimer <= 0) this.ultimateDash = null;
 
   if (this.kaelShots.length) {
     this.kaelShots = this.kaelShots.filter((shot) => {
@@ -164,14 +187,17 @@ K8.Player.prototype.update = function (dt, input, world) {
     world.spawnParticles(this.x - this.dir * 5, GY - 1, '#a8a29e', 1, 22);
   }
 
+  if (input.ultimatePressed && !this.halved && this.performUltimate(world)) return;
+  if (this.ultFx > 0.43 || this.ultimateDash) return;
+
   // Ataque primario (J / Espaco / Clique Esq) - funciona mesmo sem metade do corpo
   if (input.attack && this.atkCd <= 0) {
     this.performAttack(world);
     if (this.halved) this.atkCd *= 1.35;
   }
 
-  // Habilidade especial da classe/personagem (K / Clique Dir)
-  if (input.special && this.specCd <= 0) {
+  // Habilidade especial da classe/personagem (Q / Clique Dir)
+  if (input.special && this.specCd <= 0 && !this.ultimateDash) {
     this.performSpecial(world);
     if (this.halved) this.specCd *= 1.35;
   }
@@ -183,7 +209,7 @@ K8.enemyHitbox = function (enemy) {
   return { halfWidth: 9, height: 17 };
 };
 
-K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, hitPortal, swingHits, originX = this.x) {
+K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, hitPortal, swingHits, originX = this.x, ultimate = false) {
   const minX = Math.min(this.x, originX) - (this.dir > 0 ? 10 : reach);
   const maxX = Math.max(this.x, originX) + (this.dir > 0 ? reach : 10);
   const overlaps = (target, halfWidth) => target.x + halfWidth >= minX && target.x - halfWidth <= maxX;
@@ -193,7 +219,7 @@ K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, 
 
   world.enemies.forEach((e) => {
     if (e.hp > 0 && overlaps(e, K8.enemyHitbox(e).halfWidth) && Math.abs(e.y - this.y) < 35 && canHit(e)) {
-      if (e.hitBySwing <= 0) {
+      if (ultimate || e.hitBySwing <= 0) {
         e.hp -= damage;
         e.vx = this.dir * knockback;
         e.hitBySwing = 0.14;
@@ -208,7 +234,7 @@ K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, 
   if (hitPortal) {
     world.portals.forEach((pt) => {
       if (!pt.destroyed && overlaps(pt, 18) && canHit(pt)) {
-        if (!(pt.hitCool > 0)) {
+        if (ultimate || !(pt.hitCool > 0)) {
           pt.hitCool = 0.18;
           world.damagePortal(pt, damage);
           swingHits?.add(pt);
@@ -219,7 +245,7 @@ K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, 
 
   if (world.boss && world.boss.hp > 0) {
     const b = world.boss;
-    if (overlaps(b, b.tankMode ? 28 : 13) && !(b.hitCool > 0) && canHit(b) && b.takeDamage(damage, world)) {
+    if (overlaps(b, b.tankMode ? 28 : 13) && (ultimate || !(b.hitCool > 0)) && canHit(b) && b.takeDamage(damage, world)) {
       swingHits?.add(b);
       b.vx = this.dir * (knockback * 0.35);
       b.hitCool = 0.16;
@@ -436,6 +462,58 @@ K8.Player.prototype.performSpecial = function (world) {
       }
     });
   }
+};
+
+K8.Player.prototype.performUltimate = function (world) {
+  const ultimate = this.char.ultimate;
+  if (!ultimate || this.ultCd > 0) return false;
+  const { x, y, dir, char } = this;
+  this.ultCd = ultimate.cooldown;
+  this.ultFx = 0.85;
+  this.specialPoseTimer = 0.42;
+  this.specialDir = dir;
+  this.swingTimer = 0;
+  K8.Audio.play('special');
+  world.addText(x, y - 60, ultimate.name.toUpperCase(), char.palette.trim);
+  world.spawnParticles(x, y - 12, char.palette.trim, 26, 110);
+  world.shake = Math.max(world.shake || 0, 0.28);
+
+  if (char.id === 'ignis') {
+    for (let i = 0; i < 7; i++) {
+      world.projectiles.push({
+        fromPlayer: true, kind: 'meteor', x: x + dir * (28 + 49 * i), y: 130 - i * 12,
+        vx: dir * 20, vy: 290, damage: 82, aoe: 52, life: 1.5,
+      });
+    }
+  } else if (char.id === 'kael') {
+    const arrow = {
+      fromPlayer: true, kind: 'arrow', x: x + dir * 8, y: y - 9, vx: dir * 475,
+      vy: 0, damage: 145, pierce: 8, life: 1.55, ultimate: true,
+    };
+    if (!this.mounted && K8.Sprites.hasKaelArt()) {
+      this.kaelShots.push({ delay: this.specialPoseTimer / 2, originX: x, bowSound: true, arrows: [arrow] });
+    } else {
+      K8.Audio.play('bow');
+      world.projectiles.push(arrow);
+    }
+  } else if (char.id === 'theron') {
+    this.damageNearbyMelee(world, 155, 95, 190, true, new Set(), x - dir * 95, true);
+    this.invuln = Math.max(this.invuln, 0.5);
+  } else if (char.id === 'bram') {
+    this.shieldTimer = Math.max(this.shieldTimer, 7);
+    this.damageNearbyMelee(world, 85, 70, 225, true, new Set(), x - dir * 70, true);
+    for (const wall of world.walls) {
+      if (wall.level > 0 && wall.hp > 0 && Math.abs(wall.x - x) <= 150) {
+        wall.hp = Math.min(wall.maxHp, wall.hp + 100);
+      }
+    }
+  } else if (char.id === 'assassino') {
+    this.dashTimer = 0.48;
+    this.ultimateDash = { direction: dir };
+    this.dashHits.clear();
+    this.invuln = Math.max(this.invuln, 0.55);
+  }
+  return true;
 };
 
 K8.Player.prototype.render = function (ctx, world, tick) {
@@ -1504,6 +1582,97 @@ K8.PennywiseBoss.prototype.startGiantChase = function (world, withVoice = true) 
   if (withVoice) world.addText(this.x, this.y - 54, 'EU VOU TE COMER!', '#ef4444');
 };
 
+K8.IsaacNiganBoss = function (x) {
+  this.name = 'Isaac Nigan';
+  this.x = x;
+  this.y = K8.CONFIG.GROUND_Y;
+  this.dir = -1;
+  this.hp = this.maxHp = 520;
+  this.vx = 0;
+  this.hitFlash = 0;
+  this.hitCool = 0;
+  this.introTimer = 70;
+  this.cooldown = 0.45;
+  this.elapsed = 0;
+  this.attack = null;
+  this.combo = 0;
+  this.walking = false;
+};
+
+K8.IsaacNiganBoss.prototype.beginTankPhase = function () {};
+
+K8.IsaacNiganBoss.prototype.takeDamage = function (damage) {
+  if (this.hp <= 0 || this.introTimer > 0) return false;
+  this.hp = Math.max(0, this.hp - damage);
+  this.hitFlash = 0.12;
+  return true;
+};
+
+K8.IsaacNiganBoss.prototype.update = function (dt, world, player) {
+  this.elapsed += dt;
+  this.hitFlash = Math.max(0, this.hitFlash - dt);
+  this.hitCool = Math.max(0, this.hitCool - dt);
+  if (this.introTimer > 0) {
+    this.introTimer = Math.max(0, this.introTimer - dt);
+    return;
+  }
+  this.cooldown = Math.max(0, this.cooldown - dt);
+  const distance = player.x - this.x;
+  const enraged = this.hp < this.maxHp / 2;
+  this.walking = false;
+  this.x += this.vx * dt;
+  this.vx *= Math.pow(0.035, dt);
+  if (this.attack) {
+    const attack = this.attack;
+    attack.elapsed += dt;
+    if (!attack.landed && attack.elapsed >= attack.windup) {
+      attack.landed = true;
+      const reach = attack.heavy ? 66 : 39;
+      const offset = (player.x - this.x) * this.dir;
+      if (attack.heavy) world.shake = Math.max(world.shake, 0.32);
+      world.spawnParticles(this.x + this.dir * (attack.heavy ? 28 : 18), this.y - 4, '#c39463', attack.heavy ? 15 : 7, 80);
+      K8.Audio.play(attack.heavy ? 'hammer' : 'slash');
+      if (offset >= -9 && offset <= reach && Math.abs(player.y - this.y) < 25 &&
+          player.invuln <= 0 && player.shieldTimer <= 0) {
+        player.hp = Math.max(0, player.hp - (attack.heavy ? 34 : 21));
+        player.invuln = 0.65;
+        player.knockbackTimer = 0.18;
+        player.vx = this.dir * (attack.heavy ? 140 : 100);
+        K8.Audio.play('playerHit');
+      }
+    }
+    if (attack.elapsed >= attack.windup + (attack.heavy ? 0.42 : 0.26)) {
+      this.attack = null;
+      this.cooldown = enraged ? 0.38 : 0.64;
+    }
+    return;
+  }
+  this.dir = Math.sign(distance) || this.dir;
+  const heavy = this.combo % 3 === 2;
+  if (Math.abs(distance) <= (heavy ? 59 : 33) && this.cooldown === 0) {
+    this.combo++;
+    this.attack = { elapsed: 0, windup: heavy ? 0.7 : 0.36, heavy, landed: false };
+    if (heavy) world.addText(this.x, this.y - 52, 'GOLPE PESADO!', '#f6c887');
+  } else if (Math.abs(distance) > 25) {
+    this.walking = true;
+    this.x += this.dir * (enraged ? 88 : 65) * dt;
+  }
+};
+
+K8.IsaacNiganBoss.prototype.render = function (ctx, world, tick) {
+  let frame = 1;
+  if (this.introTimer > 0) frame = 8 + Math.floor(this.elapsed * 1.6) % 4;
+  else if (this.attack) {
+    const { heavy, elapsed, windup } = this.attack;
+    if (elapsed < windup) frame = heavy ? (elapsed < windup * 0.5 ? 12 : 13) : 4;
+    else frame = heavy ? (elapsed < windup + 0.19 ? 14 : 15) : (elapsed < windup + 0.1 ? 5 : 6);
+  } else if (this.walking) frame = Math.floor(tick * 10) % 4;
+  ctx.save();
+  if (this.hitFlash > 0 && Math.floor(tick * 25) % 2 === 0) ctx.globalAlpha *= 0.7;
+  K8.Sprites.draw(ctx, 'boss_isaac_' + frame, Math.round(this.x - world.cameraX), this.y, this.dir, 1, 0);
+  ctx.restore();
+};
+
 K8.PennywiseBoss.prototype.beginTankPhase = function () {};
 
 K8.PennywiseBoss.prototype.takeDamage = function (amount, world) {
@@ -1523,7 +1692,7 @@ K8.PennywiseBoss.prototype.takeDamage = function (amount, world) {
       world.spawnParticles(this.x, this.y - 6, '#ef4444', 28, 130);
       world.addText(this.x, this.y - 48, 'HORA DO PESADELO!', '#ef4444');
     }
-    if (K8.Game && K8.Game.startPennywiseDream) K8.Game.startPennywiseDream();
+    if (!world?.bossArena) K8.Game?.startPennywiseDream?.();
   }
   return true;
 };

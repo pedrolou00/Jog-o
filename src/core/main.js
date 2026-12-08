@@ -36,6 +36,7 @@ K8.Game = (function () {
     sprint: false,
     attack: false,
     special: false,
+    ultimatePressed: false,
     interactPressed: false,
   };
   let mouseDownLeft = false;
@@ -50,36 +51,37 @@ K8.Game = (function () {
     bannerTimer = dur || 3.0;
   }
 
-  function spawnTestBoss() {
+  function spawnTestBoss(portalOverride) {
     if (state !== 'play' || !world || !player) return;
+    if (world.bossArena && !portalOverride) return;
     if (world.boss && world.boss.hp > 0) {
       world.addText(world.boss.x, world.boss.y - 38, 'O CHEFE JÁ ESTÁ EM CAMPO!', '#4ade80');
       return;
     }
     const activePortals = world.portals.filter((pt) => !pt.destroyed);
     const pool = activePortals.length ? activePortals : world.portals;
-    const chosenPortal = pool[Math.floor(Math.random() * pool.length)];
+    const chosenPortal = portalOverride || pool[Math.floor(Math.random() * pool.length)];
     const portalX = chosenPortal ? chosenPortal.x : (player.x > K8.CONFIG.CENTER_X ? 180 : K8.CONFIG.WORLD_WIDTH - 180);
     const towardCenter = portalX < K8.CONFIG.CENTER_X ? 1 : -1;
     const bx = Math.max(120, Math.min(K8.CONFIG.WORLD_WIDTH - 120, portalX + towardCenter * 38));
     world.boss = new K8.Boss(bx);
     world.boss.dir = towardCenter;
-    world.boss.introTimer = 30;
+    world.boss.introTimer = world.bossArena ? 0 : 30;
     // Desativa mobs e monstros enquanto o Comandante Careca estiver em campo
     world.enemies = [];
     // Exercito de 15 soldados na frente do Comandante (ele fica atras)
     world.soldiers = [];
     const shooterVariants = ['rifle_1', 'rifle_2', 'sniper', 'rifle_3'];
     const shieldVariants = ['shield_pistol', 'shield_baton', 'shield_advance', 'shield_brace'];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; !world.bossArena && i < 7; i++) {
       const sx = bx + towardCenter * (22 + i * 11);
       world.soldiers.push(new K8.Soldier('shooter', shooterVariants[i % shooterVariants.length], sx, towardCenter));
     }
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; !world.bossArena && i < 8; i++) {
       const sx = bx + towardCenter * (102 + i * 11);
       world.soldiers.push(new K8.Soldier('shield', shieldVariants[i % shieldVariants.length], sx, towardCenter));
     }
-    bossCutsceneElapsed = 0;
+    bossCutsceneElapsed = world.bossArena ? -1 : 0;
     bossCutsceneLine = 0;
     world.shake = 0.4;
     K8.Dialogues?.setBossFocus?.(true);
@@ -90,14 +92,15 @@ K8.Game = (function () {
     emitEvent('boss:spawned', { x: bx });
   }
 
-  function spawnPennywise() {
+  function spawnPennywise(position) {
     if (state !== 'play' || !world || !player) return;
+    if (world.bossArena && position == null) return;
     if (world.boss && world.boss.hp > 0) {
       world.addText(world.boss.x, world.boss.y - 38, 'JÁ EXISTE UM CHEFE EM CAMPO!', '#ef4444');
       return;
     }
     const spawnSide = player.x > K8.CONFIG.CENTER_X ? -1 : 1;
-    const bx = Math.max(140, Math.min(K8.CONFIG.WORLD_WIDTH - 140, player.x + spawnSide * 170));
+    const bx = Math.max(140, Math.min(K8.CONFIG.WORLD_WIDTH - 140, position ?? player.x + spawnSide * 170));
     world.enemies = [];
     world.soldiers = [];
     world.boss = new K8.PennywiseBoss(bx);
@@ -461,7 +464,7 @@ K8.Game = (function () {
     T.text(uiCtx, '[A/D ou ←/→] Mover   •   [ESPAÇO / W / ↑] Pular   •   Pise nos Goombas e desvie das Plantas!', UW / 2, 63, 13, '#e2e8f0', 'center', '700');
   }
 
-  function startNewGame(classIdxOverride) {
+  function startNewGame(classIdxOverride, arenaRegion = null) {
     bossCutsceneElapsed = -1;
     bossCutsceneLine = 0;
     dizzyWarpTimer = 0;
@@ -482,12 +485,13 @@ K8.Game = (function () {
     world = new K8.World(cls.id);
     player = new K8.Player(cls, ch);
 
-    world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X - 24));
-    world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X + 24));
-
-    for (let i = 0; i < 6; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      world.animals.push(new K8.Animal(i % 3 === 0 ? 'deer' : 'rabbit', K8.CONFIG.CENTER_X + side * (260 + i * 110)));
+    if (!arenaRegion) {
+      world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X - 24));
+      world.villagers.push(new K8.Villager('idle', K8.CONFIG.CENTER_X + 24));
+      for (let i = 0; i < 6; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        world.animals.push(new K8.Animal(i % 3 === 0 ? 'deer' : 'rabbit', K8.CONFIG.CENTER_X + side * (260 + i * 110)));
+      }
     }
 
     state = 'play';
@@ -495,8 +499,57 @@ K8.Game = (function () {
     K8.Audio.startMusic();
     K8.Audio.setMood('day');
     K8.Audio.play('dawn');
-    showBanner('DIA 1 — ACENDA A FOGUEIRA OU APERTE [B] PARA O BOSS TESTE!', 4.0);
+    if (!arenaRegion) showBanner('DIA 1 — ACENDA A FOGUEIRA OU APERTE [B] PARA O BOSS TESTE!', 4.0);
     emitEvent('game:started', { heroId: ch.id, classId: cls.id, day: 1 });
+  }
+
+  let selectedRegion = 1;
+
+  function openWorldMap() {
+    selectedRegion = 1;
+    state = 'map';
+    K8.Audio.play('select');
+  }
+
+  function enterRegion() {
+    const region = K8.UI.WorldMap.regions[selectedRegion];
+    if (region.id === 'campaign') {
+      startNewGame();
+      return;
+    }
+    startNewGame(undefined, region);
+    const west = region.id === 'commander';
+    const center = west ? 610 : K8.CONFIG.WORLD_WIDTH - 610;
+    const minX = center - 208;
+    const maxX = center + 208;
+    world.bossArena = { id: region.id, center, minX, maxX, title: region.name };
+    world.timeOfDay = west ? 0.53 : 0.75;
+    world.isNight = !west;
+    K8.Audio.setMood(world.isNight ? 'night' : 'day');
+    world.base.x = center;
+    world.shrine.x = world.stable.x = world.farm.x = -1000;
+    world.camps = [];
+    world.stands = [];
+    world.walls = [];
+    world.towers = [];
+    world.portals = [];
+    world.trees = world.trees.filter((tree) => !tree.towerSite);
+    world.buildingSites = [[center, 215]];
+    player.x = west ? maxX - 20 : minX + 20;
+    player.dir = west ? -1 : 1;
+    world.cameraX = center - W / 2;
+    if (west) spawnTestBoss({ x: minX - 18 });
+    else if (region.id === 'pennywise') spawnPennywise(maxX - 20);
+    else {
+      const boss = new K8.IsaacNiganBoss(maxX - 20);
+      world.boss = boss;
+      emitEvent('boss:spawned', { x: boss.x, boss: 'isaac' });
+      if (K8.Dialogues?.playIsaacIntro) K8.Dialogues.playIsaacIntro(() => { boss.introTimer = 0; });
+      else boss.introTimer = 0;
+      showBanner('ISAAC NIGAN · [F] PARA PULAR A FALA', 5.5);
+      return;
+    }
+    showBanner('DERROTE O CHEFE · ' + region.name.toUpperCase(), 3.5);
   }
 
   // Interface publica entregue ao menu do Nicolas (desacoplado da narrativa)
@@ -515,7 +568,7 @@ K8.Game = (function () {
       if (idx >= 0) selClassIdx = idx;
     },
     startGame() {
-      startNewGame();
+      openWorldMap();
     },
     openSettings() {
       if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleOpen();
@@ -523,7 +576,7 @@ K8.Game = (function () {
   };
 
   function getNearbyPrompt() {
-    if (!world || !player) return null;
+    if (!world || !player || world.bossArena) return null;
     const px = player.x;
 
     for (const c of world.camps) {
@@ -608,12 +661,13 @@ K8.Game = (function () {
     }
 
     for (const tw of world.towers) {
+      if (tw.level === 0 && tw.siteTree?.alive) continue;
       if (Math.abs(px - tw.x) < 22) {
         const tier = K8.TOWER_TIERS[tw.level];
         if (tier.cost > 0 && world.base.level >= tier.reqBase) {
           return {
             x: tw.x, y: Math.min(GY - 50, K8.constructionTop(12 + tw.level) - 9), cost: tier.cost,
-            label: 'Construir ' + K8.TOWER_TIERS[tw.level + 1].name,
+            label: (tw.level === 0 ? 'Construir ' : 'Melhorar para ') + K8.TOWER_TIERS[tw.level + 1].name,
             action: () => {
               tw.level++;
               K8.Audio.play('build');
@@ -669,7 +723,7 @@ K8.Game = (function () {
       if (tr.alive && !tr.marked && Math.abs(px - tr.x) < 18) {
         return {
           x: tr.x, y: GY - tr.h - 10, cost: 1,
-          label: 'Derrubar Árvore (+3 Moedas)',
+          label: tr.towerSite ? 'Marcar Árvore para Torre (+3 Moedas)' : 'Derrubar Árvore (+3 Moedas)',
           action: () => {
             tr.marked = true;
             K8.Audio.play('coinDrop');
@@ -833,7 +887,7 @@ K8.Game = (function () {
     if (K8.Dialogues) K8.Dialogues.update(dt);
 
     const prevNight = world.isNight;
-    world.timeOfDay += dt / K8.CONFIG.DAY_DURATION;
+    if (!world.bossArena) world.timeOfDay += dt / K8.CONFIG.DAY_DURATION;
     if (world.timeOfDay >= 1) {
       world.timeOfDay -= 1;
       world.day++;
@@ -877,7 +931,7 @@ K8.Game = (function () {
     }
 
     const clampCam = (cx) => Math.max(0, Math.min(K8.CONFIG.WORLD_WIDTH - W, cx));
-    const playerCam = clampCam(player.x - W / 2);
+    const playerCam = clampCam((world.bossArena?.center ?? player.x) - W / 2);
     if (inBossCutscene) {
       bossCutsceneElapsed += dt;
       if (bossCutsceneLine === 0 && bossCutsceneElapsed >= 0.3) {
@@ -921,7 +975,7 @@ K8.Game = (function () {
     }
 
     // Particulas ambientais na fogueira e santuario
-    if (Math.random() < dt * 8) {
+    if (!world.bossArena && Math.random() < dt * 8) {
       world.spawnParticles(world.base.x + (Math.random() - 0.5) * 8, GY - 10, Math.random() < 0.5 ? '#fde047' : '#fb923c', 1, 24);
     }
     if (world.shrine.cooldown <= 0 && Math.random() < dt * 4) {
@@ -945,7 +999,7 @@ K8.Game = (function () {
           for (let c = 0; c < 3; c++) {
             world.spawnCoin(tr.x + tr.fallDir * 14, GY - 12);
           }
-          world.addText(tr.x, GY - 22, '+3 MOEDAS', '#fde047');
+          world.addText(tr.x, GY - 22, tr.towerSite ? 'LOCAL DA TORRE LIBERADO · +3 MOEDAS' : '+3 MOEDAS', '#fde047');
           emitEvent('tree:chopped', { x: tr.x });
         }
       }
@@ -1013,7 +1067,7 @@ K8.Game = (function () {
       }
     });
 
-    if (world.portals.every((pt) => pt.destroyed)) {
+    if (!world.bossArena && world.portals.every((pt) => pt.destroyed)) {
       state = 'victory';
       if (K8.Audio && K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
       victoryRevealUntil = tick + 2.7;
@@ -1022,9 +1076,18 @@ K8.Game = (function () {
     }
 
     if (world.boss) {
+      if (world.bossArena?.id === 'isaac' && world.boss.introTimer > 0 && K8.Audio.isMuted()) {
+        world.boss.introTimer = 0;
+        K8.Dialogues?.stopIsaacIntro?.();
+      }
       world.boss.beginTankPhase(world);
       if (world.boss.hp > 0) {
         world.boss.update(dt, world, player);
+        if (world.bossArena) {
+          const { minX, maxX } = world.bossArena;
+          world.boss.x = Math.max(minX, Math.min(maxX, world.boss.x));
+          player.x = Math.max(minX, Math.min(maxX, player.x));
+        }
       } else {
         K8.Audio.play('bossDefeat');
         if (K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
@@ -1033,8 +1096,14 @@ K8.Game = (function () {
         world.spawnParticles(world.boss.x, GY - 16, '#4ade80', 30, 140);
         for (let i = 0; i < 15; i++) world.spawnCoin(world.boss.x, GY - 20);
         showBanner('BOSS TESTE DERROTADO! +15 MOEDAS!', 3.2);
-        emitEvent('boss:defeated', { day: world.day });
+        emitEvent('boss:defeated', { day: world.day, arena: world.bossArena?.id, boss: world.boss.name });
         world.boss = null;
+        if (world.bossArena) {
+          state = 'victory';
+          victoryRevealUntil = tick + 1.4;
+          showBanner('CHEFE DERROTADO!', 1.4);
+          return;
+        }
       }
     }
 
@@ -1187,6 +1256,9 @@ K8.Game = (function () {
       if (remove) world.projectiles.splice(i, 1);
     }
 
+    if (world.coinPickups.length) {
+      world.coinPickups = world.coinPickups.filter((coin) => tick - coin.tick < 0.63);
+    }
     for (let i = world.coins.length - 1; i >= 0; i--) {
       const c = world.coins[i];
       c.age += dt;
@@ -1202,6 +1274,7 @@ K8.Game = (function () {
       if (c.age > c.pickupDelay && Math.abs(c.x - player.x) < 18) {
         player.coins++;
         K8.Audio.play('coin');
+        world.coinPickups.push({ x: c.x, y: c.y - 4, tick });
         world.coins.splice(i, 1);
       }
     }
@@ -1271,7 +1344,7 @@ K8.Game = (function () {
     const y = Math.max(0, Math.min(H - viewHeight, GY - H * 0.81 / GAME_ZOOM));
     const scale = K8.CONFIG.UI_SCALE;
     ctx.drawImage(sceneCanvas, x * scale, y * scale, viewWidth * scale, viewHeight * scale, 0, 0, W, H);
-    K8.UI.HUD.renderWorldOverlays(uiCtx, world, player, getNearbyPrompt(), bannerText, bannerTimer, { x, y, zoom: GAME_ZOOM });
+    K8.UI.HUD.renderWorldOverlays(uiCtx, world, player, getNearbyPrompt(), bannerText, bannerTimer, { x, y, zoom: GAME_ZOOM }, tick);
     if (state === 'pause') K8.UI.Menu.renderPause(uiCtx);
   }
 
@@ -1284,11 +1357,12 @@ K8.Game = (function () {
     input.right = !!(keys['KeyD'] || keys['ArrowRight']);
     input.sprint = !!(keys['ShiftLeft'] || keys['ShiftRight']);
     input.attack = !!(keys['Space'] || keys['KeyJ'] || mouseDownLeft);
-    input.special = !!(keys['KeyK'] || mouseDownRight);
+    input.special = !!(keys['KeyQ'] || mouseDownRight);
 
     const settingsOpen = K8.UI && K8.UI.Settings && K8.UI.Settings.isOpen();
     if (state === 'play' && !settingsOpen) updatePlay(dt);
     else if (state === 'mario' && !settingsOpen) updateMario(dt);
+    input.ultimatePressed = false;
     if (state === 'play' && !settingsOpen) K8.Audio.updateWildlife(dt, world, player.x);
     else K8.Audio.stopWildlife();
 
@@ -1297,6 +1371,7 @@ K8.Game = (function () {
     const classes = K8.CharacterRegistry.getAllClasses();
     if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes);
     else if (state === 'select') K8.UI.Menu.renderSelect(ctx, uiCtx, tick, classes, selClassIdx);
+    else if (state === 'map') K8.UI.WorldMap.render(uiCtx, tick, selectedRegion, (classes[selClassIdx] || classes[0]).characters[0]);
     else if (state === 'mario') renderMario();
     else if (state === 'play' || state === 'pause') renderPlay();
     else if (state === 'victory') {
@@ -1372,8 +1447,17 @@ K8.Game = (function () {
           const index = Number(e.code.slice(5)) - 1;
           if (index < classes.length) menuActions.selectClass(index);
         } else if (e.code === 'Enter' || e.code === 'Space') {
-          startNewGame();
+          if (!e.repeat) openWorldMap();
         }
+        return;
+      }
+
+      if (state === 'map') {
+        const count = K8.UI.WorldMap.regions.length;
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') selectedRegion = (selectedRegion + count - 1) % count;
+        else if (e.code === 'ArrowRight' || e.code === 'KeyD') selectedRegion = (selectedRegion + 1) % count;
+        else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) enterRegion();
+        else if (e.code === 'Escape') state = 'select';
         return;
       }
 
@@ -1381,11 +1465,18 @@ K8.Game = (function () {
         if (e.code === 'KeyE' || e.code === 'KeyS' || e.code === 'ArrowDown') {
           input.interactPressed = true;
         } else if (e.code === 'KeyF' && K8.Dialogues) {
-          K8.Dialogues.advance();
-        } else if (e.code === 'KeyB') {
+          if (world.bossArena?.id === 'isaac' && world.boss?.introTimer > 0) {
+            world.boss.introTimer = 0;
+            K8.Dialogues.stopIsaacIntro();
+          } else {
+            K8.Dialogues.advance();
+          }
+        } else if (e.code === 'KeyB' && !world.bossArena) {
           spawnTestBoss();
-        } else if (e.code === 'KeyP') {
+        } else if (e.code === 'KeyP' && !world.bossArena) {
           spawnPennywise();
+        } else if (e.code === 'KeyR' && !e.repeat) {
+          input.ultimatePressed = true;
         } else if (e.code === 'Escape') {
           state = 'pause';
         }
@@ -1393,7 +1484,10 @@ K8.Game = (function () {
         if (e.code === 'Escape') state = 'play';
         else if (e.code === 'KeyR') state = 'select';
       } else if (state === 'victory' || state === 'gameover') {
-        if (e.code === 'Enter' || e.code === 'KeyR') state = 'select';
+        if ((e.code === 'Enter' || e.code === 'KeyR') && !e.repeat) {
+          if (world?.bossArena) openWorldMap();
+          else state = 'select';
+        }
       }
     });
 
@@ -1419,6 +1513,14 @@ K8.Game = (function () {
       }
       if (state === 'select') {
         K8.UI.Menu.handleSelectClick(mx, my, classes, menuActions);
+        return;
+      }
+      if (state === 'map') {
+        if (e.button !== 0) return;
+        const target = K8.UI.WorldMap.hitTest(mx, my);
+        if (target === 'back') state = 'select';
+        else if (target === 'enter') enterRegion();
+        else if (typeof target === 'number') selectedRegion = target;
         return;
       }
       if (state === 'play') {

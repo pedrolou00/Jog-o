@@ -5,6 +5,14 @@ window.K8 = window.K8 || {};
 
 K8.PlayerRenderer = (function () {
   const gait = ['walk1', 'ready', 'walk2', 'ready'];
+  const archerWalk = ['walk0', 'stride0', 'walk1', 'stride1', 'walk2', 'stride2', 'walk3', 'stride3'];
+
+  function bowFrame(progress) {
+    if (progress < 0.19) return 0;
+    if (progress < 0.50) return 1;
+    if (progress < 0.69) return 2;
+    return 3;
+  }
 
   function renderWeapon(ctx, id, x, y, facing, progress, mounted, reach) {
     const release = progress < 0.54;
@@ -76,6 +84,7 @@ K8.PlayerRenderer = (function () {
     const hitFlash = player.invuln > 0 && player.dashTimer <= 0 && Math.floor(tick * 20) % 2 === 0;
 
     const moving = Math.abs(player.vx) > 5;
+    if (moving && !stunned) world.renderGrassStep?.(ctx, sx, Math.sign(player.vx), player.walkDistance || 0);
     const sprinting = Math.abs(player.vx) > player.char.speed * (player.mounted ? 1.38 : 1) * 1.35;
     const stepFrame = moving ? K8.Sprites.walkFrame(tick, sprinting ? 16 : 12) : 'idle';
     const illustrated = K8.Sprites.hasHeroArt(player.char.id);
@@ -88,6 +97,8 @@ K8.PlayerRenderer = (function () {
     const gaitPhase = Math.floor((player.walkDistance || 0) / 6) % 4;
     const bob = moving && stepFrame !== 'idle' && (!illustrated || player.mounted) ? -1 : 0;
     const saddleOffset = illustrated ? -10 : -7;
+    let archerLean = 0;
+    let archerLift = 0;
     let heroFrame = stepFrame;
     if (illustrated) {
       if (player.mounted) heroFrame = 'mounted';
@@ -98,10 +109,18 @@ K8.PlayerRenderer = (function () {
       else heroFrame = 'ready';
     }
     if (animatedKael) {
-      if (volleyPose) heroFrame = 'volley' + Math.min(3, Math.floor((1 - player.specialPoseTimer / 0.42) * 4));
-      else if (attacking) heroFrame = 'shot' + Math.min(3, Math.floor(attackProgress * 4));
-      else if (moving) heroFrame = (sprinting ? 'run' : 'walk') + gaitPhase;
-      else heroFrame = 'walk0';
+      if (volleyPose) heroFrame = 'volley' + bowFrame(1 - player.specialPoseTimer / 0.42);
+      else if (attacking) heroFrame = 'shot' + bowFrame(attackProgress);
+      else {
+        const { phase, pace, running } = player.archerGait || { phase: 0, pace: 0, running: 0 };
+        const runningPose = moving && running > 0.55;
+        heroFrame = runningPose ? 'run' + Math.floor(phase * 4)
+          : moving ? archerWalk[Math.floor(phase * archerWalk.length)] : 'walk0';
+        const sway = Math.sin(phase * 2 * Math.PI);
+        const breathing = Math.sin(tick * 3.2) * 0.013;
+        archerLean = breathing * (1 - pace) + (0.035 + sway * 0.024 + running * 0.045) * pace;
+        archerLift = runningPose ? -1.2 * sway * sway : 0;
+      }
     }
 
     // Poeira 8-bit nos pes / cascos ao correr ou cavalgar
@@ -169,7 +188,14 @@ K8.PlayerRenderer = (function () {
       ctx.fillRect(sx - 5, sy - 9 + bob, 10, 1);
       K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + (illustrated ? 'mounted' : 'idle'), sx - facing * 2, sy + saddleOffset, facing, 1, bob);
     } else {
-      K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + heroFrame, sx, sy, facing, 1, attacking ? 0 : bob);
+      if (animatedKael) {
+        // Inclina o tronco em torno do apoio dos pés, sem deslocar a base.
+        ctx.translate(sx, sy);
+        ctx.transform(1, 0, -archerLean * facing, 1, 0, 0);
+        K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + heroFrame, 0, 0, facing, 1, archerLift);
+      } else {
+        K8.Sprites.draw(ctx, 'hero_' + player.char.id + '_' + heroFrame, sx, sy, facing, 1, attacking ? 0 : bob);
+      }
     }
     ctx.restore();
 
@@ -199,6 +225,19 @@ K8.PlayerRenderer = (function () {
     } else if (!illustrated && (aura === 'forest_quiver' || aura === 'kael') && Math.floor(tick * 5) % 5 === 0) {
       ctx.fillStyle = '#a3e635';
       ctx.fillRect(sx - player.dir * 5, sy - 17 + yOff, 2, 2);
+    }
+
+    if (player.ultFx > 0 && !stunned) {
+      const progress = 1 - player.ultFx / 0.85;
+      ctx.save();
+      ctx.globalAlpha *= 1 - progress;
+      ctx.fillStyle = player.char.palette.trim;
+      for (let i = 0; i < 8; i++) {
+        const angle = tick * 5 + i * Math.PI / 4;
+        const radius = 12 + progress * 25;
+        ctx.fillRect(sx + Math.round(Math.cos(angle) * radius), sy - 10 + Math.round(Math.sin(angle) * radius * 0.38), 3, 2);
+      }
+      ctx.restore();
     }
 
     // Aura dourada da bencao do Santuario

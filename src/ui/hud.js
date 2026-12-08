@@ -20,7 +20,7 @@ K8.UI.HUD = (function () {
     uiCtx.fillRect(0, 0, UW, UH);
   }
 
-  function renderWorldOverlays(uiCtx, world, player, nearbyPrompt, bannerText, bannerTimer, view = { x: 0, y: 0, zoom: 1 }) {
+  function renderWorldOverlays(uiCtx, world, player, nearbyPrompt, bannerText, bannerTimer, view = { x: 0, y: 0, zoom: 1 }, tick = 0) {
     const T = K8.UI.Theme;
     const worldToX = (x) => (x - world.cameraX - view.x) * view.zoom * S;
     const worldToY = (y) => (y - view.y) * view.zoom * S;
@@ -54,7 +54,18 @@ K8.UI.HUD = (function () {
       }
     }
 
-    renderPanels(uiCtx, world, player);
+    const coinX = renderPanels(uiCtx, world, player);
+    for (const coin of world.coinPickups || []) {
+      const phase = (tick - coin.tick) / 0.63;
+      if (phase < 0 || phase >= 1) continue;
+      const progress = phase * phase * (3 - 2 * phase);
+      const startX = worldToX(coin.x);
+      const startY = worldToY(coin.y);
+      const x = startX + (coinX - startX) * progress;
+      const y = startY + (33 - startY) * progress - Math.sin(Math.PI * phase) * 27;
+      const size = Math.round(9 * S * view.zoom * (1 - progress) + 23 * progress);
+      K8.Sprites.drawCoin(uiCtx, x, y, size, phase * Math.PI * 4);
+    }
     renderQuestCard(uiCtx, world);
     renderDialogueBox(uiCtx);
     renderBossBar(uiCtx, world);
@@ -73,6 +84,94 @@ K8.UI.HUD = (function () {
       T.box(uiCtx, UW / 2 - 360, 102, 720, 44, 'rgba(9,9,11,0.88)', '#facc15', 8);
       T.text(uiCtx, bannerText, UW / 2, 130, 18, '#fef08a', 'center', '800');
     }
+  }
+
+  function renderCounters(ctx, villagers, coins) {
+    const totals = { idle: 0, knight: 0, archer: 0 };
+    for (const { role } of villagers) {
+      if (Object.hasOwn(totals, role)) totals[role]++;
+    }
+    const counters = [['coin', coins], ...Object.entries(totals)];
+    const widths = counters.map(([, count]) => Math.max(62, 38 + String(count).length * 11));
+    const width = widths.reduce((sum, value) => sum + value, 0);
+    let x = Math.round((UW - width) / 2);
+    const coinX = x + 20;
+    const T = K8.UI.Theme;
+    T.box(ctx, x, 12, width, 42, 'rgba(9,9,11,0.84)', '#475569', 7);
+    for (const [index, [role, count]] of counters.entries()) {
+      if (role === 'coin') {
+        K8.Sprites.drawCoin(ctx, coinX, 33, 23);
+      } else {
+        const portraitSize = role === 'knight' ? 23 : 25;
+        K8.Sprites.drawNpcPortrait(ctx, role, x + 20, 20 + (25 - portraitSize) / 2, portraitSize);
+      }
+      T.text(ctx, String(count), x + 37, 39, 16, role === 'coin' ? '#fef08a' : '#f8fafc', 'left', '800');
+      x += widths[index];
+    }
+    return coinX;
+  }
+
+  function renderDayClock(ctx, world, x, y) {
+    const time = world.timeOfDay;
+    const night = world.isNight;
+    const blood = night && world.isBloodMoon;
+    const dusk = !night && time >= 0.45;
+    const dawn = !night && time < 0.14;
+    const phase = blood ? 'LUA DE SANGUE' : night ? 'NOITE'
+      : dusk ? 'ENTARDECER' : dawn ? 'AMANHECER' : time < 0.29 ? 'MANHÃ' : 'TARDE';
+    const sky = blood ? '#381635' : night ? '#101c3a' : dawn ? '#785166' : dusk ? '#634067' : '#366786';
+    const glow = blood ? '#fb7185' : night ? '#bdcff4' : dawn || dusk ? '#ffc37a' : '#ffe493';
+    const daylight = K8.CONFIG.DAY_RATIO;
+    const progress = Math.max(0, Math.min(1, night ? (time - daylight) / (1 - daylight) : time / daylight));
+    const width = 44;
+    const radius = width / 2;
+    const horizon = y + 32;
+    const cx = x + Math.round(7 + progress * (width - 14));
+    const cy = horizon - Math.round(Math.sin(progress * Math.PI) * 16);
+    const animationTime = time * K8.CONFIG.DAY_DURATION;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x + radius, y + radius, radius, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = sky;
+    ctx.fillRect(x, y, width, width);
+    if (night) {
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = Math.sin(animationTime * 3 + i * 2.1) > 0 ? '#c5cdea' : '#5d6b93';
+        ctx.fillRect(x + 4 + (i * 19 % 36), y + 5 + (i * 7 % 21), 1, 1);
+      }
+    } else {
+      ctx.fillStyle = dawn || dusk ? '#b97d86' : '#83aec2';
+      for (let i = 0; i < 2; i++) {
+        const cloudX = x + Math.floor((i * 41 + animationTime * 1.5) % (width + 16)) - 14;
+        ctx.fillRect(cloudX, y + 6 + i * 7, 14, 2);
+        ctx.fillRect(cloudX + 4, y + 5 + i * 7, 7, 1);
+      }
+    }
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - 4, cy - 2, 9, 5);
+    ctx.fillRect(cx - 2, cy - 4, 5, 9);
+    if (night && !blood) {
+      ctx.fillStyle = sky;
+      ctx.fillRect(cx + 1, cy - 4, 5, 5);
+      ctx.fillRect(cx + 3, cy + 1, 2, 1);
+    }
+    ctx.fillStyle = blood ? '#4f253a' : night ? '#202947' : dawn || dusk ? '#bd7668' : '#5e8b8b';
+    ctx.fillRect(x, horizon, width, 1);
+    ctx.fillStyle = '#192632';
+    ctx.fillRect(x, horizon + 1, width, y + width - horizon - 1);
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(x + radius, y + radius, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = '#63708a';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const T = K8.UI.Theme;
+    T.text(ctx, 'DIA ' + world.day, x + 55, y + 17, 12, '#f8fafc', 'left', '800');
+    T.text(ctx, phase, x + 55, y + 34, 12, glow, 'left', '800');
   }
 
   function renderPanels(uiCtx, world, player) {
@@ -111,84 +210,34 @@ K8.UI.HUD = (function () {
     uiCtx.fillRect(px, 42, Math.max(0, Math.round(210 * (player.hp / player.maxHp))), 13);
     T.text(uiCtx, Math.ceil(player.hp) + '/' + player.maxHp, px + 218, 53, 13, '#ffffff', 'left', '700');
 
-    const specPct = specReady ? 1 : 1 - player.specCd / player.char.specialCooldown;
+    const skills = [['Q', 'Especial', player.specCd, player.char.specialCooldown, '#38bdf8']];
+    if (player.char.ultimate) skills.push(['R', 'Ultimate', player.ultCd, player.char.ultimate.cooldown, '#facc15']);
+    for (const [index, [key, label, cooldown, duration, color]] of skills.entries()) {
+      const x = px + index * 145;
+      const ratio = 1 - Math.max(0, cooldown) / duration;
+      T.text(uiCtx, '[' + key + '] ' + label + (cooldown > 0 ? ' ' + Math.ceil(cooldown) + 's' : ''),
+        x, 69, 12, cooldown > 0 ? '#94a3b8' : color, 'left', '800');
+      uiCtx.fillStyle = '#27272a';
+      uiCtx.fillRect(x, 72, 122, 4);
+      uiCtx.fillStyle = color;
+      uiCtx.fillRect(x, 72, Math.round(122 * Math.max(0, ratio)), 4);
+    }
+
     uiCtx.fillStyle = '#27272a';
-    uiCtx.fillRect(px, 61, 145, 9);
-    uiCtx.fillStyle = specReady ? '#38bdf8' : '#64748b';
-    uiCtx.fillRect(px, 61, Math.round(145 * specPct), 9);
-    T.text(uiCtx, specReady ? '[K] ESPECIAL PRONTO' : 'ESP: ' + Math.ceil(player.specCd) + 's', px + 153, 70, 12, specReady ? '#38bdf8' : '#94a3b8', 'left', '700');
-
-    uiCtx.fillStyle = '#27272a';
-    uiCtx.fillRect(px, 76, 145, 5);
+    uiCtx.fillRect(px, 82, 145, 4);
     uiCtx.fillStyle = '#facc15';
-    uiCtx.fillRect(px, 76, Math.round(145 * (player.stamina / player.maxStamina)), 5);
+    uiCtx.fillRect(px, 82, Math.round(145 * (player.stamina / player.maxStamina)), 4);
 
-    // Painel central: Dia + Minimapa do Reino
-    T.box(uiCtx, UW / 2 - 175, 12, 350, 86, 'rgba(9,9,11,0.84)', '#475569', 8);
-    const phaseColor = world.isNight ? (world.isBloodMoon ? '#f43f5e' : '#93c5fd') : '#fde047';
-    const phaseTxt = world.isNight ? (world.isBloodMoon ? 'LUA DE SANGUE' : 'NOITE') : 'DIA';
-    T.text(uiCtx, 'DIA ' + world.day + '  •  ' + phaseTxt, UW / 2, 33, 16, phaseColor, 'center', '800');
+    const clockX = UW - 186;
+    T.box(uiCtx, clockX, 12, 172, 58, 'rgba(9,9,11,0.84)', '#475569', 8);
+    renderDayClock(uiCtx, world, clockX + 9, 19);
 
-    const mx = UW / 2 - 150, my = 43, mw = 300;
-    uiCtx.fillStyle = '#1e293b';
-    uiCtx.fillRect(mx, my, mw, 18);
-    const toMap = (wx) => mx + Math.round((wx / K8.CONFIG.WORLD_WIDTH) * mw);
-    uiCtx.fillStyle = '#facc15';
-    uiCtx.fillRect(toMap(world.base.x) - 3, my + 2, 6, 14);
-    if (world.shrine) {
-      uiCtx.fillStyle = '#fef08a';
-      uiCtx.fillRect(toMap(world.shrine.x) - 2, my + 4, 4, 10);
-    }
-    if (world.towers) {
-      world.towers.forEach((tw) => {
-        if (tw.level > 0) {
-          uiCtx.fillStyle = '#38bdf8';
-          uiCtx.fillRect(toMap(tw.x) - 1, my + 3, 3, 12);
-        }
-      });
-    }
-    world.walls.forEach((wl) => {
-      if (wl.level > 0 && wl.hp > 0) {
-        uiCtx.fillStyle = '#cbd5e1';
-        uiCtx.fillRect(toMap(wl.x) - 1, my + 4, 3, 10);
-      }
-    });
-    world.portals.forEach((pt) => {
-      if (!pt.destroyed) {
-        uiCtx.fillStyle = '#d946ef';
-        uiCtx.fillRect(toMap(pt.x) - 3, my + 2, 6, 14);
-      }
-    });
-    if (world.boss && world.boss.hp > 0) {
-      uiCtx.fillStyle = '#22c55e';
-      uiCtx.fillRect(toMap(world.boss.x) - 3, my + 1, 6, 16);
-    }
-    uiCtx.fillStyle = '#38bdf8';
-    uiCtx.fillRect(toMap(player.x) - 2, my, 4, 18);
-
-    uiCtx.fillStyle = '#09090b';
-    uiCtx.fillRect(mx, 69, mw, 7);
-    uiCtx.fillStyle = world.isNight ? '#818cf8' : '#fbbf24';
-    uiCtx.fillRect(mx, 69, Math.round(mw * world.timeOfDay), 7);
-    T.text(uiCtx, 'BASE   •   PORTAIS   •   VOCÊ', UW / 2, 89, 10, '#94a3b8', 'center', '600');
-
-    // Painel direito: Moedas & Exercito
-    T.box(uiCtx, UW - 354, 12, 340, 80, 'rgba(9,9,11,0.82)', '#eab308', 8);
-    T.text(uiCtx, 'MOEDAS: ' + player.coins, UW - 340, 34, 18, '#fef08a', 'left', '800');
-
-    const cnt = { idle: 0, archer: 0, builder: 0, knight: 0 };
-    world.villagers.forEach((v) => cnt[v.role]++);
-    T.text(uiCtx, 'ARQ: ' + cnt.archer, UW - 340, 56, 13, '#4ade80', 'left', '700');
-    T.text(uiCtx, 'CON: ' + cnt.builder, UW - 260, 56, 13, '#facc15', 'left', '700');
-    T.text(uiCtx, 'CAV: ' + cnt.knight, UW - 180, 56, 13, '#38bdf8', 'left', '700');
-    T.text(uiCtx, 'ALD: ' + cnt.idle, UW - 100, 56, 13, '#cbd5e1', 'left', '700');
-
-    const muted = K8.Audio ? K8.Audio.isMuted() : false;
-    T.text(uiCtx, '[B] Boss  •  [M] Som: ' + (muted ? 'DESL' : 'LIG') + '  •  [O] Configs', UW - 340, 77, 12, '#94a3b8', 'left', '600');
+    return renderCounters(uiCtx, world.villagers, player.coins);
   }
 
   // Texto GRANDE no fundo (sobre a agua, abaixo do chao y=556) para nao atrapalhar o jogador!
   function renderQuestCard(uiCtx, world) {
+    if (world.bossArena) return;
     if (K8.UI.Settings && !K8.UI.Settings.isQuestHudVisible()) return;
     if (!K8.Quests || !K8.Quests.getActiveSummary) return;
     const q = K8.Quests.getActiveSummary();
@@ -242,7 +291,7 @@ K8.UI.HUD = (function () {
     const b = world.boss;
     const isPw = !!b.isPennywise;
     T.box(uiCtx, UW / 2 - 260, 626, 520, 66, isPw ? 'rgba(26, 8, 12, 0.94)' : 'rgba(9, 20, 14, 0.92)', isPw ? '#ef4444' : '#4ade80', 8);
-    T.text(uiCtx, (isPw ? '' : 'BOSS TESTE: ') + b.name + '  (' + Math.ceil(b.hp) + '/' + b.maxHp + ')', UW / 2, 650, 17, isPw ? '#fca5a5' : '#86efac', 'center', '800');
+    T.text(uiCtx, (isPw || world.bossArena ? '' : 'BOSS TESTE: ') + b.name + '  (' + Math.ceil(b.hp) + '/' + b.maxHp + ')', UW / 2, 650, 17, isPw ? '#fca5a5' : '#86efac', 'center', '800');
     uiCtx.fillStyle = '#1e293b';
     uiCtx.fillRect(UW / 2 - 230, 662, 460, 16);
     uiCtx.fillStyle = isPw ? '#dc2626' : '#22c55e';

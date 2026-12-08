@@ -7,6 +7,12 @@ K8.Sprites = (function () {
   const cache = {};
   const wildlifeArt = new Image();
   wildlifeArt.src = 'src/visuals/art/villagers-and-wildlife.png';
+  const coinArt = new Image();
+  coinArt.src = 'src/visuals/art/coin-golden-tower.png';
+  const isaacArt = new Image();
+  isaacArt.src = 'src/visuals/art/isaac-nigan.png';
+  const villageKnightArt = new Image();
+  villageKnightArt.src = 'src/visuals/art/village-knight.png';
   const commanderArt = new Image();
   commanderArt.src = 'src/visuals/art/commander-and-greed.png';
   const commanderCombatArt = new Image();
@@ -44,8 +50,8 @@ K8.Sprites = (function () {
     idle: [0, 0, 112, 130, 21],
     builder: [113, 0, 126, 141, 22],
     archer: [240, 0, 127, 143, 22],
-    rabbit: [0, 151, 103, 94, 10],
-    deer: [105, 151, 155, 186, 20],
+    rabbit: [0, 151, 103, 94, 14],
+    deer: [105, 151, 155, 186, 27],
     horse: [261, 151, 194, 169, 22],
   };
   const archerWildlife = {
@@ -55,6 +61,11 @@ K8.Sprites = (function () {
     deer: illustratedSprites.deer,
     horse_idle: illustratedSprites.horse,
     horse_gallop: illustratedSprites.horse,
+  };
+  const npcPortraits = {
+    idle: [wildlifeArt, 22, 0, 42, 47],
+    archer: [wildlifeArt, 272, 0, 54, 54],
+    knight: [villageKnightArt, 147, 0, 190, 183],
   };
   const commanderFrames = {
     idle: [77,75,207,366,36,.50],
@@ -159,11 +170,17 @@ K8.Sprites = (function () {
   }
 
   function drawIllustratedSprite(ctx, key, x, y, facing, scale, bob) {
+    const isaac = /^boss_isaac_(\d+)$/.exec(key);
+    if (isaac && isaacArt.naturalWidth) {
+      const frame = Number(isaac[1]);
+      return drawArt(ctx, isaacArt, [frame % 4 * 200, Math.floor(frame / 4) * 192, 200, 192, 43, 0.45],
+        x, y, facing, scale, bob, 0);
+    }
     const hero = /^hero_([^_]+)_(\w+)$/.exec(key);
     if (hero?.[1] === 'kael' && hasKaelArt()) {
-      const pose = /^(walk|run|shot|volley)([0-3])$/.exec(hero[2]);
+      const pose = /^(walk|stride|run|shot|volley)([0-3])$/.exec(hero[2]);
       if (pose) {
-        const row = ['walk', 'run', 'shot', 'volley'].indexOf(pose[1]);
+        const row = ['walk', 'run', 'shot', 'volley', 'stride'].indexOf(pose[1]);
         const pixelScale = (28 / 334) * scale;
         ctx.save();
         ctx.translate(x, y + bob);
@@ -208,7 +225,11 @@ K8.Sprites = (function () {
       return drawArt(ctx, approvedArt, art, x, y, facing, scale, bob, 0);
     }
     const villager = /^villager_(?:(?:mago|arqueiro|guerreiro|tank)_)?(idle|builder|archer|knight)_(?:idle|walk[12])$/.exec(key);
-    if (villager?.[1] === 'knight') return drawArt(ctx, beastArt, beastFrames.knight, x, y, facing, scale, bob, stride);
+    if (villager?.[1] === 'knight') {
+      const frame = stride ? 1 : 0;
+      return drawArt(ctx, villageKnightArt, [frame * 510, 0, 510, 482, 24, 233 / 510], x, y, facing, scale, bob, 0)
+        || drawArt(ctx, approvedArt, [0, frame * 56, 96, 56, 26], x, y, facing, scale, bob, 0);
+    }
     if (villager) return drawArt(ctx, wildlifeArt, illustratedSprites[villager[1]], x, y, facing, scale, bob, stride);
     if (archerWildlife[base]) return drawArt(ctx, wildlifeArt, archerWildlife[base], x, y, facing, scale, bob, stride);
     if (key.startsWith('pennywise_')) {
@@ -249,7 +270,7 @@ K8.Sprites = (function () {
   }
 
   function hasKaelArt() {
-    return kaelArt.naturalWidth === 1680 && kaelArt.naturalHeight === 1640;
+    return kaelArt.naturalWidth === 1680 && kaelArt.naturalHeight === 2050;
   }
 
   function shadeColor(hex, amt) {
@@ -945,7 +966,8 @@ K8.Sprites = (function () {
     if (drawIllustratedSprite(ctx, key, x, y, facing, scale || 1, bobY || 0)) return;
     init();
     // Fallback para hero_* se chamado sem sufixo
-    const fallbackKey = key.startsWith('boss_careca_') || key.startsWith('boss_tank_') ? 'boss_careca_idle' : key.replace(/_walk[12]$/, '');
+    const fallbackKey = key.startsWith('boss_careca_') || key.startsWith('boss_tank_') || key.startsWith('boss_isaac_')
+      ? 'boss_careca_idle' : key.replace(/_walk[12]$/, '');
     const spr = cache[key] || cache[key + '_idle'] || cache[fallbackKey];
     if (!spr) return;
     const s = scale || 1;
@@ -960,5 +982,48 @@ K8.Sprites = (function () {
     return cache[key] || cache[key + '_idle'] || { w: 20, h: 22 };
   }
 
-  return { init, draw, getSize, walkFrame, hasHeroArt, hasKaelArt };
+  function drawNpcPortrait(ctx, role, centerX, y, size) {
+    const [image, sx, sy, sw, sh] = npcPortraits[role];
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (image.naturalWidth) {
+      const width = Math.round(size * sw / sh);
+      ctx.drawImage(image, sx, sy, sw, sh, centerX - Math.floor(width / 2), y, width, size);
+    } else {
+      const sprite = getSize('villager_' + role + '_idle');
+      if (sprite.right) {
+        const height = Math.ceil(sprite.right.height * 0.42);
+        const width = Math.ceil(sprite.right.width * 0.72);
+        ctx.drawImage(sprite.right, Math.floor((sprite.right.width - width) / 2), 0, width, height,
+          centerX - Math.floor(size / 2), y, size, size);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawCoin(ctx, x, y, size, phase = 0) {
+    const spin = Math.cos(phase);
+    const width = Math.max(2, Math.round(size * Math.abs(spin)));
+    const left = Math.round(x - width / 2);
+    const top = Math.round(y - size / 2);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (coinArt.naturalWidth && width > Math.max(2, size * 0.24)) {
+      ctx.drawImage(coinArt, left, top, width, size);
+      if (phase !== 0 && spin > 0.91) {
+        ctx.fillStyle = '#fff1ad';
+        ctx.fillRect(left + Math.round(width * 0.26), top + Math.round(size * 0.23), 1, Math.max(1, Math.round(size * 0.14)));
+      }
+    } else {
+      ctx.fillStyle = '#3a2113';
+      ctx.fillRect(left, top + 1, width, size - 2);
+      ctx.fillStyle = '#e8ab35';
+      ctx.fillRect(left + 1, top + 2, Math.max(1, width - 2), size - 4);
+      ctx.fillStyle = '#ffe28b';
+      ctx.fillRect(left + 1, top + 2, 1, Math.floor(size / 2));
+    }
+    ctx.restore();
+  }
+
+  return { init, draw, getSize, walkFrame, hasHeroArt, hasKaelArt, drawNpcPortrait, drawCoin };
 })();

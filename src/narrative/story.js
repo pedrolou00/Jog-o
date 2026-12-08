@@ -75,8 +75,13 @@ K8.Story = (function () {
       K8.Dialogues?.setBossFocus(true);
     });
 
-    K8.Events.on('boss:defeated', () => {
+    K8.Events.on('boss:defeated', ({ arena, boss } = {}) => {
       K8.Dialogues?.setBossFocus(false);
+      if (arena) {
+        if (arena === 'commander') K8.Dialogues?.playCommanderVoice('defeat');
+        speakKingdom('Chefe Derrotado', boss + ' foi derrotado!', '#4ade80', 3.2);
+        return;
+      }
       K8.Dialogues?.playCommanderVoice('defeat');
       speakKingdom('Chefe Derrotado', 'O Comandante Careca foi derrotado! Pegue suas moedas!', '#4ade80', 4.5);
     });

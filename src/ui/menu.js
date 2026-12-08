@@ -531,7 +531,7 @@ K8.UI.Menu = (function () {
 
     T.box(uiCtx, 34, 542, UW - 68, 84, 'rgba(15, 23, 42, 0.92)', '#475569', 8);
     T.text(uiCtx, 'OBJETIVO: Evolua a Fogueira, recrute aldeões, derrube árvores [E], erga muralhas e destrua os 2 Portais!', UW / 2, 572, 16, '#fde047', 'center', '700');
-    T.text(uiCtx, 'A/D ou ←/→: Mover / Escolher  |  SHIFT: Correr  |  E / S: Construir & Recrutar  |  ESPAÇO / J: Atacar  |  K: Especial  |  B: Boss Teste', UW / 2, 602, 14, '#cbd5e1', 'center', '600');
+    T.text(uiCtx, 'A/D ou ←/→: Mover / Escolher  |  SHIFT: Correr  |  E / S: Construir & Recrutar  |  ESPAÇO / J: Atacar  |  Q: Especial  |  R: Ultimate  |  B: Boss Teste', UW / 2, 602, 14, '#cbd5e1', 'center', '600');
 
     const hovRandom = inRect(hoverX, hoverY, BTN_SELECT_RANDOM);
     drawBevelButton(
@@ -553,7 +553,7 @@ K8.UI.Menu = (function () {
       8,
       hovStart
     );
-    T.text(uiCtx, 'INICIAR AVENTURA [ENTER]', BTN_SELECT_START.x + BTN_SELECT_START.w / 2, 678, 21, '#ffffff', 'center', '900');
+    T.text(uiCtx, 'ABRIR MAPA [ENTER]', BTN_SELECT_START.x + BTN_SELECT_START.w / 2, 678, 21, '#ffffff', 'center', '900');
 
     setCursor(hovBack || hovCfg || hovAnyCard || hovRandom || hovStart);
   }
@@ -619,7 +619,8 @@ K8.UI.Menu = (function () {
     uiCtx.fillRect(0, 0, UW, UH);
     T.box(uiCtx, UW / 2 - 370, UH / 2 - 155, 740, 310, 'rgba(15, 23, 42, 0.96)', isWin ? '#facc15' : '#ef4444', 12);
 
-    T.text(uiCtx, isWin ? 'REINO LIBERTADO!' : 'A COROA CAIU...', UW / 2, UH / 2 - 96, 34, isWin ? '#facc15' : '#ef4444', 'center', '900');
+    const heading = world.bossArena ? (isWin ? 'CHEFE DERROTADO!' : 'O HERÓI CAIU...') : isWin ? 'REINO LIBERTADO!' : 'A COROA CAIU...';
+    T.text(uiCtx, heading, UW / 2, UH / 2 - 96, 34, isWin ? '#facc15' : '#ef4444', 'center', '900');
 
     // Retrato 8-bit do heroi usado na partida
     if (player && player.char) {
@@ -634,7 +635,7 @@ K8.UI.Menu = (function () {
     const align = player && player.char ? 'left' : 'center';
     T.text(
       uiCtx,
-      isWin
+      world.bossArena ? world.bossArena.title : isWin
         ? 'Você destruiu os Portais da Ganância em ' + world.day + ' dias!'
         : 'Você sobreviveu por ' + world.day + ' dias com ' + player.char.name + '.',
       summaryX,
@@ -658,7 +659,7 @@ K8.UI.Menu = (function () {
     }
 
     T.box(uiCtx, UW / 2 - 210, UH / 2 + 64, 420, 48, '#1e293b', isWin ? '#facc15' : '#94a3b8', 8);
-    T.text(uiCtx, 'Pressione ENTER ou R para escolher outro herói', UW / 2, UH / 2 + 94, 16, '#f8fafc', 'center', '800');
+    T.text(uiCtx, world.bossArena ? 'Pressione ENTER ou R para voltar ao mapa' : 'Pressione ENTER ou R para escolher outro herói', UW / 2, UH / 2 + 94, 16, '#f8fafc', 'center', '800');
   }
 
   return {

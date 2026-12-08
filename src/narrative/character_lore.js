@@ -24,6 +24,7 @@ K8.CharacterLore = {
       portalDestroyed: 'O selo derreteu. Deixem a pedra esfriar e avancem pelo caminho aberto.',
     },
     specialName: 'Chuva de Meteoros',
+    ultimate: { name: 'Céu em Chamas', cooldown: 40 },
     specialDesc: 'Invoca 5 meteoros flamejantes que explodem no chão.',
     stats: {
       hp: 95,
@@ -55,6 +56,7 @@ K8.CharacterLore = {
       portalDestroyed: 'O portal caiu e a trilha abriu. Fiquem perto de mim até a próxima clareira.',
     },
     specialName: 'Saraivada Real',
+    ultimate: { name: 'Flecha do Horizonte', cooldown: 34 },
     specialDesc: 'Dispara 6 flechas em leque com alto alcance.',
     stats: {
       hp: 105,
@@ -86,6 +88,7 @@ K8.CharacterLore = {
       portalDestroyed: 'Recuperamos a passagem. Deixem uma patrulha aqui antes de avançar.',
     },
     specialName: 'Investida Giratória',
+    ultimate: { name: 'Corte da Coroa', cooldown: 36 },
     specialDesc: 'Avança cortando tudo no caminho com dano massivo.',
     stats: {
       hp: 150,
@@ -117,6 +120,7 @@ K8.CharacterLore = {
       portalDestroyed: 'Tem pedra solta por todo lado. Passem atrás de mim, um de cada vez.',
     },
     specialName: 'Égide Inabalável',
+    ultimate: { name: 'Muralha Viva', cooldown: 42 },
     specialDesc: 'Escudo invulnerável por 3.5s que reflete e empurra inimigos.',
     stats: {
       hp: 230,
@@ -148,6 +152,7 @@ K8.CharacterLore = {
       portalDestroyed: 'O barulho vai atrair companhia. Saiam pela trilha antes que ela chegue.',
     },
     specialName: 'Passo Sombrio',
+    ultimate: { name: 'Corte Fantasma', cooldown: 32 },
     specialDesc: 'Investida rápida com adagas e proteção durante o avanço.',
     stats: { hp: 110, speed: 128, damage: 18, attackCooldown: 0.27, specialCooldown: 4.7, range: 32, weaponType: 'dagger' },
   },

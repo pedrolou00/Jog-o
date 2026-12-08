@@ -37,6 +37,7 @@ K8.CharacterRegistry = (function () {
         weaponType: nar.stats.weaponType,
         specialName: nar.specialName,
         specialDesc: nar.specialDesc,
+        ultimate: nar.ultimate,
         // Dados visuais (Nicolas)
         palette: vis.palette,
         visual: vis,
