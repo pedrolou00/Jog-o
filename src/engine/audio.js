@@ -26,6 +26,7 @@ K8.Audio = (function () {
   let bossMusicActive = false;
   let pennywiseTheme = null;
   let pennywiseThemeActive = false;
+  let scenarioMusic = null;
   let pennywiseChaseClip = null;
   let pennywiseBiteClip = null;
 
@@ -59,6 +60,9 @@ K8.Audio = (function () {
   }
 
   function playPennywiseTheme() {
+    stopScenarioMusic();
+    menuMusicActive = false;
+    menuMusic?.pause();
     pennywiseThemeActive = true;
     bossMusicActive = false;
     if (bossMusic) bossMusic.pause();
@@ -140,6 +144,10 @@ K8.Audio = (function () {
   }
 
   function playBossMusic() {
+    stopScenarioMusic();
+    stopPennywiseTheme();
+    menuMusicActive = false;
+    menuMusic?.pause();
     bossMusicActive = true;
     if (!window.Audio) return;
     if (!bossMusic) {
@@ -156,6 +164,42 @@ K8.Audio = (function () {
     if (!bossMusic) return;
     bossMusic.pause();
     bossMusic.currentTime = 0;
+  }
+
+  function syncScenarioMusic() {
+    if (!scenarioMusic) return;
+    if (muted || !musicEnabled || marioMode) {
+      scenarioMusic.clip.pause();
+      return;
+    }
+    scenarioMusic.clip.play().catch(() => {});
+  }
+
+  function stopScenarioMusic(scenarioId) {
+    if (!scenarioMusic || (scenarioId && scenarioMusic.id !== scenarioId)) return;
+    scenarioMusic.clip.pause();
+    scenarioMusic.clip.currentTime = 0;
+    scenarioMusic = null;
+  }
+
+  function playScenarioMusic(scenarioId, source, options = {}) {
+    if (!scenarioId || typeof source !== 'string' || !source || !window.Audio) return false;
+    if (scenarioMusic?.id === scenarioId && scenarioMusic.source === source) {
+      syncScenarioMusic();
+      return true;
+    }
+
+    stopScenarioMusic();
+    stopBossMusic();
+    stopPennywiseTheme();
+    menuMusicActive = false;
+    menuMusic?.pause();
+    const clip = new window.Audio(source);
+    clip.loop = options.loop !== false;
+    clip.volume = Number.isFinite(options.volume) ? Math.max(0, Math.min(1, options.volume)) : 0.24;
+    scenarioMusic = { id: scenarioId, source, clip };
+    syncScenarioMusic();
+    return true;
   }
 
   function stopWildlife() {
@@ -426,6 +470,7 @@ K8.Audio = (function () {
 
   function startMarioMusic() {
     marioMode = true;
+    syncScenarioMusic();
     bossMusicActive = false;
     if (bossMusic) bossMusic.pause();
     if (pennywiseTheme) pennywiseTheme.pause();
@@ -446,12 +491,13 @@ K8.Audio = (function () {
       marioTimer = null;
     }
     syncPennywiseTheme();
+    syncScenarioMusic();
   }
 
   function startMusic() {
     if (musicTimer) return;
     musicTimer = setInterval(() => {
-      if (muted || !musicEnabled || menuMusicActive || bossMusicActive || pennywiseThemeActive || marioMode || !ctx || ctx.state !== 'running') return;
+      if (muted || !musicEnabled || menuMusicActive || bossMusicActive || pennywiseThemeActive || scenarioMusic || marioMode || !ctx || ctx.state !== 'running') return;
       const arr = currentMood === 'night' ? NIGHT_MELODY : DAY_MELODY;
       const freq = arr[stepIndex % arr.length];
       stepIndex++;
@@ -480,6 +526,8 @@ K8.Audio = (function () {
     stopMarioMusic,
     playBossMusic,
     stopBossMusic,
+    playScenarioMusic,
+    stopScenarioMusic,
     playPennywiseTheme,
     stopPennywiseTheme,
     playPennywiseChase,
@@ -495,6 +543,7 @@ K8.Audio = (function () {
       }
       syncBossMusic();
       syncPennywiseTheme();
+      syncScenarioMusic();
       syncMenuMusic();
       return muted;
     },
@@ -505,6 +554,7 @@ K8.Audio = (function () {
       musicEnabled = !musicEnabled;
       syncBossMusic();
       syncPennywiseTheme();
+      syncScenarioMusic();
       syncMenuMusic();
       return musicEnabled;
     },

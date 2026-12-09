@@ -66,8 +66,10 @@ K8.UI.HUD = (function () {
       const size = Math.round(9 * S * view.zoom * (1 - progress) + 23 * progress);
       K8.Sprites.drawCoin(uiCtx, x, y, size, phase * Math.PI * 4);
     }
-    renderQuestCard(uiCtx, world);
-    renderDialogueBox(uiCtx);
+    if (world.scenario?.showNarrative !== false) {
+      renderQuestCard(uiCtx, world);
+      renderDialogueBox(uiCtx);
+    }
     renderBossBar(uiCtx, world);
 
     if (player && player.grabbedByBoss) {

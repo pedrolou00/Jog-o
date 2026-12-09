@@ -1,4 +1,4 @@
-# Instruções para o Jogão
+# Instruções para o Jog-o
 
 ## Antes de preparar ou revisar um prompt sobre o projeto
 
@@ -6,12 +6,15 @@
 - Consulte os arquivos e commits recentes relevantes para atualizar o contexto do prompt. Se o checkout local divergir, consulte o remoto diretamente ou use a referência atualizada com `git fetch`, quando disponível. Preserve as alterações locais.
 - Se a consulta falhar, informe que o estado remoto não pôde ser verificado e identifique a referência disponível.
 
-## Divisão de arquivos
+## Regras de trabalho
 
-- Nicolas cuida de `src/ui/theme.js`, `src/ui/settings.js`, `src/ui/menu.js`, `src/ui/hud.js`, `src/visuals/character_visuals.js`, `src/visuals/sprites.js` e `src/visuals/player_renderer.js`.
-- Nicolas é o responsável principal por `index.html`, incluindo CSS, barra de ferramentas e botões HTML. Os scripts do Pedro já estão pré-registrados.
-- Pedro cuida de `src/narrative/character_lore.js`, `src/narrative/story.js`, `src/narrative/dialogues.js` e `src/narrative/quests.js`.
-- Core e integração são compartilhados. Alterações em `src/core/config.js`, `src/core/events.js`, `src/core/character_registry.js` e `src/core/main.js` dependem de uma mudança de contrato combinada.
-- A engine é compartilhada. Alterações em `src/engine/audio.js`, `src/engine/world.js` e `src/engine/entities.js` ficam para tarefas de gameplay combinadas.
-
-Ao escrever o prompt, delimite os arquivos pertinentes ao pedido conforme essa divisão.
+- Consulte `ARCHITECTURE.md` antes de reorganizar módulos ou criar novas áreas.
+- Preserve alterações locais existentes. Antes de editar, confira o estado do Git e leia os arquivos relevantes.
+- Separe o trabalho por responsabilidade e caminho do código, sem atribuir arquivos a pessoas específicas.
+- Mantenha cada cenário em `src/scenarios/<id>/`. Regras genéricas compartilhadas ficam em `src/scenarios/shared/` ou em módulos de jogo apropriados.
+- Evite colocar regras específicas de um cenário em `src/app/`, na fase inicial ou em sistemas globais. Use os hooks registrados no sistema de cenários.
+- Música exclusiva deve ficar em `src/scenarios/<id>/assets/` e ser iniciada por `K8.Audio.playScenarioMusic(id, caminho, opções)`. Não adicione faixas diretamente ao mixer global; `K8.Audio.stopScenarioMusic(id)` encerra a faixa ao sair do cenário.
+- O projeto está migrando para módulos ES. `src/app/bootstrap.js` define a ordem de carregamento; algumas fachadas ainda preservam o namespace legado `K8`.
+- Preserve as interfaces existentes entre cenários, UI, narrativa e engine enquanto a migração não substituir formalmente esses contratos.
+- Ao concluir alterações de código, rode `npm run build` e `git diff --check`, e informe claramente qualquer validação que não pôde ser feita.
+- Não inclua `dist/`, `node_modules/` ou `release/` em alterações versionadas; são artefatos locais de build e empacotamento.

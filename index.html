@@ -122,64 +122,14 @@
     <span>A/D Mover • Shift Correr • W/↑ Pular • E/S Construir • Espaço/J Atacar • Q Especial • R Ultimate • F Diálogo</span>
   </div>
 
-  <!-- Core Base & Eventos -->
-  <script src="src/core/config.js"></script>
-  <script src="src/core/events.js"></script>
-
-  <!-- Dados Separados dos Personagens (Visual: Nicolas | Lore: Pedro) -->
-  <script src="src/visuals/character_visuals.js"></script>
-  <script src="src/narrative/character_lore.js"></script>
-  <script src="src/core/character_registry.js"></script>
-
-  <!-- Engine & Recursos Visuais -->
-  <script src="src/engine/audio.js"></script>
-  <script src="src/visuals/nomad_animation_art.js"></script>
-  <script src="src/visuals/sprites.js"></script>
-  <script src="src/visuals/player_renderer.js"></script>
-  <script src="src/engine/world.js"></script>
-  <script src="src/engine/entities.js"></script>
-
-  <!-- Módulos de História, Diálogos & Missões (Pedro) -->
-  <script src="src/narrative/dialogues.js"></script>
-  <script src="src/narrative/quests.js"></script>
-  <script src="src/narrative/story.js"></script>
-
-  <!-- Módulos de Interface & Menu (Nicolas) -->
-  <script src="src/ui/theme.js"></script>
-  <script src="src/ui/settings.js"></script>
-  <script src="src/ui/menu.js"></script>
-  <script src="src/ui/world_map.js"></script>
-  <script src="src/ui/hud.js"></script>
-
-  <!-- Orquestrador Principal -->
-  <script src="src/core/main.js"></script>
   <script>
-    document.getElementById('btnFullscreen').addEventListener('click', () => {
-      if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleFullscreen();
-    });
-    document.getElementById('btnMute').addEventListener('click', () => {
-      K8.Audio.toggleMute();
-      if (K8.UI && K8.UI.Settings) K8.UI.Settings.syncButtons();
-    });
-    document.getElementById('btnCrt').addEventListener('click', () => {
-      if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleCrt();
-    });
-    document.getElementById('btnSettings').addEventListener('click', () => {
-      if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleOpen();
-    });
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyM') {
-        setTimeout(() => {
-          if (K8.UI && K8.UI.Settings) K8.UI.Settings.syncButtons();
-        }, 10);
-      }
-      if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (K8.UI && K8.UI.Settings) K8.UI.Settings.toggleCrt();
-      }
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-        e.preventDefault();
-      }
-    });
+    if (location.protocol === 'file:' && !window.K8Desktop?.isDesktop) {
+      const notice = document.createElement('div');
+      notice.textContent = 'Para executar o jogo, abra o aplicativo “Reino 8-Bit - Novas Terras” ou rode npm run desktop:dev na pasta do projeto.';
+      notice.style.cssText = 'position:fixed;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);width:min(680px,90vw);padding:24px;border:2px solid #facc15;border-radius:10px;background:#111827;color:#f8fafc;text-align:center;font:600 18px/1.6 Segoe UI,sans-serif;box-shadow:0 12px 48px #000c';
+      document.body.append(notice);
+    }
   </script>
+  <script type="module" src="./src/app/bootstrap.js"></script>
 </body>
 </html>
