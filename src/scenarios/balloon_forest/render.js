@@ -7,7 +7,7 @@ K8.Scenarios.BalloonForestRender = (function () {
   const scenes = [
     { src: 'src/scenarios/balloon_forest/assets/village.jpg', walkLine: 0.76 },
     { src: 'src/scenarios/balloon_forest/assets/forest.jpg', walkLine: 0.78 },
-    { src: 'src/scenarios/balloon_forest/assets/lakeside-carnival.jpg', walkLine: 0.81 },
+    { src: 'src/scenarios/balloon_forest/assets/lakeside-carnival.jpg', walkLine: 0.66 },
     { src: 'src/scenarios/balloon_forest/assets/fairground.jpg', walkLine: 0.79 },
     { src: 'src/scenarios/balloon_forest/assets/circus-stage.jpg', walkLine: 0.82 },
   ];
