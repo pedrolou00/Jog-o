@@ -902,7 +902,10 @@ K8.Game = (function () {
     if (K8.Dialogues) K8.Dialogues.update(dt);
 
     if (world.scenario?.updateMode === 'exclusive') {
-      world.scenario.update?.({ dt, world, player, input, width: W });
+      world.scenario.update?.({
+        dt, world, player, input, width: W,
+        audio: K8.Audio, dialogues: K8.Dialogues, showBanner, emitEvent,
+      });
       handlePlayerDefeat();
       return;
     }
@@ -1401,6 +1404,7 @@ K8.Game = (function () {
       equipmentHistory ??= readEquipment();
       K8.UI.Menu.renderEquipment(uiCtx, K8.CharacterRegistry.getAllClasses(), equipmentHistory[player.char.id]);
     }
+    world.scenario?.renderScreenOverlay?.({ ctx: uiCtx, world, player, tick });
   }
 
   function loop(ts) {
