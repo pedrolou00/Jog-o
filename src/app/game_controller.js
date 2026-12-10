@@ -23,6 +23,7 @@ K8.Game = (function () {
 
   let selClassIdx = 0;
   let modeSelection = 0;
+  let onlineActionSelection = 0;
   let onlineNoticeTimer = 0;
   let world = null;
   let player = null;
@@ -458,8 +459,16 @@ K8.Game = (function () {
       onlineNoticeTimer = 0;
       state = 'title';
     } else {
-      onlineNoticeTimer = 4.2;
+      onlineNoticeTimer = 0;
+      onlineActionSelection = 0;
+      state = 'online-menu';
     }
+  }
+
+  function confirmOnlineAction(index) {
+    onlineActionSelection = index;
+    onlineNoticeTimer = 3.6;
+    K8.Audio.play('select');
   }
 
   function openWorldMap(resetSelection = false) {
@@ -1361,11 +1370,11 @@ K8.Game = (function () {
   }
 
   function loop(ts) {
-    K8.Audio.setMenuMusicActive(state === 'mode-select' || state === 'title' || state === 'departure' || state === 'map');
+    K8.Audio.setMenuMusicActive(state === 'mode-select' || state === 'online-menu' || state === 'title' || state === 'departure' || state === 'map');
     const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0.016);
     lastTime = ts;
     tick += dt;
-    if (state === 'mode-select') onlineNoticeTimer = Math.max(0, onlineNoticeTimer - dt);
+    if (state === 'online-menu') onlineNoticeTimer = Math.max(0, onlineNoticeTimer - dt);
 
     input.left = !!(keys['KeyA'] || keys['ArrowLeft']);
     input.right = !!(keys['KeyD'] || keys['ArrowRight']);
@@ -1392,6 +1401,7 @@ K8.Game = (function () {
 
     const classes = K8.CharacterRegistry.getAllClasses();
     if (state === 'mode-select') K8.UI.ModeSelect.render(ctx, uiCtx, tick, modeSelection, onlineNoticeTimer);
+    else if (state === 'online-menu') K8.UI.OnlineMenu.render(ctx, uiCtx, tick, onlineActionSelection, onlineNoticeTimer);
     else if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes, selClassIdx, null, playerCtx);
     else if (state === 'departure') K8.UI.Menu.renderDeparture(ctx, uiCtx, tick, classes, selClassIdx, departureElapsed, playerCtx);
     else if (state === 'map') K8.UI.WorldMap.render(uiCtx, tick, selectedRegion);
@@ -1478,6 +1488,19 @@ K8.Game = (function () {
           modeSelection = (modeSelection + 1) % 2;
         } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
           confirmModeSelection(modeSelection);
+        }
+        return;
+      }
+
+      if (state === 'online-menu') {
+        if (e.code === 'Escape') {
+          state = 'mode-select';
+          onlineNoticeTimer = 0;
+        } else if (e.code === 'ArrowRight' || e.code === 'ArrowDown' || e.code === 'KeyD' || e.code === 'KeyS' ||
+          e.code === 'ArrowLeft' || e.code === 'ArrowUp' || e.code === 'KeyA' || e.code === 'KeyW') {
+          onlineActionSelection = (onlineActionSelection + 1) % 2;
+        } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+          confirmOnlineAction(onlineActionSelection);
         }
         return;
       }
@@ -1574,6 +1597,17 @@ K8.Game = (function () {
         if (e.button !== 0) return;
         const choice = K8.UI.ModeSelect.choiceAt(mx, my);
         if (choice >= 0) confirmModeSelection(choice);
+        return;
+      }
+      if (state === 'online-menu') {
+        if (e.button !== 0) return;
+        const target = K8.UI.OnlineMenu.hitTest(mx, my);
+        if (target === 'back') {
+          state = 'mode-select';
+          onlineNoticeTimer = 0;
+        } else if (typeof target === 'number') {
+          confirmOnlineAction(target);
+        }
         return;
       }
       if (state === 'title') {

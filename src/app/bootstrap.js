@@ -20,6 +20,7 @@ import '../ui/theme.js';
 import '../ui/settings.js';
 import '../ui/menu.js';
 import '../ui/screens/mode_select.js';
+import '../ui/screens/online_menu.js';
 import '../ui/world_map.js';
 import '../ui/hud.js';
 import '../scenarios/registry.js';

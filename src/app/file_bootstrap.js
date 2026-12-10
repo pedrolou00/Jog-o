@@ -25,6 +25,7 @@
     'src/ui/theme.js',
     'src/ui/settings.js',
     'src/ui/screens/mode_select.js',
+    'src/ui/screens/online_menu.js',
     'src/ui/screens/title_menu.js',
     'src/ui/world_map.js',
     'src/ui/hud.js',
