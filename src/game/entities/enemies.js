@@ -1,11 +1,9 @@
-import { nextEntityId } from './entity_id.js';
-
 (function () {
 // Entidade separada para manter cada responsabilidade de gameplay isolada.
 window.K8 = window.K8 || {};
 
 K8.Enemy = function (kind, x, side, dayScale, guardian) {
-  this.id = nextEntityId();
+  this.id = K8.nextEntityId();
   this.kind = kind || 'greedling'; // greedling | masked | breeder
   this.x = x;
   this.y = K8.CONFIG.GROUND_Y;

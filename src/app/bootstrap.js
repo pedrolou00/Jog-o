@@ -29,6 +29,8 @@ import '../scenarios/forgotten_castle/render.js';
 import '../scenarios/forgotten_castle/index.js';
 import '../scenarios/balloon_forest/render.js';
 import '../scenarios/balloon_forest/index.js';
+import '../scenarios/stage1/systems.js';
+import '../scenarios/stage1/render.js';
 import '../scenarios/stage1/index.js';
 import '../scenarios/camp/index.js';
 import '../scenarios/stage2/index.js';
