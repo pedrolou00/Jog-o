@@ -2,6 +2,14 @@
 // Entidade separada para manter cada responsabilidade de gameplay isolada.
 window.K8 = window.K8 || {};
 
+function clampPennywiseToWorld(x, world) {
+  const arena = world?.bossArena;
+  if (arena?.id === 'balloon_forest') {
+    return Math.max(arena.minX, Math.min(arena.maxX, x));
+  }
+  return Math.max(120, Math.min(K8.CONFIG.WORLD_WIDTH - 120, x));
+}
+
 K8.PennywiseBoss = function (x) {
   this.isPennywise = true;
   this.name = 'PENNYWISE';
@@ -180,7 +188,7 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
     this.walking = false;
     this.leapTimer = Math.max(0, this.leapTimer - dt);
     this.x += this.leapVx * dt;
-    this.x = Math.max(120, Math.min(K8.CONFIG.WORLD_WIDTH - 120, this.x));
+    this.x = clampPennywiseToWorld(this.x, world);
     this.leapVy += 720 * dt;
     this.y = Math.min(K8.CONFIG.GROUND_Y, this.y + this.leapVy * dt);
     if (this.y >= K8.CONFIG.GROUND_Y || this.leapTimer === 0) {
@@ -215,7 +223,7 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
     this.walking = true;
     const chaseSpd = this.enraged ? 230 : 195;
     this.x += this.dir * chaseSpd * slow * dt;
-    this.x = Math.max(120, Math.min(K8.CONFIG.WORLD_WIDTH - 120, this.x));
+    this.x = clampPennywiseToWorld(this.x, world);
     this.stepSoundCd -= dt;
     if (this.stepSoundCd <= 0) {
       this.stepSoundCd = 0.28;
@@ -375,7 +383,7 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
   if (dist > 62) {
     this.x += this.dir * moveSpd * slow * dt;
   }
-  this.x = Math.max(120, Math.min(K8.CONFIG.WORLD_WIDTH - 120, this.x));
+  this.x = clampPennywiseToWorld(this.x, world);
   this.walking = this.x !== prevX;
 
   // Faz o proximo golpe e fala ao mesmo tempo (apos a ilusao: combos duplos falando so uma vez!)
