@@ -24,7 +24,9 @@ K8.Game = (function () {
   let selClassIdx = 0;
   let modeSelection = 0;
   let onlineActionSelection = 0;
+  let campaignSelection = 0;
   let onlineNoticeTimer = 0;
+  let campaignNoticeTimer = 0;
   let world = null;
   let player = null;
   let bannerText = '';
@@ -457,7 +459,9 @@ K8.Game = (function () {
     K8.Audio.play('select');
     if (index === 0) {
       onlineNoticeTimer = 0;
-      state = 'title';
+      campaignSelection = 0;
+      campaignNoticeTimer = 0;
+      state = 'campaign-menu';
     } else {
       onlineNoticeTimer = 0;
       onlineActionSelection = 0;
@@ -469,6 +473,19 @@ K8.Game = (function () {
     onlineActionSelection = index;
     onlineNoticeTimer = 3.6;
     K8.Audio.play('select');
+  }
+
+  function confirmCampaignAction(key) {
+    K8.Audio.play('select');
+    if (key === 'new') {
+      campaignNoticeTimer = 0;
+      state = 'title';
+    } else if (key === 'back') {
+      campaignNoticeTimer = 0;
+      state = 'mode-select';
+    } else {
+      campaignNoticeTimer = 3.8;
+    }
   }
 
   function openWorldMap(resetSelection = false) {
@@ -1384,11 +1401,12 @@ K8.Game = (function () {
   }
 
   function loop(ts) {
-    K8.Audio.setMenuMusicActive(state === 'mode-select' || state === 'online-menu' || state === 'title' || state === 'departure' || state === 'map');
+    K8.Audio.setMenuMusicActive(state === 'mode-select' || state === 'online-menu' || state === 'campaign-menu' || state === 'title' || state === 'departure' || state === 'map');
     const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0.016);
     lastTime = ts;
     tick += dt;
     if (state === 'online-menu') onlineNoticeTimer = Math.max(0, onlineNoticeTimer - dt);
+    if (state === 'campaign-menu') campaignNoticeTimer = Math.max(0, campaignNoticeTimer - dt);
 
     input.left = !!(keys['KeyA'] || keys['ArrowLeft']);
     input.right = !!(keys['KeyD'] || keys['ArrowRight']);
@@ -1416,6 +1434,7 @@ K8.Game = (function () {
     const classes = K8.CharacterRegistry.getAllClasses();
     if (state === 'mode-select') K8.UI.ModeSelect.render(ctx, uiCtx, tick, modeSelection, onlineNoticeTimer);
     else if (state === 'online-menu') K8.UI.OnlineMenu.render(ctx, uiCtx, tick, onlineActionSelection, onlineNoticeTimer);
+    else if (state === 'campaign-menu') K8.UI.CampaignMenu.render(ctx, uiCtx, tick, campaignSelection, campaignNoticeTimer);
     else if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes, selClassIdx, null, playerCtx);
     else if (state === 'departure') K8.UI.Menu.renderDeparture(ctx, uiCtx, tick, classes, selClassIdx, departureElapsed, playerCtx);
     else if (state === 'map') K8.UI.WorldMap.render(uiCtx, tick, selectedRegion);
@@ -1515,6 +1534,20 @@ K8.Game = (function () {
           onlineActionSelection = (onlineActionSelection + 1) % 2;
         } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
           confirmOnlineAction(onlineActionSelection);
+        }
+        return;
+      }
+
+      if (state === 'campaign-menu') {
+        if (e.code === 'Escape') {
+          state = 'mode-select';
+          campaignNoticeTimer = 0;
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ArrowRight' || e.code === 'KeyD') {
+          campaignSelection = (campaignSelection + 1) % 5;
+        } else if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          campaignSelection = (campaignSelection + 4) % 5;
+        } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+          confirmCampaignAction(K8.UI.CampaignMenu.selectedKey(campaignSelection));
         }
         return;
       }
@@ -1636,6 +1669,12 @@ K8.Game = (function () {
         } else if (typeof target === 'number') {
           confirmOnlineAction(target);
         }
+        return;
+      }
+      if (state === 'campaign-menu') {
+        if (e.button !== 0) return;
+        const target = K8.UI.CampaignMenu.hitTest(mx, my);
+        if (target !== null) confirmCampaignAction(target);
         return;
       }
       if (state === 'title') {
