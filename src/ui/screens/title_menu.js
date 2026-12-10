@@ -483,7 +483,8 @@ K8.UI.Menu = (function () {
     uiCtx.fillRect(0, 0, UW, UH);
     T.box(uiCtx, UW / 2 - 370, UH / 2 - 155, 740, 310, 'rgba(15, 23, 42, 0.96)', isWin ? '#facc15' : '#ef4444', 12);
 
-    const heading = world.bossArena ? (isWin ? 'CHEFE DERROTADO!' : 'O HERÓI CAIU...') : isWin ? 'REINO LIBERTADO!' : 'A COROA CAIU...';
+    const ending = world.scenario?.endText;
+    const heading = (isWin ? ending?.win : ending?.loss) ?? (world.bossArena ? (isWin ? 'CHEFE DERROTADO!' : 'O HERÓI CAIU...') : isWin ? 'REINO LIBERTADO!' : 'A COROA CAIU...');
     T.text(uiCtx, heading, UW / 2, UH / 2 - 96, 34, isWin ? '#facc15' : '#ef4444', 'center', '900');
 
     // Retrato 8-bit do heroi usado na partida
@@ -499,9 +500,9 @@ K8.UI.Menu = (function () {
     const align = player && player.char ? 'left' : 'center';
     T.text(
       uiCtx,
-      world.bossArena ? world.bossArena.title : isWin
+      (isWin ? ending?.winSummary : ending?.lossSummary) ?? (world.bossArena ? world.bossArena.title : isWin
         ? 'Você destruiu os Portais da Ganância em ' + world.day + ' dias!'
-        : 'Você sobreviveu por ' + world.day + ' dias com ' + player.char.name + '.',
+        : 'Você sobreviveu por ' + world.day + ' dias com ' + player.char.name + '.'),
       summaryX,
       UH / 2 - 28,
       20,
@@ -523,7 +524,7 @@ K8.UI.Menu = (function () {
     }
 
     T.box(uiCtx, UW / 2 - 210, UH / 2 + 64, 420, 48, '#1e293b', isWin ? '#facc15' : '#94a3b8', 8);
-    T.text(uiCtx, 'Pressione ENTER ou R para voltar ao mapa', UW / 2, UH / 2 + 94, 16, '#f8fafc', 'center', '800');
+    T.text(uiCtx, (!isWin && ending?.retry) || 'Pressione ENTER ou R para voltar ao mapa', UW / 2, UH / 2 + 94, 16, '#f8fafc', 'center', '800');
   }
 
   return {

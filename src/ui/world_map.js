@@ -99,7 +99,7 @@ K8.UI.WorldMap = (function () {
     ctx.globalAlpha = 0.96;
     T.box(ctx, cardX, cardY, cardW, cardH, 'rgba(18, 20, 30, 0.94)', active.pending ? '#b6a995' : '#e7c477', 8);
     ctx.restore();
-    const detail = active.pending ? 'Em preparação' : active.location || active.detail;
+    const detail = K8.Scenarios?.get(active.id)?.mapDetail ?? (active.pending ? 'Em preparação' : active.location || active.detail);
     T.text(ctx, active.name, cardX + cardW / 2, cardY + 19, 14, '#fff0c7', 'center', '850');
     if (detail) T.text(ctx, detail, cardX + cardW / 2, cardY + 37, 11, '#e5d1ac', 'center', '700');
     T.box(ctx, ...contextEnter, active.pending ? '#292630' : '#50391f', active.pending ? '#756553' : '#d2ad6d', 5);

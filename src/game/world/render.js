@@ -1096,7 +1096,7 @@ K8.World.prototype.renderStructures = function (ctx, tick) {
   }
 
   // Base Central (Fogueira -> Tendas -> Vila -> Forte -> Cidadela Real)
-  if (!this.bossArena) {
+  if (!this.bossArena && this.scenario?.showBase !== false) {
     const sx = Math.round(this.base.x - cam);
     const lv = this.base.level;
     const paintedBase = drawConstruction(ctx, lv, sx, GY);

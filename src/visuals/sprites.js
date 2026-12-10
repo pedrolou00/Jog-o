@@ -406,7 +406,8 @@ K8.Sprites = (function () {
     if (detailed?.naturalWidth && detailedPose !== undefined) {
       const frames = detailedHeroFrames[id];
       const source = frames[detailedPose];
-      const ratio = heroProportions[id].height * scale / frames[0][3];
+      const referenceHeight = detailedPose >= 1 && detailedPose <= 3 ? source[3] : frames[0][3];
+      const ratio = heroProportions[id].height * scale / referenceHeight;
       const width = Math.max(1, Math.round(source[2] * ratio));
       const height = Math.max(1, Math.round(source[3] * ratio));
       const anchor = detailedPose === 10 ? 0.38 : detailedPose >= 12 && detailedPose <= 14 ? 0.43 : 0.5;

@@ -136,7 +136,7 @@ K8.PlayerRenderer = (function () {
       else if (player.jumping) heroFrame = 'jump';
       else if (player.dashTimer > 0 || sprinting) heroFrame = runFrame;
       else if (moving) heroFrame = step;
-      else heroFrame = Math.floor(tick * 2) % 2 ? 'idle2' : 'idle';
+      else heroFrame = 'idle';
     }
     // Poeira 8-bit nos pes / cascos ao correr ou cavalgar
     if (moving && !stunned && !player.jumping && (sprinting || player.mounted)) {

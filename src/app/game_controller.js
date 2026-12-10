@@ -483,7 +483,7 @@ K8.Game = (function () {
     K8.Audio.play('select');
   }
 
-  function enterRegion() {
+  function enterRegion(entry) {
     const region = K8.UI.WorldMap.regions[selectedRegion];
     if (region.pending) return;
     const scenario = K8.Scenarios?.get(region.id) || null;
@@ -493,10 +493,18 @@ K8.Game = (function () {
     if (scenario) {
       scenario.enter?.({
         region, world, player, audio: K8.Audio, dialogues: K8.Dialogues,
-        showBanner, emitEvent, viewWidth: W,
+        showBanner, emitEvent, viewWidth: W, entry,
       });
       return;
     }
+  }
+
+  async function continueRegion(scenario) {
+    const selection = selectedRegion;
+    const classes = K8.CharacterRegistry.getAllClasses();
+    const hero = (classes[selClassIdx] || classes[0]).characters[0];
+    const entry = await scenario.loadEntry(hero.id);
+    if (state === 'map' && selectedRegion === selection) enterRegion(entry);
   }
 
   // Interface publica entregue ao menu do Nicolas (desacoplado da narrativa)
@@ -881,7 +889,7 @@ K8.Game = (function () {
     }
 
     const prevNight = world.isNight;
-    if (!world.bossArena) world.timeOfDay += dt / K8.CONFIG.DAY_DURATION;
+    if (!world.bossArena && world.scenario?.advanceTime !== false) world.timeOfDay += dt / K8.CONFIG.DAY_DURATION;
     if (world.timeOfDay >= 1) {
       world.timeOfDay -= 1;
       world.day++;
@@ -915,7 +923,11 @@ K8.Game = (function () {
     const activeInput = inBossCutscene
       ? { left: false, right: false, sprint: false, attack: false, special: false, interactPressed: false }
       : input;
+    const previousX = player.x;
     player.update(dt, activeInput, world);
+    if (world.scenario?.afterPlayerUpdate?.({
+      world, player, input: activeInput, previousX, showBanner, audio: K8.Audio, restart: enterRegion,
+    }) === true) return;
 
     if (!inBossCutscene && input.interactPressed) {
       tryInteract();
@@ -1334,6 +1346,7 @@ K8.Game = (function () {
     } else {
       world.renderBackground(sceneCtx, tick);
       world.renderStructures(sceneCtx, tick);
+      world.scenario?.renderScenery?.({ ctx: sceneCtx, world, player, tick });
       if (player.cls.id === 'nomade') {
         const stashX = Math.round(world.equipmentX - world.cameraX);
         sceneCtx.fillStyle = '#2f241b';
@@ -1354,6 +1367,7 @@ K8.Game = (function () {
     clearPlayerLayer();
     const density = GAME_ZOOM * playerCanvas.width / W;
     playerCtx.setTransform(density, 0, 0, density, (shakeX - x) * density, (shakeY - y) * density);
+    world.scenario?.renderForeground?.({ ctx: playerCtx, world, player, tick });
     player.render(playerCtx, world, tick);
     playerCanvas.style.transform = canvas.style.transform;
     playerCanvas.style.filter = canvas.style.filter;
@@ -1528,6 +1542,11 @@ K8.Game = (function () {
       }
 
       if (state === 'map') {
+        const scenario = K8.Scenarios.get(K8.UI.WorldMap.regions[selectedRegion]?.id);
+        if (!e.repeat && scenario?.continueKey === e.code && scenario.loadEntry) {
+          continueRegion(scenario);
+          return;
+        }
         const count = K8.UI.WorldMap.regions.length;
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') selectedRegion = (selectedRegion + count - 1) % count;
         else if (e.code === 'ArrowRight' || e.code === 'KeyD') selectedRegion = (selectedRegion + 1) % count;
@@ -1562,6 +1581,15 @@ K8.Game = (function () {
         else if (e.code === 'KeyR') openWorldMap();
       } else if (state === 'victory' || state === 'gameover') {
         if ((e.code === 'Enter' || e.code === 'KeyR') && !e.repeat) {
+          const scenario = world.scenario;
+          if (state === 'gameover' && e.code === 'Enter' && scenario?.retryEntry) {
+            enterRegion(scenario.retryEntry({ world, player }));
+            return;
+          }
+          if (state === 'victory' && scenario?.nextRegion) {
+            const next = K8.UI.WorldMap.regions.findIndex(region => region.id === scenario.nextRegion);
+            if (next >= 0) selectedRegion = next;
+          }
           openWorldMap();
         }
       }

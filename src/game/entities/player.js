@@ -534,7 +534,6 @@ K8.Player.prototype.render = function (ctx, world, tick) {
 // ============================================================
 // ALDEAO / ARQUEIRO / CONSTRUTOR / CAVALEIRO
 // ============================================================
-let NEXT_UID = 1;
 
 
 })();
