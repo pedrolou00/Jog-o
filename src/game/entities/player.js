@@ -73,6 +73,7 @@ K8.Player.prototype.launchUp = function (vy, stunDur, pushX) {
 
 K8.Player.prototype.update = function (dt, input, world) {
   const GY = K8.CONFIG.GROUND_Y;
+  const worldWidth = world.width ?? K8.CONFIG.WORLD_WIDTH;
 
   if (this.eaten) return;
 
@@ -95,15 +96,17 @@ K8.Player.prototype.update = function (dt, input, world) {
     return;
   }
 
+  const startFloor = world.scenario?.getPlatformFloor?.({ world, x: this.x, previousY: this.y }) ?? GY;
+
   // Atordoado / lancado para cima pelo golpe no chao do Comandante
-  if (this.stunTimer > 0 || (this.y < GY && !this.jumping)) {
+  if (this.stunTimer > 0 || (this.y < startFloor && !this.jumping)) {
     this.jumping = false;
     if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
     this.vy += 420 * dt;
     this.y += this.vy * dt;
     this.x += this.vx * dt;
     this.vx *= Math.pow(0.22, dt);
-    this.x = Math.max(80, Math.min(K8.CONFIG.WORLD_WIDTH - 80, this.x));
+    this.x = Math.max(80, Math.min(worldWidth - 80, this.x));
     if (this.y >= GY) {
       this.y = GY;
       this.vy = 0;
@@ -118,7 +121,7 @@ K8.Player.prototype.update = function (dt, input, world) {
     this.knockbackTimer = Math.max(0, this.knockbackTimer - dt);
     this.x += this.vx * dt;
     this.vx *= Math.pow(0.06, dt);
-    this.x = Math.max(80, Math.min(K8.CONFIG.WORLD_WIDTH - 80, this.x));
+    this.x = Math.max(80, Math.min(worldWidth - 80, this.x));
     this.y = GY;
     this.vy = 0;
     this.jumping = false;
@@ -166,20 +169,24 @@ K8.Player.prototype.update = function (dt, input, world) {
 
   this.x += this.vx * dt;
   const minX = world.bossArena?.minX ?? 80;
-  const maxX = world.bossArena?.maxX ?? K8.CONFIG.WORLD_WIDTH - 80;
+  const maxX = world.bossArena?.maxX ?? worldWidth - 80;
   this.x = Math.max(minX, Math.min(maxX, this.x));
   const distance = Math.abs(this.x - dashStart);
   this.walkDistance = (this.walkDistance + distance) % 144;
-  if (input.jumpPressed && !this.jumping && !this.mounted && !this.halved && !dashing && this.y >= GY) {
+  const floor = world.scenario?.getPlatformFloor?.({ world, x: this.x, previousY: this.y }) ?? GY;
+  if (input.jumpPressed && !this.jumping && !this.mounted && !this.halved && !dashing && this.y >= startFloor) {
     this.jumping = true;
     this.vy = -178;
+  } else if (!this.jumping && this.y < floor) {
+    this.jumping = true;
+    this.vy = 0;
   }
   if (this.jumping) {
     this.y += this.vy * dt + K8.CONFIG.GRAVITY * dt * dt / 2;
     this.vy += K8.CONFIG.GRAVITY * dt;
-    if (this.y >= GY && this.vy >= 0) {
+    if (this.y >= floor && this.vy >= 0) {
       this.jumping = false;
-      this.y = GY;
+      this.y = floor;
       this.vy = 0;
     }
   }

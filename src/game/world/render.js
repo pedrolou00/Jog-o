@@ -453,9 +453,9 @@ function drawArenaBackdrop(ctx, world, tick, ground) {
   }
 }
 
-function drawWoodlandBackdrop(ctx, camera, width, ground) {
+function drawWoodlandBackdrop(ctx, camera, width, ground, worldWidth) {
   const panoramaWidth = Math.round(width * 1.2);
-  const range = K8.CONFIG.WORLD_WIDTH - width;
+  const range = worldWidth - width;
   const scroll = Math.round(Math.max(0, Math.min(1, camera / range)) * (panoramaWidth - width));
   const sourceHeight = Math.min(backdropArt.naturalHeight, Math.round(backdropArt.naturalWidth * ground / panoramaWidth));
   const sourceY = Math.round((backdropArt.naturalHeight - sourceHeight) * 0.55);
@@ -569,7 +569,7 @@ K8.World.prototype.renderBackground = function (ctx, tick) {
     const tileWidth = 420;
     const scroll = Math.floor(this.cameraX * 0.2);
     if (backdropArt.naturalWidth) {
-      drawWoodlandBackdrop(ctx, this.cameraX, W, GY);
+      drawWoodlandBackdrop(ctx, this.cameraX, W, GY, this.width);
     } else {
       drawRepeatingLayer(ctx, (...rect) => drawKingdomTile(ctx, 'woods', ...rect), scroll, tileWidth, 0, GY);
     }

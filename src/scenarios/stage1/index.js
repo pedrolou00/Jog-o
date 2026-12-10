@@ -1,9 +1,10 @@
 (function () {
-  const { enterRoad, updateRoad, resumeRoad } = K8.Scenarios.Stage1Systems;
+  const { enterRoad, updateRoad, resumeRoad, getPlatformFloor, getPuzzlePrompt } = K8.Scenarios.Stage1Systems;
   const { renderRoadProps, renderRoadScenery } = K8.Scenarios.Stage1Render;
 
   K8.Scenarios.register('stage1', {
     standalone: true,
+    worldWidth: 4300,
     showNarrative: false,
     showBase: false,
     advanceTime: false,
@@ -14,7 +15,8 @@
     loadEntry: resumeRoad,
     continueKey: 'KeyL',
     mapDetail: 'Enter: início  •  L: última fogueira',
-    getInteractionPrompt: () => null,
+    getInteractionPrompt: getPuzzlePrompt,
+    getPlatformFloor,
     isComplete: ({ world }) => world.road.complete,
     retryEntry: ({ world }) => world.road.checkpoint,
     nextRegion: 'stage2',

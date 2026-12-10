@@ -4,7 +4,8 @@ window.K8 = window.K8 || {};
 const BANK_DEPTH = 22;
 const TREE_KINDS = ['oak', 'ancientOak', 'pine', 'birch'];
 
-K8.World = function (themeId) {
+K8.World = function (themeId, worldWidth = K8.CONFIG.WORLD_WIDTH) {
+  this.width = worldWidth;
   const W = K8.CONFIG.WIDTH;
   const H = K8.CONFIG.HEIGHT;
   const GY = K8.CONFIG.GROUND_Y;
@@ -124,6 +125,7 @@ K8.World = function (themeId) {
     [1160, 1410],
     [1990, 2240],
     [2320, 3050],
+    [3180, worldWidth - 245],
   ];
   const treeStep = this.theme.treeDensityStep || 36;
   treeZones.forEach(([minX, maxX]) => {
@@ -143,12 +145,12 @@ K8.World = function (themeId) {
 
   // Arbustos decorativos (spawners de coelhos)
   this.bushes = [];
-  for (let bx = 420; bx <= 2980; bx += 145) {
+  for (let bx = 420; bx <= worldWidth - 420; bx += 145) {
     if (Math.abs(bx - CX) < 190 || nearBuilding(bx, 12)) continue;
     this.bushes.push({ x: bx, timer: 3 + Math.random() * 6 });
   }
   this.decorativeRocks = [];
-  for (let x = 320, i = 0; x < 3100; x += 57 + i % 4 * 11, i++) {
+  for (let x = 320, i = 0; x < worldWidth - 300; x += 57 + i % 4 * 11, i++) {
     if (nearBuilding(x, 10)) continue;
     this.decorativeRocks.push({ x, large: i % 4 === 1, mirror: i % 2 === 0 });
   }
@@ -156,7 +158,7 @@ K8.World = function (themeId) {
   // Flores e cogumelos decorativos no chao
   this.flowers = [];
   const flColors = ['#f43f5e', '#facc15', '#38bdf8', '#c084fc', '#fb923c'];
-  for (let fx = 280; fx <= 3120; fx += 26 + Math.floor(Math.random() * 24)) {
+  for (let fx = 280; fx <= worldWidth - 280; fx += 26 + Math.floor(Math.random() * 24)) {
     if (nearBuilding(fx, 6)) continue;
     this.flowers.push({
       x: fx,

@@ -96,7 +96,7 @@ K8.PlayerRenderer = (function () {
     const cam = world.cameraX;
     const sx = Math.round(player.x - cam);
     const sy = Math.round(player.y);
-    const groundY = K8.CONFIG.GROUND_Y;
+    const groundY = world.scenario?.getPlatformFloor?.({ world, x: player.x, previousY: player.y }) ?? K8.CONFIG.GROUND_Y;
     const stunned = player.stunTimer > 0 || (!player.jumping && player.y < groundY - 1) || player.grabbedByBoss || player.trappedInMouth;
 
     // Sombra em duas camadas no chao
@@ -115,7 +115,7 @@ K8.PlayerRenderer = (function () {
     const hitFlash = player.invuln > 0 && player.dashTimer <= 0 && Math.floor(tick * 20) % 2 === 0;
 
     const moving = Math.abs(player.vx) > 5;
-    if (moving && !stunned && !player.jumping) world.renderGrassStep?.(ctx, sx, Math.sign(player.vx), player.walkDistance || 0);
+    if (moving && !stunned && !player.jumping && groundY === K8.CONFIG.GROUND_Y) world.renderGrassStep?.(ctx, sx, Math.sign(player.vx), player.walkDistance || 0);
     const sprinting = Math.abs(player.vx) > player.char.speed * (player.mounted ? 1.38 : 1) * 1.35;
     const stepFrame = moving ? K8.Sprites.walkFrame(tick, sprinting ? 16 : 12) : 'idle';
     const illustrated = K8.Sprites.hasHeroArt(player.char.id);

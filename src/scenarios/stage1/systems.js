@@ -2,7 +2,8 @@
   const checkpoints = [
     { x: 1000, lesson: 'village', hint: 'SIGA ATÉ O POSTO MAIS ADIANTE' },
     { x: 1670, lesson: 'exit', hint: '[SHIFT] + [D] E [W] PARA SALTAR O RIO' },
-    { x: 2390, lesson: 'exit', hint: 'SIGA ATÉ A PLACA DA FASE 2' },
+    { x: 2390, lesson: 'exit', hint: 'SIGA ATÉ O PORTÃO DAS DUAS ALAVANCAS' },
+    { x: 3270, lesson: 'exit', hint: 'USE OS PILARES DO DESFILADEIRO COMO APOIO' },
   ];
   const repository = new K8.CampaignRepository();
   const latest = new Map();
@@ -30,7 +31,7 @@
     }).catch(error => console.warn('Falha ao salvar a fogueira da Fase 1.', error));
   }
 
-  function enterRoad({ world, player, showBanner, viewWidth, entry }) {
+  function enterRoad({ world, player, showBanner, viewWidth, entry, audio }) {
     const checkpoint = Number.isInteger(entry) && checkpoints[entry] ? entry : -1;
     const saved = checkpoints[checkpoint];
     player.x = saved?.x ?? 120;
@@ -44,13 +45,38 @@
       checkpoint,
       checkpoints,
       complete: false,
-      exitX: 3230,
+      exitX: 4120,
       carts: [435, 1150, 2550, 2860],
       rivers: [
         { left: 1817, right: 1877, planks: 0 },
         { left: 2129, right: 2225, planks: 19 },
-        { left: 2960, right: 3064, planks: 22 },
+        { left: 2960, right: 3070, planks: 22 },
+        { left: 3370, right: 3538, planks: 0 },
       ],
+      puzzles: [
+        { x: 1118, progress: checkpoint >= 1 ? 1 : 0, levers: [{ x: 1005, height: 48 }],
+          hint: 'PORTÃO TRANCADO · SUBA PELA DIREITA E VOLTE PELO ALTO' },
+        { x: 2818, progress: checkpoint >= 3 ? 2 : 0, levers: [{ x: 2750, height: 53 }, { x: 2607, height: 25 }],
+          hint: 'DUAS ALAVANCAS · ACIONE I NO ALTO, DEPOIS VOLTE PARA II' },
+        { x: 3980, height: 96, progress: 0,
+          levers: [{ x: 3876, height: 43 }, { x: 3758, height: 27 }, { x: 3924, height: 64 }],
+          hint: 'PORTÃO TRIPLO · ENCONTRE I, DEPOIS II E III' },
+      ],
+      platforms: [
+        { left: 1064, right: 1109, height: 16 }, { left: 1021, right: 1062, height: 32 },
+        { left: 978, right: 1024, height: 48 },
+        { left: 2588, right: 2630, height: 25 }, { left: 2621, right: 2670, height: 13 },
+        { left: 2681, right: 2710, height: 31 }, { left: 2727, right: 2772, height: 53 },
+        { left: 3404, right: 3421, height: 10, stone: true },
+        { left: 3450, right: 3470, height: 19, stone: true },
+        { left: 3497, right: 3514, height: 12, stone: true },
+        { left: 3738, right: 3778, height: 27 }, { left: 3779, right: 3813, height: 13 },
+        { left: 3821, right: 3852, height: 29 }, { left: 3860, right: 3894, height: 43 },
+        { left: 3908, right: 3941, height: 64 },
+      ],
+      jumpCoins: [443, 1149, 1838, 1858, 2168, 2190, 2550, 2860, 3004, 3024, 3412, 3458, 3505, 4050]
+        .filter(x => !saved || x >= saved.x)
+        .map(x => ({ x, collected: false })),
       buildings: [
         { x: 800, name: 'stall', height: 47 },
         { x: 1260, name: 'tavern', height: 72 },
@@ -65,7 +91,44 @@
       ...road.carts.map(x => [x, 26]),
     ];
     world.townBounds = null;
+    audio.playScenarioMusic?.('stage1', 'src/scenarios/stage1/assets/Bramble_and_Bone.mp3', { loop: true, volume: 0.26 });
     showBanner(saved ? 'FOGUEIRA SALVA · ' + saved.hint : 'ESTRADA DO ACAMPAMENTO · [D] OU [→] PARA ANDAR', 60);
+  }
+
+  function getPlatformFloor({ world, x, previousY }) {
+    const ground = K8.CONFIG.GROUND_Y;
+    let floor = ground;
+    for (const { left, right, height } of world.road.platforms) {
+      const top = ground - height;
+      if (x >= left && x <= right && previousY <= top + 0.5) floor = Math.min(floor, top);
+    }
+    return floor;
+  }
+
+  function getPuzzlePrompt({ world, player, audio, showBanner }) {
+    if (player.jumping) return null;
+    const ground = K8.CONFIG.GROUND_Y;
+    for (const puzzle of world.road.puzzles) {
+      if (puzzle.progress >= puzzle.levers.length) continue;
+      const index = puzzle.levers.findIndex(({ x, height }) => Math.abs(player.x - x) < 14 &&
+        Math.abs(player.y - (ground - height)) < 2);
+      if (index < 0 || index < puzzle.progress) continue;
+      const lever = puzzle.levers[index];
+      return {
+        x: lever.x, y: ground - lever.height - 13, cost: 0,
+        label: puzzle.levers.length === 1 ? 'Acionar alavanca' : 'Acionar alavanca ' + ['I', 'II', 'III'][index],
+        action() {
+          if (index !== puzzle.progress) {
+            showBanner('ACIONE PRIMEIRO A ALAVANCA ' + ['I', 'II', 'III'][puzzle.progress], 4);
+            return;
+          }
+          puzzle.progress++;
+          audio?.play('build');
+          showBanner(puzzle.progress === puzzle.levers.length ? 'PORTÃO ABERTO · SIGA ADIANTE' : 'ALAVANCA ATIVADA · PROCURE A MARCA ' + ['I', 'II', 'III'][puzzle.progress], 4);
+        },
+      };
+    }
+    return null;
   }
 
   function updateRoad({ world, player, input, previousX, restart, showBanner, audio }) {
@@ -78,10 +141,27 @@
       player.x = cart + (previousX <= cart ? -20 : 20);
       player.vx = 0;
     }
-    if (!player.jumping && road.rivers.some(({ left, right, planks }) =>
+    if (!player.jumping && player.y >= ground && road.rivers.some(({ left, right, planks }) =>
       player.x > left + planks && player.x < right - planks)) {
       restart(road.checkpoint);
       return true;
+    }
+
+    for (const puzzle of road.puzzles) {
+      if (puzzle.progress >= puzzle.levers.length || Math.abs(player.x - puzzle.x) >= 10) continue;
+      player.x = puzzle.x + (previousX <= puzzle.x ? -10 : 10);
+      player.vx = 0;
+      if (!puzzle.hinted) {
+        puzzle.hinted = true;
+        showBanner(puzzle.hint, 6);
+      }
+    }
+    for (const coin of road.jumpCoins) {
+      if (coin.collected || !player.jumping || player.y > ground - 14 || Math.abs(coin.x - player.x) >= 10) continue;
+      coin.collected = true;
+      player.coins++;
+      world.spawnParticles(coin.x, ground - 29, '#fbd36e', 5, 36);
+      audio.play('coin');
     }
 
     const advance = (lesson, message) => {
@@ -133,11 +213,11 @@
       showBanner('FOGUEIRA ATIVADA · ' + hint, 60);
     }
 
-    if (road.lesson === 'exit' && player.x >= road.exitX) {
+    if (!road.complete && road.lesson === 'exit' && player.x >= road.exitX) {
       road.complete = true;
       saveRoad(player.char.id, -1);
     }
   }
 
-  K8.Scenarios.Stage1Systems = { enterRoad, updateRoad, resumeRoad };
+  K8.Scenarios.Stage1Systems = { enterRoad, updateRoad, resumeRoad, getPlatformFloor, getPuzzlePrompt };
 })();

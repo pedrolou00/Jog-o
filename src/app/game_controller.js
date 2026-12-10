@@ -400,7 +400,7 @@ K8.Game = (function () {
     T.text(uiCtx, '[A/D ou ←/→] Mover   •   [ESPAÇO / W / ↑] Pular   •   Pise nos Goombas e desvie das Plantas!', UW / 2, 63, 13, '#e2e8f0', 'center', '700');
   }
 
-  function startNewGame(classIdxOverride, arenaRegion = null) {
+  function startNewGame(classIdxOverride, arenaRegion = null, worldWidth) {
     K8.Audio.setMenuMusicActive(false);
     bossCutsceneElapsed = -1;
     bossCutsceneLine = 0;
@@ -421,7 +421,7 @@ K8.Game = (function () {
     const cls = K8.CharacterRegistry.getNomadClass();
     const ch = K8.CharacterRegistry.withLoadout(hero, cls);
 
-    world = new K8.World();
+    world = new K8.World(undefined, worldWidth);
     player = new K8.Player(cls, ch);
     world.equipmentX = player.x;
 
@@ -487,7 +487,7 @@ K8.Game = (function () {
     const region = K8.UI.WorldMap.regions[selectedRegion];
     if (region.pending) return;
     const scenario = K8.Scenarios?.get(region.id) || null;
-    startNewGame(undefined, (region.boss || scenario?.standalone) ? region : null);
+    startNewGame(undefined, (region.boss || scenario?.standalone) ? region : null, scenario?.worldWidth);
     world.regionId = region.id;
     world.scenario = scenario;
     if (scenario) {
@@ -521,7 +521,7 @@ K8.Game = (function () {
   function getNearbyPrompt() {
     if (!world || !player) return null;
     if (world.scenario?.getInteractionPrompt) {
-      return world.scenario.getInteractionPrompt({ world, player });
+      return world.scenario.getInteractionPrompt({ world, player, showBanner, audio: K8.Audio });
     }
     const px = player.x;
     if (player.cls.id === 'nomade' && Math.abs(px - world.equipmentX) < 30) {
@@ -936,7 +936,7 @@ K8.Game = (function () {
       input.interactPressed = false;
     }
 
-    const clampCam = (cx) => Math.max(0, Math.min(K8.CONFIG.WORLD_WIDTH - W, cx));
+    const clampCam = (cx) => Math.max(0, Math.min(world.width - W, cx));
     const playerCam = clampCam((world.bossArena?.center ?? player.x) - W / 2);
     if (inBossCutscene) {
       bossCutsceneElapsed += dt;
