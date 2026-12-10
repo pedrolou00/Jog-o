@@ -402,7 +402,7 @@ K8.Game = (function () {
     T.text(uiCtx, '[A/D ou ←/→] Mover   •   [ESPAÇO / W / ↑] Pular   •   Pise nos Goombas e desvie das Plantas!', UW / 2, 63, 13, '#e2e8f0', 'center', '700');
   }
 
-  function startNewGame(classIdxOverride, arenaRegion = null, worldWidth) {
+  function startNewGame(classIdxOverride, arenaRegion = null, worldWidth, keepScenarioMusic = false) {
     K8.Audio.setMenuMusicActive(false);
     bossCutsceneElapsed = -1;
     bossCutsceneLine = 0;
@@ -413,7 +413,7 @@ K8.Game = (function () {
       canvas.style.filter = '';
     }
     K8.Audio?.stopMarioMusic?.();
-    K8.Audio?.stopScenarioMusic?.();
+    if (!keepScenarioMusic) K8.Audio?.stopScenarioMusic?.();
     K8.Audio?.stopPennywiseTheme?.();
     K8.Dialogues?.setBossFocus?.(false);
     if (K8.Audio && K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
@@ -442,7 +442,8 @@ K8.Game = (function () {
     K8.Audio.setMood('day');
     K8.Audio.play('dawn');
     if (!arenaRegion) showBanner('[E] PARA ESCOLHER EQUIPAMENTO OU SIGA COMO NÔMADE', 4.0);
-    emitEvent('game:started', { heroId: ch.id, classId: cls.id, day: 1 });
+    const heroDialogue = K8.Scenarios?.get(arenaRegion?.id)?.heroDialogue !== false;
+    emitEvent('game:started', { heroId: ch.id, classId: cls.id, day: 1, heroDialogue });
   }
 
   let selectedRegion = 0;
@@ -500,11 +501,12 @@ K8.Game = (function () {
     K8.Audio.play('select');
   }
 
-  function enterRegion(entry) {
+  function enterRegion(entry, restarting = false) {
     const region = K8.UI.WorldMap.regions[selectedRegion];
     if (region.pending) return;
     const scenario = K8.Scenarios?.get(region.id) || null;
-    startNewGame(undefined, (region.boss || scenario?.standalone) ? region : null, scenario?.worldWidth);
+    const keepMusic = restarting && world?.regionId === region.id && scenario?.keepMusicOnRetry;
+    startNewGame(undefined, (region.boss || scenario?.standalone) ? region : null, scenario?.worldWidth, keepMusic);
     world.regionId = region.id;
     world.scenario = scenario;
     if (scenario) {
@@ -512,8 +514,8 @@ K8.Game = (function () {
         region, world, player, audio: K8.Audio, dialogues: K8.Dialogues,
         showBanner, emitEvent, viewWidth: W, entry,
       });
-      return;
     }
+    K8.Scenarios.restorePlayerProgress({ region, player });
   }
 
   async function continueRegion(scenario) {
@@ -946,7 +948,7 @@ K8.Game = (function () {
     const previousX = player.x;
     player.update(dt, activeInput, world);
     if (world.scenario?.afterPlayerUpdate?.({
-      world, player, input: activeInput, previousX, showBanner, audio: K8.Audio, restart: enterRegion,
+      dt, world, player, input: activeInput, previousX, showBanner, audio: K8.Audio, restart: entry => enterRegion(entry, true),
     }) === true) return;
 
     if (!inBossCutscene && input.interactPressed) {
@@ -1389,6 +1391,7 @@ K8.Game = (function () {
     playerCtx.setTransform(density, 0, 0, density, (shakeX - x) * density, (shakeY - y) * density);
     world.scenario?.renderForeground?.({ ctx: playerCtx, world, player, tick });
     player.render(playerCtx, world, tick);
+    world.scenario?.renderAfterPlayer?.({ ctx: playerCtx, world, player, tick });
     playerCanvas.style.transform = canvas.style.transform;
     playerCanvas.style.filter = canvas.style.filter;
     if (!scenarioOwnsWorldRender) {
@@ -1620,7 +1623,7 @@ K8.Game = (function () {
         if ((e.code === 'Enter' || e.code === 'KeyR') && !e.repeat) {
           const scenario = world.scenario;
           if (state === 'gameover' && e.code === 'Enter' && scenario?.retryEntry) {
-            enterRegion(scenario.retryEntry({ world, player }));
+            enterRegion(scenario.retryEntry({ world, player }), true);
             return;
           }
           if (state === 'victory' && scenario?.nextRegion) {

@@ -14,7 +14,11 @@ K8.Scenarios = (function () {
     return scenarios.get(id) || null;
   }
 
-  return { register, get };
+  function restorePlayerProgress(context) {
+    for (const scenario of scenarios.values()) scenario.restorePlayerProgress?.(context);
+  }
+
+  return { register, get, restorePlayerProgress };
 })();
 
 })();

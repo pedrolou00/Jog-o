@@ -90,8 +90,53 @@ K8.PlayerRenderer = (function () {
     ctx.restore();
   }
 
+  function renderCartPush(ctx, player, x, ground, scale) {
+    const distance = player.pushDistance;
+    const step = runFrames[Math.floor(distance / 5) % runFrames.length];
+    const effort = Math.sin(distance * Math.PI / 5);
+    const hip = Math.round(13 * scale / PLAYER_SCALE);
+    const key = 'nomad_' + player.char.id + '_';
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - 29, ground - hip, 58, hip + 2);
+    ctx.clip();
+    K8.Sprites.draw(ctx, key + step, x, ground, 1, scale, 0, true);
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - 26, ground - 48, 53, 48 - hip + 0.5);
+    ctx.clip();
+    ctx.translate(x, ground - hip);
+    ctx.transform(1, 0, -0.28 - effort * 0.035, 1, 0, 0);
+    K8.Sprites.draw(ctx, key + 'walk2', 0, hip, 1, scale, 0, true);
+    ctx.restore();
+
+    // Keep both hands on the rail while the shoulders move with each step.
+    ctx.save();
+    ctx.lineCap = 'square';
+    const handY = ground - 18;
+    for (const [offset, color] of [[-2, '#9b694f'], [1, '#d6a17a']]) {
+      ctx.beginPath();
+      ctx.moveTo(x + 6, handY - 4 + offset + effort);
+      ctx.lineTo(x + 10, handY + offset - effort);
+      ctx.lineTo(x + 14, handY + offset);
+      ctx.strokeStyle = '#33241e';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.fillRect(x + 13, handY + offset - 1, 3, 2);
+    }
+    ctx.restore();
+  }
+
   function render(player, ctx, world, tick) {
     if (player.eaten) return;
+    const playerScale = world.scenario?.playerVisualScale ?? PLAYER_SCALE;
 
     const cam = world.cameraX;
     const sx = Math.round(player.x - cam);
@@ -107,7 +152,7 @@ K8.PlayerRenderer = (function () {
 
     if (player.defeatAt !== undefined) {
       const fall = fallFrames[Math.min(3, Math.floor((tick - player.defeatAt) / 0.12))];
-      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + fall, sx, groundY, player.dir, PLAYER_SCALE, 0, true);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + fall, sx, groundY, player.dir, playerScale, 0, true);
       return;
     }
 
@@ -182,7 +227,7 @@ K8.PlayerRenderer = (function () {
       ctx.beginPath();
       ctx.rect(-24, -26, 48, 22);
       ctx.clip();
-      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, PLAYER_SCALE, 0, true);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, playerScale, 0, true);
       // Corte sangrento na cintura
       ctx.fillStyle = '#dc2626';
       ctx.fillRect(-5, -6, 10, 3);
@@ -192,7 +237,9 @@ K8.PlayerRenderer = (function () {
       // Personagem deitado voando para cima / caindo atordoado
       ctx.translate(sx, sy - 10);
       ctx.rotate((-Math.PI / 2) * facing);
-      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, PLAYER_SCALE, 0, true);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'ready' : 'idle'), 0, 14, facing, playerScale, 0, true);
+    } else if (player.pushingCart) {
+      renderCartPush(ctx, player, sx, sy, playerScale);
     } else if (player.mounted) {
       const hKey = moving && Math.floor(tick * 12) % 2 === 0 ? 'horse_gallop' : 'horse_idle';
       K8.Sprites.draw(ctx, hKey, sx, sy, facing, 1, bob);
@@ -201,9 +248,9 @@ K8.PlayerRenderer = (function () {
       ctx.fillRect(sx - 5, sy + saddleOffset - 2 + bob, 10, 4);
       ctx.fillStyle = player.char.palette.trim;
       ctx.fillRect(sx - 5, sy + saddleOffset + 1 + bob, 10, 1);
-      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'mounted' : 'idle'), sx - facing * 2, sy + saddleOffset, facing, PLAYER_SCALE, bob, true);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'mounted' : 'idle'), sx - facing * 2, sy + saddleOffset, facing, playerScale, bob, true);
     } else {
-      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + heroFrame, sx, sy, facing, PLAYER_SCALE, attacking ? 0 : bob, true);
+      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + heroFrame, sx, sy, facing, playerScale, attacking ? 0 : bob, true);
     }
     ctx.restore();
 
@@ -218,7 +265,7 @@ K8.PlayerRenderer = (function () {
     }
 
     const yOff = (player.mounted ? saddleOffset : 0) + bob - 2;
-    const kitId = player.cls.characters?.[0].id;
+    const kitId = player.cls.characters?.[0].id ?? (player.char.weaponType === 'dagger' ? 'assassino' : null);
     if (kitId && !stunned && !player.halved) {
       renderHeldEquipment(ctx, kitId, sx, sy + yOff, facing, attacking ? attackProgress : null);
     }

@@ -59,6 +59,11 @@ K8.Player.prototype.equipClass = function (cls) {
   this.swingTimer = 0;
 };
 
+K8.Player.prototype.equipStarterDagger = function () {
+  if (this.cls.id !== 'nomade' || this.char.weaponType !== 'unarmed') return;
+  this.char = { ...this.char, weaponType: 'dagger', damage: 18, range: 32, attackCooldown: 0.30 };
+};
+
 K8.Player.prototype.launchUp = function (vy, stunDur, pushX) {
   if (this.shieldTimer > 0) return;
   this.vy = vy || -240;
