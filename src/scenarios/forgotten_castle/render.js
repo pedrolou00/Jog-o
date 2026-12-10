@@ -13,6 +13,7 @@ K8.Scenarios.ForgottenCastleRender = (function () {
   ];
   const sceneImages = sceneFiles.map((src) => {
     const image = new Image();
+    image.onload = buildTransitions;
     image.src = src;
     return image;
   });
@@ -25,52 +26,104 @@ K8.Scenarios.ForgottenCastleRender = (function () {
   const roomWidth = K8.CONFIG.WIDTH;
   const passageWidth = (K8.CONFIG.WORLD_WIDTH - roomWidth * sceneImages.length) / sceneImages.length;
   const roomStep = roomWidth + passageWidth;
+  const transitionWidth = passageWidth;
   const edgeFadeWidth = 28;
+  let transitions = null;
+
+  function sceneLayout(image) {
+    const scale = Math.min(viewWidth / image.naturalWidth, viewHeight / image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    return {
+      scale,
+      width,
+      height,
+      x: viewLeft + (viewWidth - width) / 2,
+      y: viewTop + (viewHeight - height) / 2,
+    };
+  }
+
+  function createEdgeLayer(image, fromRight, fadeToRight, pixelWidth, pixelHeight, resolution) {
+    const canvas = document.createElement('canvas');
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+    const edgeCtx = canvas.getContext('2d');
+    edgeCtx.imageSmoothingEnabled = true;
+    edgeCtx.imageSmoothingQuality = 'high';
+
+    const layout = sceneLayout(image);
+    const sourceWidth = Math.min(image.naturalWidth, transitionWidth / layout.scale);
+    const sourceX = fromRight ? image.naturalWidth - sourceWidth : 0;
+    const destinationY = layout.y * resolution;
+    const destinationHeight = layout.height * resolution;
+    // Reflete os recortes para a borda externa tocar a imagem principal sem salto.
+    edgeCtx.translate(pixelWidth, 0);
+    edgeCtx.scale(-1, 1);
+    edgeCtx.drawImage(
+      image,
+      sourceX,
+      0,
+      sourceWidth,
+      image.naturalHeight,
+      0,
+      destinationY,
+      pixelWidth,
+      destinationHeight,
+    );
+    edgeCtx.setTransform(1, 0, 0, 1, 0, 0);
+
+    const mask = edgeCtx.createLinearGradient(0, 0, pixelWidth, 0);
+    const transparent = 'rgba(255,255,255,0)';
+    const opaque = 'rgba(255,255,255,1)';
+    mask.addColorStop(0, fadeToRight ? transparent : opaque);
+    mask.addColorStop(1, fadeToRight ? opaque : transparent);
+    edgeCtx.globalCompositeOperation = 'destination-in';
+    edgeCtx.fillStyle = mask;
+    edgeCtx.fillRect(0, 0, pixelWidth, pixelHeight);
+    return canvas;
+  }
+
+  function buildTransitions() {
+    if (transitions || !sceneImages.every((image) => image.complete && image.naturalWidth > 0)) return;
+
+    const resolution = K8.CONFIG.UI_SCALE || 1;
+    const pixelWidth = Math.round(transitionWidth * resolution);
+    const pixelHeight = K8.CONFIG.HEIGHT * resolution;
+    transitions = [];
+
+    for (let index = 0; index < sceneImages.length - 1; index++) {
+      const leftEdge = createEdgeLayer(sceneImages[index], true, false, pixelWidth, pixelHeight, resolution);
+      const rightEdge = createEdgeLayer(sceneImages[index + 1], false, true, pixelWidth, pixelHeight, resolution);
+      const transition = document.createElement('canvas');
+      transition.width = pixelWidth;
+      transition.height = pixelHeight;
+      const transitionCtx = transition.getContext('2d');
+      transitionCtx.imageSmoothingEnabled = true;
+      transitionCtx.imageSmoothingQuality = 'high';
+      transitionCtx.drawImage(leftEdge, 0, 0);
+      transitionCtx.drawImage(rightEdge, 0, 0);
+
+      // Uma leve névoa fria unifica as duas arquiteturas no corredor de ligação.
+      transitionCtx.globalCompositeOperation = 'source-atop';
+      transitionCtx.fillStyle = 'rgba(113, 137, 155, 0.08)';
+      transitionCtx.fillRect(0, 0, pixelWidth, pixelHeight);
+      transitions.push(transition);
+    }
+  }
 
   function drawRoom(ctx, image, x) {
     if (!image.complete || image.naturalWidth === 0) return;
 
     // O quadro inteiro coincide com a área visível quando a câmera centraliza a sala.
-    const scale = Math.min(viewWidth / image.naturalWidth, viewHeight / image.naturalHeight);
-    const width = image.naturalWidth * scale;
-    const height = image.naturalHeight * scale;
-    const imageX = x + viewLeft + (viewWidth - width) / 2;
-    const imageY = viewTop + (viewHeight - height) / 2;
-    ctx.drawImage(image, imageX, imageY, width, height);
+    const layout = sceneLayout(image);
+    const imageX = x + layout.x;
+    ctx.drawImage(image, imageX, layout.y, layout.width, layout.height);
 
-    // Sangra apenas as bordas laterais para dentro do corredor, sem recortar a arte.
-    const edgeSourceWidth = Math.max(1, Math.round(edgeFadeWidth / scale));
+    const edgeSourceWidth = Math.max(1, Math.round(edgeFadeWidth / layout.scale));
     ctx.drawImage(image, 0, 0, edgeSourceWidth, image.naturalHeight,
-      x, imageY, viewLeft, height);
+      x, layout.y, viewLeft, layout.height);
     ctx.drawImage(image, image.naturalWidth - edgeSourceWidth, 0, edgeSourceWidth, image.naturalHeight,
-      imageX + width, imageY, viewLeft, height);
-  }
-
-  function drawPassage(ctx, x, height) {
-    const passage = ctx.createLinearGradient(x, 0, x + passageWidth, 0);
-    passage.addColorStop(0, '#202731');
-    passage.addColorStop(0.5, '#111821');
-    passage.addColorStop(1, '#202731');
-    ctx.fillStyle = passage;
-    ctx.fillRect(x, 0, passageWidth, height);
-
-    const floorY = viewTop + viewHeight * 0.88;
-    const floor = ctx.createLinearGradient(0, floorY, 0, height);
-    floor.addColorStop(0, '#4a4942');
-    floor.addColorStop(0.16, '#393b39');
-    floor.addColorStop(1, '#20252a');
-    ctx.fillStyle = floor;
-    ctx.fillRect(x, floorY, passageWidth, height - floorY);
-    ctx.fillStyle = 'rgba(194, 178, 143, 0.38)';
-    ctx.fillRect(x, floorY, passageWidth, 1);
-  }
-
-  function fadeRoomEdge(ctx, x, width, from, to, height) {
-    const shade = ctx.createLinearGradient(x, 0, x + width, 0);
-    shade.addColorStop(0, from);
-    shade.addColorStop(1, to);
-    ctx.fillStyle = shade;
-    ctx.fillRect(x, 0, width, height);
+      imageX + layout.width, layout.y, viewLeft, layout.height);
   }
 
   function render({ ctx, world }) {
@@ -89,22 +142,11 @@ K8.Scenarios.ForgottenCastleRender = (function () {
       drawRoom(ctx, image, roomX);
     });
 
-    for (let index = 0; index < sceneImages.length; index++) {
-      const roomX = index * roomStep - cameraX;
-      const passageX = roomX + roomWidth;
-      drawPassage(ctx, passageX, height);
-
-      if (index > 0) {
-        fadeRoomEdge(ctx, roomX, edgeFadeWidth, 'rgba(17, 24, 33, 0.92)', 'rgba(17, 24, 33, 0)', height);
-      }
-      fadeRoomEdge(
-        ctx,
-        roomX + roomWidth - edgeFadeWidth,
-        edgeFadeWidth,
-        'rgba(17, 24, 33, 0)',
-        'rgba(17, 24, 33, 0.92)',
-        height,
-      );
+    if (transitions) {
+      transitions.forEach((transition, index) => {
+        const transitionX = (index + 1) * roomStep - passageWidth - cameraX;
+        ctx.drawImage(transition, transitionX, 0, transitionWidth, height);
+      });
     }
 
     ctx.restore();
