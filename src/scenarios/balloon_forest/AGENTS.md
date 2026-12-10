@@ -4,14 +4,20 @@ Este diretório pertence exclusivamente ao cenário Bosque dos Balões. Mantenha
 aqui sua entrada, renderização, configuração de chão e recursos visuais. Não
 altere cenários vizinhos para implementar conteúdo desta região.
 
-As imagens em `assets/` definem, nesta ordem, a vila, o bosque, o lago do
-parque, o parque e o circo externo que já aparecia no jogo. O botão de entrada
-fica nesse trecho externo. Ao interagir, faça um fade para o salão do circo e
-depois revele o personagem nele. As duas imagens internas são o salão e a arena
-com o foco de energia roxo. O Pennywise nasce no foco roxo e, durante a luta,
-os limites de movimentação do jogador cobrem essas duas imagens. O chão já está desenhado nas imagens: alinhe a
-linha de caminhada às coordenadas de chão do jogador, sem acrescentar uma
-plataforma genérica.
+As imagens da vila, do bosque, do lago do parque, do parque e do circo externo
+formam o mapa do bosque. O botão de entrada fica no arco da entrada externa.
+As duas imagens internas do circo só aparecem depois do fade de entrada: o salão
+e a arena com o foco de energia roxo. O Pennywise nasce no foco roxo e, durante
+a luta, os limites de movimentação do jogador cobrem as duas imagens internas.
+O chão já está desenhado nas imagens: alinhe a linha de caminhada às coordenadas
+de chão do jogador, sem acrescentar uma plataforma genérica.
+
+Na árvore ancestral do bosque, use `living-tree-sheet.png` como uma sequência
+de cinco quadros para despertar e atacar, e `assets/living-tree-walk.png` como a
+sequência de caminhada de cinco quadros. Depois de despertar, ela espera seis
+segundos imóvel, então persegue o jogador pelo chão e pode agarrá-lo e engoli-lo
+quando chega perto. Mantenha a lógica e os limites desse encontro dentro deste
+cenário.
 
 A música exclusiva do cenário também fica em `assets/` e deve ser iniciada
 com `audio.playScenarioMusic('balloon_forest', caminho, { loop: true })`.
