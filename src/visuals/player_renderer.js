@@ -92,45 +92,33 @@ K8.PlayerRenderer = (function () {
 
   function renderCartPush(ctx, player, x, ground, scale) {
     const distance = player.pushDistance;
-    const step = runFrames[Math.floor(distance / 5) % runFrames.length];
-    const effort = Math.sin(distance * Math.PI / 5);
+    const stride = distance * Math.PI / 22;
+    const pressing = Math.sin(stride) >= 0;
+    const step = pressing ? 'walk1' : 'walk3';
+    const pushPose = pressing ? 'attack1' : 'attack';
+    const bob = Math.round(Math.sin(stride * 2) * 0.65);
     const hip = Math.round(13 * scale / PLAYER_SCALE);
     const key = 'nomad_' + player.char.id + '_';
 
+    // Keep the feet planted while the alternating walk poses provide a slow,
+    // readable pushing rhythm instead of the faster run cycle.
     ctx.save();
     ctx.beginPath();
     ctx.rect(x - 29, ground - hip, 58, hip + 2);
     ctx.clip();
-    K8.Sprites.draw(ctx, key + step, x, ground, 1, scale, 0, true);
+    K8.Sprites.draw(ctx, key + step, x + (step === 'walk1' ? -1 : 1), ground, 1, scale, 0, true);
     ctx.restore();
 
+    // Use the hero's own illustrated reach and strike frames as a two-beat
+    // push pose. This keeps the hands, sleeves, face, and shading in the
+    // original artwork instead of painting replacement limbs over it.
     ctx.save();
     ctx.beginPath();
     ctx.rect(x - 26, ground - 48, 53, 48 - hip + 0.5);
     ctx.clip();
-    ctx.translate(x, ground - hip);
-    ctx.transform(1, 0, -0.28 - effort * 0.035, 1, 0, 0);
-    K8.Sprites.draw(ctx, key + 'walk2', 0, hip, 1, scale, 0, true);
-    ctx.restore();
-
-    // Keep both hands on the rail while the shoulders move with each step.
-    ctx.save();
-    ctx.lineCap = 'square';
-    const handY = ground - 18;
-    for (const [offset, color] of [[-2, '#9b694f'], [1, '#d6a17a']]) {
-      ctx.beginPath();
-      ctx.moveTo(x + 6, handY - 4 + offset + effort);
-      ctx.lineTo(x + 10, handY + offset - effort);
-      ctx.lineTo(x + 14, handY + offset);
-      ctx.strokeStyle = '#33241e';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = color;
-      ctx.fillRect(x + 13, handY + offset - 1, 3, 2);
-    }
+    ctx.translate(x + 2, ground - hip + bob);
+    ctx.transform(1, 0, -0.13, 1, 0, 0);
+    K8.Sprites.draw(ctx, key + pushPose, 0, hip, 1, scale, 0, true);
     ctx.restore();
   }
 
@@ -266,7 +254,7 @@ K8.PlayerRenderer = (function () {
 
     const yOff = (player.mounted ? saddleOffset : 0) + bob - 2;
     const kitId = player.cls.characters?.[0].id ?? (player.char.weaponType === 'dagger' ? 'assassino' : null);
-    if (kitId && !stunned && !player.halved) {
+    if (kitId && !stunned && !player.halved && !player.pushingCart) {
       renderHeldEquipment(ctx, kitId, sx, sy + yOff, facing, attacking ? attackProgress : null);
     }
 

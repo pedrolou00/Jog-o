@@ -72,10 +72,10 @@
       daggerCollected: false,
       carts: [435, 2550, 2916],
       rubbleCrossing: {
-        cartX: checkpoint >= 1 ? 1290 : 1246,
-        stopX: 1290,
-        left: 1367,
-        right: 1422,
+        cartX: checkpoint >= 1 ? 1320 : 1246,
+        stopX: 1320,
+        left: 1442,
+        right: 1497,
         height: 39,
         hinted: false,
         travel: 0,
@@ -102,6 +102,7 @@
       platforms: [
         { left: 1064, right: 1109, height: 16 }, { left: 1027, right: 1055, height: 32 },
         { left: 978, right: 1018, height: 48 },
+        { left: 1360, right: 1396, height: 25 }, { left: 1405, right: 1430, height: 32 },
         { left: 2588, right: 2630, height: 25 }, { left: 2638, right: 2670, height: 13 },
         { left: 2681, right: 2710, height: 31 }, { left: 2727, right: 2772, height: 53 },
         { left: 3404, right: 3421, height: 10, stone: true },
@@ -312,8 +313,8 @@
         break;
       case 'village':
         if (player.x >= 1370) {
-          world.villagers.push(new K8.Villager('idle', 1400));
-          for (const x of [1530, 1575]) world.enemies.push(new K8.Enemy('greedling', x, 1, 1, true));
+          world.villagers.push(new K8.Villager('idle', 1515));
+          for (const x of [1550, 1600]) world.enemies.push(new K8.Enemy('greedling', x, 1, 1, true));
           advance('secondFight', 'DEFENDA O POSTO · DERROTE OS DOIS INVASORES');
         }
         break;
