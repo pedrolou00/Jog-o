@@ -1,3 +1,4 @@
+(function () {
 // Regras próprias da primeira fase do reino.
 window.K8 = window.K8 || {};
 
@@ -12,3 +13,5 @@ K8.Scenarios.register('stage1', {
     return world.base.level >= 1;
   },
 });
+
+})();

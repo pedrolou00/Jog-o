@@ -1,3 +1,4 @@
+(function () {
 // Entidade separada para manter cada responsabilidade de gameplay isolada.
 window.K8 = window.K8 || {};
 
@@ -538,3 +539,5 @@ K8.PennywiseBoss.prototype.render = function (ctx, world, tick) {
   K8.Sprites.draw(ctx, 'pennywise_' + frame, sx, sy, this.dir, this.giantScale || 1, 0);
   ctx.restore();
 };
+
+})();

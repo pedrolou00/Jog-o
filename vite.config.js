@@ -15,7 +15,10 @@ function copyLegacyAssets() {
       const targetPath = path.join(target, entry.name);
       if (entry.isDirectory()) {
         copyTree(sourcePath, targetPath);
-      } else if (assetExtensions.has(path.extname(entry.name).toLowerCase())) {
+      } else if (
+        assetExtensions.has(path.extname(entry.name).toLowerCase()) ||
+        (path.extname(entry.name).toLowerCase() === '.js' && entry.name !== 'nomad_animation_art.js')
+      ) {
         mkdirSync(target, { recursive: true });
         copyFileSync(sourcePath, targetPath);
       }

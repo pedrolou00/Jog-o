@@ -1,3 +1,4 @@
+(function () {
 // Entidade separada para manter cada responsabilidade de gameplay isolada.
 window.K8 = window.K8 || {};
 
@@ -29,3 +30,5 @@ K8.Animal.prototype.update = function (dt) {
 // ============================================================
 // BOSS TESTE: COMANDANTE CARECA (3 FASES: COMBATE -> BONECAS -> TANQUE)
 // ============================================================
+
+})();

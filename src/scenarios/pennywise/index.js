@@ -1,3 +1,4 @@
+(function () {
 // Arena leste do Pennywise.
 window.K8 = window.K8 || {};
 
@@ -49,3 +50,5 @@ K8.Scenarios.register('pennywise', {
     return (world.boss?.devourTimer || 0) > 0;
   },
 });
+
+})();

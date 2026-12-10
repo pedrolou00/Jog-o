@@ -1,3 +1,4 @@
+(function () {
 // Registro simples de cenários: o núcleo conhece o contrato, não cada fase.
 window.K8 = window.K8 || {};
 
@@ -14,4 +15,6 @@ K8.Scenarios = (function () {
   }
 
   return { register, get };
+})();
+
 })();

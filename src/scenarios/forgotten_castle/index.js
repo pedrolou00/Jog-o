@@ -1,3 +1,4 @@
+(function () {
 // Cenário isolado do Castelo Esquecido.
 window.K8 = window.K8 || {};
 
@@ -46,4 +47,6 @@ window.K8 = window.K8 || {};
       return false;
     },
   });
+})();
+
 })();

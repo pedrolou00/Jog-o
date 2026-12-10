@@ -1,3 +1,4 @@
+(function () {
 // Entidade separada para manter cada responsabilidade de gameplay isolada.
 window.K8 = window.K8 || {};
 
@@ -158,3 +159,5 @@ K8.IsaacNiganBoss.prototype.render = function (ctx, world, tick) {
   ctx.restore();
 };
 
+
+})();

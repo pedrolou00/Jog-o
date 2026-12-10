@@ -1,3 +1,4 @@
+(function () {
 // Arena oeste do Comandante Careca.
 window.K8 = window.K8 || {};
 
@@ -27,3 +28,5 @@ K8.Scenarios.register('commander', {
     context.showBanner('DERROTE O CHEFE · ' + context.region.location.toUpperCase(), 3.5);
   },
 });
+
+})();

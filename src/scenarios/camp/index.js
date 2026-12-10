@@ -1,3 +1,4 @@
+(function () {
 // Campanha principal: proteger o reino destruindo os portais.
 window.K8 = window.K8 || {};
 
@@ -8,3 +9,5 @@ K8.Scenarios.register('camp', {
 
   isComplete: K8.ScenarioRules.portalsDestroyed,
 });
+
+})();

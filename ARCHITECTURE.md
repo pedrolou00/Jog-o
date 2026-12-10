@@ -66,6 +66,14 @@ src/
 - O projeto usa módulos ES carregados por `src/app/bootstrap.js`; as fachadas
   `src/core/main.js`, `src/engine/world.js` e `src/engine/entities.js` mantêm
   compatibilidade com a organização anterior.
+- Para abrir o ZIP do código por duplo clique em `index.html`, existe um caminho
+  local em `src/app/file_bootstrap.js`. Ele carrega scripts clássicos da pasta
+  extraída porque navegadores bloqueiam imports ES locais em `file://`. O modo
+  Electron/Vite continua usando o bootstrap modular.
+- Para abrir o ZIP do código por duplo clique em `index.html`, existe um caminho
+  local em `src/app/file_bootstrap.js`. Ele carrega scripts clássicos da pasta
+  extraída porque navegadores bloqueiam imports ES locais em `file://`. O modo
+  Electron/Vite continua usando o bootstrap modular.
 - O controlador de cenas foi movido para `src/app/game_controller.js`, e a tela
   inicial para `src/ui/screens/title_menu.js`. A lógica interna continua no
   formato legado e pode ser separada em ciclos menores sem mudar o jogo de uma

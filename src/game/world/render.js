@@ -1,3 +1,4 @@
+(function () {
 // ============================================================
 // KINGDOM 8-BIT - Mundo, Parallax, Ciclo Dia/Noite e Reflexo na Água
 // ============================================================
@@ -1696,3 +1697,5 @@ K8.World.prototype.renderWaterReflection = function (ctx, mainCanvas, tick, fore
     ctx.fillRect(rx, ry, 8 + (i % 3) * 4, 1);
   }
 };
+
+})();

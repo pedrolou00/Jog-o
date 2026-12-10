@@ -1,3 +1,4 @@
+(function () {
 // Entidade separada para manter cada responsabilidade de gameplay isolada.
 window.K8 = window.K8 || {};
 
@@ -131,3 +132,5 @@ K8.Enemy.prototype.update = function (dt, world, player) {
 // ============================================================
 // ANIMAIS (COELHO & CERVO - CAÇA DIURNA)
 // ============================================================
+
+})();

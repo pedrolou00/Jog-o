@@ -1,3 +1,4 @@
+(function () {
 // Arena leste de Isaac Nigan, com entrada narrativa própria.
 window.K8 = window.K8 || {};
 
@@ -27,3 +28,5 @@ K8.Scenarios.register('isaac', {
     return true;
   },
 });
+
+})();

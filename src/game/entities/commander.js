@@ -1,3 +1,4 @@
+(function () {
 // Entidade separada para manter cada responsabilidade de gameplay isolada.
 window.K8 = window.K8 || {};
 
@@ -640,3 +641,5 @@ K8.Soldier.prototype.render = function (ctx, world, tick) {
 // ============================================================
 // BOSS TESTE 2: PENNYWISE (A COISA)
 // ============================================================
+
+})();

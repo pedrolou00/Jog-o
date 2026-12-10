@@ -5,10 +5,9 @@ Windows com Electron.
 
 ## Jogar sem instalar ferramentas de desenvolvimento
 
-Baixe o ZIP portátil na seção **Releases** deste repositório, extraia a pasta e
-abra `Reino 8-Bit - Novas Terras.exe`. O ZIP inclui o runtime necessário; não é
-preciso instalar Node.js nem executar um instalador. Use **Releases**, não
-**Code → Download ZIP**, que contém apenas o código-fonte.
+Baixe o projeto pelo botão **Code → Download ZIP**, extraia a pasta e abra
+`index.html` (ou `Jogar.bat`). O jogo inicia no navegador padrão; não é preciso
+instalar Node.js nem executar um instalador.
 
 ## Executar e desenvolver a partir do código-fonte
 
@@ -19,8 +18,7 @@ npm install
 npm run desktop:dev
 ```
 
-No Windows, `Jogar.bat` prepara as dependências na primeira execução e inicia o
-jogo em modo de desenvolvimento.
+No Windows, `Jogar.bat` é um atalho para abrir `index.html`.
 
 ## Gerar o ZIP portátil para Windows
 
@@ -29,8 +27,7 @@ npm run desktop:portable
 ```
 
 O artefato é criado em `release/Reino 8-Bit - Novas Terras-1.0.0-win.zip`.
-Publique esse arquivo como asset de uma Release do GitHub para que jogadores
-possam baixá-lo sem receber a pasta de desenvolvimento.
+Esse ZIP é uma alternativa para quem prefere um aplicativo desktop empacotado.
 
 ## Organização
 

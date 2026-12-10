@@ -1,3 +1,4 @@
+(function () {
 // Regras reutilizáveis pelas etapas que usam o combate padrão do reino.
 window.K8 = window.K8 || {};
 K8.ScenarioRules = K8.ScenarioRules || {};
@@ -31,3 +32,5 @@ K8.ScenarioRules.prepareBossArena = function ({ region, world, player, audio, vi
   world.cameraX = center - viewWidth / 2;
   return { center, minX, maxX };
 };
+
+})();

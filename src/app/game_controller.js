@@ -1582,7 +1582,9 @@ K8.Game = (function () {
   return { init, startPennywiseDream, startNewGame };
 })();
 
-window.addEventListener('DOMContentLoaded', () => {
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => K8.Game.init(), { once: true });
+} else {
   K8.Game.init();
-});
+}
 

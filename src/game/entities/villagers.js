@@ -1,3 +1,4 @@
+(function () {
 // Entidade separada para manter cada responsabilidade de gameplay isolada.
 window.K8 = window.K8 || {};
 
@@ -185,3 +186,5 @@ K8.Villager.prototype.moveToward = function (tx, spd, dt) {
 // ============================================================
 // INIMIGO GANANCIA (GREED)
 // ============================================================
+
+})();

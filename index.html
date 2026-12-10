@@ -122,14 +122,14 @@
     <span>A/D Mover • Shift Correr • W/↑ Pular • E/S Construir • Espaço/J Atacar • Q Especial • R Ultimate • F Diálogo</span>
   </div>
 
+  <script type="module" id="moduleEntry" src="./src/app/bootstrap.js"></script>
   <script>
     if (location.protocol === 'file:' && !window.K8Desktop?.isDesktop) {
-      const notice = document.createElement('div');
-      notice.textContent = 'Para executar o jogo, abra o aplicativo “Reino 8-Bit - Novas Terras” ou rode npm run desktop:dev na pasta do projeto.';
-      notice.style.cssText = 'position:fixed;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);width:min(680px,90vw);padding:24px;border:2px solid #facc15;border-radius:10px;background:#111827;color:#f8fafc;text-align:center;font:600 18px/1.6 Segoe UI,sans-serif;box-shadow:0 12px 48px #000c';
-      document.body.append(notice);
+      document.getElementById('moduleEntry').remove();
+      const loader = document.createElement('script');
+      loader.src = './src/app/file_bootstrap.js';
+      document.body.append(loader);
     }
   </script>
-  <script type="module" src="./src/app/bootstrap.js"></script>
 </body>
 </html>

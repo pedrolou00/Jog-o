@@ -1,3 +1,4 @@
+(function () {
 // Segunda fase: destruir os Portais da Ganância.
 window.K8 = window.K8 || {};
 
@@ -8,3 +9,5 @@ K8.Scenarios.register('stage2', {
 
   isComplete: K8.ScenarioRules.portalsDestroyed,
 });
+
+})();

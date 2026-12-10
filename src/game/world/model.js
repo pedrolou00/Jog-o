@@ -1,3 +1,4 @@
+(function () {
 // Modelo do mundo e regras próprias do mundo inicial.
 window.K8 = window.K8 || {};
 const BANK_DEPTH = 22;
@@ -333,3 +334,5 @@ K8.World.prototype.damagePortal = function (pt, dmg) {
   }
 };
 
+
+})();

@@ -1,3 +1,4 @@
+(function () {
 // Renderização e montagem do panorama do Castelo Esquecido.
 window.K8 = window.K8 || {};
 
@@ -78,4 +79,6 @@ K8.Scenarios.ForgottenCastleRender = (function () {
   }
 
   return { render };
+})();
+
 })();
