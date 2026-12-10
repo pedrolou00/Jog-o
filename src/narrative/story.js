@@ -5,10 +5,11 @@ window.K8 = window.K8 || {};
 
 K8.Story = (function () {
   let activeHero = null;
+  let heroDialogue = true;
   let initialized = false;
 
   function speakHero(text, duration) {
-    if (!text || !activeHero || !K8.Dialogues) return;
+    if (!heroDialogue || !text || !activeHero || !K8.Dialogues) return;
     K8.Dialogues.enqueue({
       speaker: activeHero.name,
       speakerTitle: activeHero.kingdomName || activeHero.title,
@@ -41,6 +42,7 @@ K8.Story = (function () {
         K8.Dialogues.setBossFocus(false);
         K8.Dialogues.clear();
       }
+      heroDialogue = payload.heroDialogue !== false;
       activeHero = K8.CharacterRegistry ? K8.CharacterRegistry.getById(payload.heroId) : null;
       if (activeHero) {
         const intro = (activeHero.quotes && activeHero.quotes.intro) || 'Vamos reconstruir nosso reino!';

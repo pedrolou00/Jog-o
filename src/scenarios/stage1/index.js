@@ -1,17 +1,22 @@
 (function () {
-  const { enterRoad, updateRoad, resumeRoad, getPlatformFloor, getPuzzlePrompt } = K8.Scenarios.Stage1Systems;
-  const { renderRoadProps, renderRoadScenery } = K8.Scenarios.Stage1Render;
+  const { enterRoad, updateRoad, resumeRoad, getPlatformFloor, getPuzzlePrompt, restoreStarterWeapon } = K8.Scenarios.Stage1Systems;
+  const { renderRoadProps, renderRoadScenery, renderGateOverlap } = K8.Scenarios.Stage1Render;
 
   K8.Scenarios.register('stage1', {
     standalone: true,
-    worldWidth: 4300,
+    worldWidth: 5220,
+    playerVisualScale: 1.28,
     showNarrative: false,
+    heroDialogue: false,
     showBase: false,
     advanceTime: false,
+    keepMusicOnRetry: true,
     enter: enterRoad,
+    restorePlayerProgress: restoreStarterWeapon,
     afterPlayerUpdate: updateRoad,
     renderScenery: renderRoadScenery,
     renderForeground: renderRoadProps,
+    renderAfterPlayer: renderGateOverlap,
     loadEntry: resumeRoad,
     continueKey: 'KeyL',
     mapDetail: 'Enter: início  •  L: última fogueira',
