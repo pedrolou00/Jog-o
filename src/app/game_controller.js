@@ -959,7 +959,10 @@ K8.Game = (function () {
     }
 
     const clampCam = (cx) => Math.max(0, Math.min(world.width - W, cx));
-    const playerCam = clampCam((world.bossArena?.center ?? player.x) - W / 2);
+    const cameraFocusX = world.bossArena?.id === 'balloon_forest'
+      ? player.x
+      : (world.bossArena?.center ?? player.x);
+    const playerCam = clampCam(cameraFocusX - W / 2);
     if (inBossCutscene) {
       bossCutsceneElapsed += dt;
       if (bossCutsceneLine === 0 && bossCutsceneElapsed >= 0.3) {
