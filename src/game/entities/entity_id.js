@@ -1,5 +1,6 @@
-let nextId = 1;
+(function () {
+  let nextId = 1;
 
-export function nextEntityId() {
-  return nextId++;
-}
+  window.K8 = window.K8 || {};
+  K8.nextEntityId = () => nextId++;
+})();

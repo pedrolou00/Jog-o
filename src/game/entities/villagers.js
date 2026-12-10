@@ -1,11 +1,9 @@
-import { nextEntityId } from './entity_id.js';
-
 (function () {
 // Entidade separada para manter cada responsabilidade de gameplay isolada.
 window.K8 = window.K8 || {};
 
 K8.Villager = function (role, x) {
-  this.id = nextEntityId();
+  this.id = K8.nextEntityId();
   this.role = role || 'idle'; // idle | archer | builder | knight
   this.x = x;
   this.y = K8.CONFIG.GROUND_Y;
