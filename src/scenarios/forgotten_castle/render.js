@@ -67,6 +67,20 @@ K8.Scenarios.ForgottenCastleRender = (function () {
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(panorama, -Math.round(world.cameraX), 0);
+
+      // Névoa fria no horizonte e reflexo quente muito leve no piso de pedra.
+      const haze = ctx.createLinearGradient(0, K8.CONFIG.HEIGHT * 0.43, 0, K8.CONFIG.HEIGHT * 0.82);
+      haze.addColorStop(0, 'rgba(137, 164, 177, 0)');
+      haze.addColorStop(0.48, 'rgba(137, 164, 177, 0.10)');
+      haze.addColorStop(1, 'rgba(137, 164, 177, 0)');
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, 0, K8.CONFIG.WIDTH, K8.CONFIG.HEIGHT);
+
+      const stoneLight = ctx.createLinearGradient(0, K8.CONFIG.HEIGHT * 0.76, 0, K8.CONFIG.HEIGHT);
+      stoneLight.addColorStop(0, 'rgba(219, 184, 125, 0)');
+      stoneLight.addColorStop(1, 'rgba(219, 184, 125, 0.08)');
+      ctx.fillStyle = stoneLight;
+      ctx.fillRect(0, 0, K8.CONFIG.WIDTH, K8.CONFIG.HEIGHT);
       ctx.restore();
       return;
     }

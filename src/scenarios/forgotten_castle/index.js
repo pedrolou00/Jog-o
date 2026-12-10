@@ -9,6 +9,21 @@ window.K8 = window.K8 || {};
     showNarrative: false,
 
     enter({ world, player, audio, dialogues, showBanner }) {
+      // O piso pintado no panorama fica abaixo do chão lógico compartilhado.
+      // Ajusta apenas a camada visual do herói; movimento e colisões continuam iguais.
+      if (!player._forgottenCastleRender) {
+        const renderPlayer = player.render;
+        player.render = function (ctx, renderWorld, tick) {
+          ctx.save();
+          if (renderWorld.regionId === 'forgotten_castle') ctx.translate(0, 30);
+          try {
+            renderPlayer.call(this, ctx, renderWorld, tick);
+          } finally {
+            ctx.restore();
+          }
+        };
+        player._forgottenCastleRender = true;
+      }
       world.cameraX = 0;
       world.equipmentX = -10000;
       world.portals.length = 0;
