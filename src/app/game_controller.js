@@ -16,12 +16,14 @@ K8.Game = (function () {
   let playerCanvas, playerCtx;
   let playerLayerWidth = UW;
   let uiCanvas, uiCtx;
-  let state = 'title'; // 'title' | 'departure' | 'map' | 'play' | 'pause' | 'victory' | 'gameover'
+  let state = 'mode-select'; // 'mode-select' | 'title' | 'departure' | 'map' | 'play' | 'pause' | 'victory' | 'gameover'
   let tick = 0;
   let lastTime = 0;
   let victoryRevealUntil = 0;
 
   let selClassIdx = 0;
+  let modeSelection = 0;
+  let onlineNoticeTimer = 0;
   let world = null;
   let player = null;
   let bannerText = '';
@@ -447,6 +449,17 @@ K8.Game = (function () {
     departureElapsed = 0;
     state = 'departure';
     K8.Audio.play('select');
+  }
+
+  function confirmModeSelection(index) {
+    modeSelection = index;
+    K8.Audio.play('select');
+    if (index === 0) {
+      onlineNoticeTimer = 0;
+      state = 'title';
+    } else {
+      onlineNoticeTimer = 4.2;
+    }
   }
 
   function openWorldMap(resetSelection = false) {
@@ -1348,10 +1361,11 @@ K8.Game = (function () {
   }
 
   function loop(ts) {
-    K8.Audio.setMenuMusicActive(state === 'title' || state === 'departure' || state === 'map');
+    K8.Audio.setMenuMusicActive(state === 'mode-select' || state === 'title' || state === 'departure' || state === 'map');
     const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0.016);
     lastTime = ts;
     tick += dt;
+    if (state === 'mode-select') onlineNoticeTimer = Math.max(0, onlineNoticeTimer - dt);
 
     input.left = !!(keys['KeyA'] || keys['ArrowLeft']);
     input.right = !!(keys['KeyD'] || keys['ArrowRight']);
@@ -1377,7 +1391,8 @@ K8.Game = (function () {
     if (menuHeroes) prepareMenuHeroLayer();
 
     const classes = K8.CharacterRegistry.getAllClasses();
-    if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes, selClassIdx, null, playerCtx);
+    if (state === 'mode-select') K8.UI.ModeSelect.render(ctx, uiCtx, tick, modeSelection, onlineNoticeTimer);
+    else if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes, selClassIdx, null, playerCtx);
     else if (state === 'departure') K8.UI.Menu.renderDeparture(ctx, uiCtx, tick, classes, selClassIdx, departureElapsed, playerCtx);
     else if (state === 'map') K8.UI.WorldMap.render(uiCtx, tick, selectedRegion);
     else if (state === 'mario') renderMario();
@@ -1456,9 +1471,22 @@ K8.Game = (function () {
         return;
       }
 
+      if (state === 'mode-select') {
+        if (e.code === 'ArrowRight' || e.code === 'ArrowDown' || e.code === 'KeyD' || e.code === 'KeyS') {
+          modeSelection = (modeSelection + 1) % 2;
+        } else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp' || e.code === 'KeyA' || e.code === 'KeyW') {
+          modeSelection = (modeSelection + 1) % 2;
+        } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+          confirmModeSelection(modeSelection);
+        }
+        return;
+      }
+
       if (state === 'title') {
         const classes = K8.CharacterRegistry.getAllClasses();
-        if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        if (e.code === 'Escape') {
+          state = 'mode-select';
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
           selClassIdx = (selClassIdx + 1) % classes.length;
         } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
           selClassIdx = (selClassIdx + classes.length - 1) % classes.length;
@@ -1542,6 +1570,12 @@ K8.Game = (function () {
       }
 
       const classes = K8.CharacterRegistry.getAllClasses();
+      if (state === 'mode-select') {
+        if (e.button !== 0) return;
+        const choice = K8.UI.ModeSelect.choiceAt(mx, my);
+        if (choice >= 0) confirmModeSelection(choice);
+        return;
+      }
       if (state === 'title') {
         if (e.button === 0) K8.UI.Menu.handleTitleClick(mx, my, classes, menuActions);
         return;
