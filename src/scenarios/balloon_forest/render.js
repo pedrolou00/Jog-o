@@ -176,7 +176,13 @@ K8.Scenarios.BalloonForestRender = (function () {
       ctx.fillStyle = glow;
       ctx.fillRect(screenX - 130, K8.CONFIG.GROUND_Y - 115, 260, 130);
     }
-    ctx.drawImage(image, screenX - width / 2, y, width, height);
+    if (walking && tree.facing < 0) {
+      ctx.translate(screenX, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(image, -width / 2, y, width, height);
+    } else {
+      ctx.drawImage(image, screenX - width / 2, y, width, height);
+    }
     ctx.restore();
   }
 

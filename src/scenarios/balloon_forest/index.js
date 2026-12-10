@@ -151,7 +151,12 @@ K8.Scenarios.register('balloon_forest', {
     K8.Scenarios.BalloonForestRender.render({
       ...context,
       inside: this.entrancePhase === 'fadeIn' || this.entrancePhase === 'inside',
-      livingTree: { x: this.livingTreeX(), phase: this.treePhase, timer: this.treeTimer },
+      livingTree: {
+        x: this.livingTreeX(),
+        phase: this.treePhase,
+        timer: this.treeTimer,
+        facing: Math.sign(context.player.x - this.livingTreeX()) || 1,
+      },
     });
   },
 
@@ -184,6 +189,7 @@ K8.Scenarios.register('balloon_forest', {
         showBanner('A ÁRVORE VEM ATRÁS DE VOCÊ!', 2.6);
       }
     } else if (this.treePhase === 'walk') {
+      this.treeTimer += dt;
       if (distance < 80) {
         this.treePhase = 'attack';
         this.treeTimer = 0;
