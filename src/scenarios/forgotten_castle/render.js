@@ -1,5 +1,5 @@
 (function () {
-// Renderização e montagem do panorama do Castelo Esquecido.
+// Cada arte é uma sala completa. Os corredores escuros escondem a troca entre elas.
 window.K8 = window.K8 || {};
 
 K8.Scenarios = K8.Scenarios || {};
@@ -11,85 +11,103 @@ K8.Scenarios.ForgottenCastleRender = (function () {
     'src/scenarios/forgotten_castle/assets/dungeon.jpg',
     'src/scenarios/forgotten_castle/assets/throne-room.jpg',
   ];
-  let panorama = null;
   const sceneImages = sceneFiles.map((src) => {
     const image = new Image();
-    image.onload = buildPanorama;
     image.src = src;
     return image;
   });
+  // Espelha o enquadramento atual do jogo: zoom 1.25 e janela lógica 640 × 360.
+  const gameZoom = 1.25;
+  const viewWidth = K8.CONFIG.WIDTH / gameZoom;
+  const viewHeight = K8.CONFIG.HEIGHT / gameZoom;
+  const viewLeft = (K8.CONFIG.WIDTH - viewWidth) / 2;
+  const viewTop = K8.CONFIG.GROUND_Y - K8.CONFIG.HEIGHT * 0.81 / gameZoom;
+  const roomWidth = K8.CONFIG.WIDTH;
+  const passageWidth = (K8.CONFIG.WORLD_WIDTH - roomWidth * sceneImages.length) / sceneImages.length;
+  const roomStep = roomWidth + passageWidth;
+  const edgeFadeWidth = 28;
 
-  function buildPanorama() {
-    if (panorama || !sceneImages.every((image) => image.complete && image.naturalWidth > 0)) return;
-    const worldWidth = K8.CONFIG.WORLD_WIDTH;
-    const viewHeight = K8.CONFIG.HEIGHT;
-    const sceneWidth = 744;
-    const overlap = 80;
-    const sceneStep = (worldWidth - sceneWidth) / (sceneImages.length - 1);
-    const strip = document.createElement('canvas');
-    strip.width = worldWidth;
-    strip.height = viewHeight;
-    const stripCtx = strip.getContext('2d');
-    stripCtx.imageSmoothingEnabled = true;
-    stripCtx.imageSmoothingQuality = 'high';
+  function drawRoom(ctx, image, x) {
+    if (!image.complete || image.naturalWidth === 0) return;
 
-    sceneImages.forEach((image, index) => {
-      const layer = document.createElement('canvas');
-      layer.width = sceneWidth;
-      layer.height = viewHeight;
-      const layerCtx = layer.getContext('2d');
-      layerCtx.imageSmoothingEnabled = true;
-      layerCtx.imageSmoothingQuality = 'high';
-      // Usa o chão que já faz parte da imagem fornecida.
-      layerCtx.drawImage(image, 0, 0, sceneWidth, viewHeight);
+    // O quadro inteiro coincide com a área visível quando a câmera centraliza a sala.
+    const scale = Math.min(viewWidth / image.naturalWidth, viewHeight / image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    const imageX = x + viewLeft + (viewWidth - width) / 2;
+    const imageY = viewTop + (viewHeight - height) / 2;
+    ctx.drawImage(image, imageX, imageY, width, height);
 
-      const fade = layerCtx.createLinearGradient(0, 0, sceneWidth, 0);
-      if (index === 0) fade.addColorStop(0, 'rgba(255,255,255,1)');
-      else {
-        fade.addColorStop(0, 'rgba(255,255,255,0)');
-        fade.addColorStop(overlap / sceneWidth, 'rgba(255,255,255,1)');
-      }
-      if (index < sceneImages.length - 1) {
-        fade.addColorStop((sceneWidth - overlap) / sceneWidth, 'rgba(255,255,255,1)');
-        fade.addColorStop(1, 'rgba(255,255,255,0)');
-      } else fade.addColorStop(1, 'rgba(255,255,255,1)');
-      layerCtx.globalCompositeOperation = 'destination-in';
-      layerCtx.fillStyle = fade;
-      layerCtx.fillRect(0, 0, sceneWidth, viewHeight);
-      stripCtx.drawImage(layer, Math.round(index * sceneStep), 0);
-    });
+    // Sangra apenas as bordas laterais para dentro do corredor, sem recortar a arte.
+    const edgeSourceWidth = Math.max(1, Math.round(edgeFadeWidth / scale));
+    ctx.drawImage(image, 0, 0, edgeSourceWidth, image.naturalHeight,
+      x, imageY, viewLeft, height);
+    ctx.drawImage(image, image.naturalWidth - edgeSourceWidth, 0, edgeSourceWidth, image.naturalHeight,
+      imageX + width, imageY, viewLeft, height);
+  }
 
-    panorama = strip;
+  function drawPassage(ctx, x, height) {
+    const passage = ctx.createLinearGradient(x, 0, x + passageWidth, 0);
+    passage.addColorStop(0, '#202731');
+    passage.addColorStop(0.5, '#111821');
+    passage.addColorStop(1, '#202731');
+    ctx.fillStyle = passage;
+    ctx.fillRect(x, 0, passageWidth, height);
+
+    const floorY = viewTop + viewHeight * 0.88;
+    const floor = ctx.createLinearGradient(0, floorY, 0, height);
+    floor.addColorStop(0, '#4a4942');
+    floor.addColorStop(0.16, '#393b39');
+    floor.addColorStop(1, '#20252a');
+    ctx.fillStyle = floor;
+    ctx.fillRect(x, floorY, passageWidth, height - floorY);
+    ctx.fillStyle = 'rgba(194, 178, 143, 0.38)';
+    ctx.fillRect(x, floorY, passageWidth, 1);
+  }
+
+  function fadeRoomEdge(ctx, x, width, from, to, height) {
+    const shade = ctx.createLinearGradient(x, 0, x + width, 0);
+    shade.addColorStop(0, from);
+    shade.addColorStop(1, to);
+    ctx.fillStyle = shade;
+    ctx.fillRect(x, 0, width, height);
   }
 
   function render({ ctx, world }) {
-    if (panorama) {
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(panorama, -Math.round(world.cameraX), 0);
+    const width = K8.CONFIG.WIDTH;
+    const height = K8.CONFIG.HEIGHT;
+    const cameraX = Math.round(world.cameraX);
 
-      // Névoa fria no horizonte e reflexo quente muito leve no piso de pedra.
-      const haze = ctx.createLinearGradient(0, K8.CONFIG.HEIGHT * 0.43, 0, K8.CONFIG.HEIGHT * 0.82);
-      haze.addColorStop(0, 'rgba(137, 164, 177, 0)');
-      haze.addColorStop(0.48, 'rgba(137, 164, 177, 0.10)');
-      haze.addColorStop(1, 'rgba(137, 164, 177, 0)');
-      ctx.fillStyle = haze;
-      ctx.fillRect(0, 0, K8.CONFIG.WIDTH, K8.CONFIG.HEIGHT);
+    ctx.save();
+    ctx.fillStyle = '#151c25';
+    ctx.fillRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
-      const stoneLight = ctx.createLinearGradient(0, K8.CONFIG.HEIGHT * 0.76, 0, K8.CONFIG.HEIGHT);
-      stoneLight.addColorStop(0, 'rgba(219, 184, 125, 0)');
-      stoneLight.addColorStop(1, 'rgba(219, 184, 125, 0.08)');
-      ctx.fillStyle = stoneLight;
-      ctx.fillRect(0, 0, K8.CONFIG.WIDTH, K8.CONFIG.HEIGHT);
-      ctx.restore();
-      return;
+    sceneImages.forEach((image, index) => {
+      const roomX = index * roomStep - cameraX;
+      drawRoom(ctx, image, roomX);
+    });
+
+    for (let index = 0; index < sceneImages.length; index++) {
+      const roomX = index * roomStep - cameraX;
+      const passageX = roomX + roomWidth;
+      drawPassage(ctx, passageX, height);
+
+      if (index > 0) {
+        fadeRoomEdge(ctx, roomX, edgeFadeWidth, 'rgba(17, 24, 33, 0.92)', 'rgba(17, 24, 33, 0)', height);
+      }
+      fadeRoomEdge(
+        ctx,
+        roomX + roomWidth - edgeFadeWidth,
+        edgeFadeWidth,
+        'rgba(17, 24, 33, 0)',
+        'rgba(17, 24, 33, 0.92)',
+        height,
+      );
     }
 
-    const fallback = ctx.createLinearGradient(0, 0, 0, K8.CONFIG.GROUND_Y);
-    fallback.addColorStop(0, '#17202d');
-    fallback.addColorStop(1, '#303039');
-    ctx.fillStyle = fallback;
-    ctx.fillRect(0, 0, K8.CONFIG.WIDTH, K8.CONFIG.HEIGHT);
+    ctx.restore();
   }
 
   return { render };

@@ -15,7 +15,7 @@ window.K8 = window.K8 || {};
         const renderPlayer = player.render;
         player.render = function (ctx, renderWorld, tick) {
           ctx.save();
-          if (renderWorld.regionId === 'forgotten_castle') ctx.translate(0, 30);
+          if (renderWorld.regionId === 'forgotten_castle') ctx.translate(0, 22);
           try {
             renderPlayer.call(this, ctx, renderWorld, tick);
           } finally {
@@ -29,7 +29,7 @@ window.K8 = window.K8 || {};
       world.portals.length = 0;
       world.timeOfDay = 0.72;
       world.isNight = true;
-      player.x = 100;
+      player.x = K8.CONFIG.WIDTH / 2;
       player.dir = 1;
       dialogues?.clear?.();
       audio?.setMood?.('night');
