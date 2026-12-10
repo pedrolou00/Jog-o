@@ -25,12 +25,13 @@ K8.Scenarios.BalloonForestRender = (function () {
 
     const worldWidth = K8.CONFIG.WORLD_WIDTH;
     const viewHeight = K8.CONFIG.HEIGHT;
+    const resolution = K8.CONFIG.UI_SCALE || 1;
     const sceneWidth = 900;
     const sceneStep = (worldWidth - sceneWidth) / (scenes.length - 1);
     const overlap = sceneWidth - sceneStep;
     const strip = document.createElement('canvas');
-    strip.width = worldWidth;
-    strip.height = viewHeight;
+    strip.width = worldWidth * resolution;
+    strip.height = viewHeight * resolution;
     const stripCtx = strip.getContext('2d');
     stripCtx.imageSmoothingEnabled = true;
     stripCtx.imageSmoothingQuality = 'high';
@@ -38,18 +39,18 @@ K8.Scenarios.BalloonForestRender = (function () {
     scenes.forEach((scene, index) => {
       const image = images[index];
       const layer = document.createElement('canvas');
-      layer.width = sceneWidth;
-      layer.height = viewHeight;
+      layer.width = sceneWidth * resolution;
+      layer.height = viewHeight * resolution;
       const layerCtx = layer.getContext('2d');
       layerCtx.imageSmoothingEnabled = true;
       layerCtx.imageSmoothingQuality = 'high';
 
       // Preserva a proporção original e põe o chão pintado na linha de apoio do jogador.
-      const sceneHeight = sceneWidth * image.naturalHeight / image.naturalWidth;
-      const sceneY = K8.CONFIG.GROUND_Y - sceneHeight * scene.walkLine;
-      layerCtx.drawImage(image, 0, sceneY, sceneWidth, sceneHeight);
+      const sceneHeight = sceneWidth * image.naturalHeight / image.naturalWidth * resolution;
+      const sceneY = K8.CONFIG.GROUND_Y * resolution - sceneHeight * scene.walkLine;
+      layerCtx.drawImage(image, 0, sceneY, sceneWidth * resolution, sceneHeight);
 
-      const fade = layerCtx.createLinearGradient(0, 0, sceneWidth, 0);
+      const fade = layerCtx.createLinearGradient(0, 0, sceneWidth * resolution, 0);
       if (index === 0) fade.addColorStop(0, 'rgba(255,255,255,1)');
       else {
         fade.addColorStop(0, 'rgba(255,255,255,0)');
@@ -61,8 +62,8 @@ K8.Scenarios.BalloonForestRender = (function () {
       } else fade.addColorStop(1, 'rgba(255,255,255,1)');
       layerCtx.globalCompositeOperation = 'destination-in';
       layerCtx.fillStyle = fade;
-      layerCtx.fillRect(0, 0, sceneWidth, viewHeight);
-      stripCtx.drawImage(layer, Math.round(index * sceneStep), 0);
+      layerCtx.fillRect(0, 0, sceneWidth * resolution, viewHeight * resolution);
+      stripCtx.drawImage(layer, Math.round(index * sceneStep * resolution), 0);
     });
 
     panorama = strip;
@@ -72,7 +73,17 @@ K8.Scenarios.BalloonForestRender = (function () {
     if (panorama) {
       ctx.save();
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(panorama, -Math.round(world.cameraX), 0);
+      ctx.drawImage(
+        panorama,
+        0,
+        0,
+        panorama.width,
+        panorama.height,
+        -Math.round(world.cameraX),
+        0,
+        K8.CONFIG.WORLD_WIDTH,
+        K8.CONFIG.HEIGHT,
+      );
       ctx.restore();
       return;
     }
