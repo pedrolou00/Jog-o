@@ -31,6 +31,8 @@
     'src/scenarios/shared/rules.js',
     'src/scenarios/forgotten_castle/render.js',
     'src/scenarios/forgotten_castle/index.js',
+    'src/scenarios/balloon_forest/render.js',
+    'src/scenarios/balloon_forest/index.js',
     'src/scenarios/stage1/index.js',
     'src/scenarios/camp/index.js',
     'src/scenarios/stage2/index.js',

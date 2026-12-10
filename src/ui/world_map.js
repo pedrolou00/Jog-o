@@ -20,7 +20,7 @@ K8.UI.WorldMap = (function () {
     { id: 'stage4', name: 'Fase 4', detail: 'Nova região', hit: [293, 462, 77, 55], focus: [332, 490, 40], sign: 'Fase 4', pending: true },
     { id: 'stage5', name: 'Fase 5', detail: 'Nova região', hit: [436, 416, 78, 54], focus: [471, 438, 38], sign: 'Fase 5', pending: true },
     { id: 'commander', name: 'Comandante', location: 'Fortaleza do Comandante', hit: [723, 302, 246, 72], focus: [846, 335, 82], structure: [752, 204, 204, 190], boss: true },
-    { id: 'pennywise', name: 'Pennywise', location: 'Bosque dos Balões', hit: [560, 140, 160, 48], focus: [640, 157, 70], structure: [463, 44, 247, 230], boss: true },
+    { id: 'balloon_forest', name: 'Bosque dos Balões', location: 'Bosque dos Balões', hit: [560, 140, 160, 48], focus: [640, 157, 70], structure: [463, 44, 247, 230] },
     { id: 'isaac', name: 'Isaac Nigan', location: 'Posto de Isaac', hit: [625, 424, 130, 40], focus: [675, 444, 58], structure: [591, 378, 170, 135], boss: true },
   ];
   const back = [995, 9, 122, 34];
