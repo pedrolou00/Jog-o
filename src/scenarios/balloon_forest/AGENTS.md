@@ -4,9 +4,12 @@ Este diretório pertence exclusivamente ao cenário Bosque dos Balões. Mantenha
 aqui sua entrada, renderização, configuração de chão e recursos visuais. Não
 altere cenários vizinhos para implementar conteúdo desta região.
 
-As imagens da vila, do bosque, do lago do parque, do parque e do circo externo
-formam o mapa do bosque. O botão de entrada fica no arco da entrada externa.
-As duas imagens internas do circo só aparecem depois do fade de entrada: o salão
+As imagens da vila, do bosque, do lago, da igreja externa e do circo externo
+formam o mapa do bosque. A igreja usa `assets/church-exterior.jpg`; o botão de
+entrada fica junto à porta da igreja e abre `assets/church-interior.jpg` com um
+fade. O jogador pode sair pela porta interna usando a interação. A igreja é
+independente do circo e não inicia o Pennywise. O circo externo mantém sua
+entrada própria. Suas duas imagens internas só aparecem depois do fade: o salão
 e a arena com o foco de energia roxo. O Pennywise nasce no foco roxo e, durante
 a luta, os limites de movimentação do jogador cobrem as duas imagens internas.
 O chão já está desenhado nas imagens: alinhe a linha de caminhada às coordenadas
