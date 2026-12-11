@@ -284,7 +284,7 @@ K8.UI.HUD = (function () {
 
     T.text(uiCtx, dlg.speaker + (dlg.speakerTitle ? ' — ' + dlg.speakerTitle : ''), textX, by + 24, 14, dlg.accentColor || '#fde047', 'left', '800');
     T.text(uiCtx, dlg.text, textX, by + 48, 15, '#f8fafc', 'left', '600');
-    T.text(uiCtx, '[F] Avançar', bx + bw - 14, by + 64, 11, '#94a3b8', 'right', '700');
+    T.text(uiCtx, dlg.locked ? 'DIÁLOGO AUTOMÁTICO' : '[F] Avançar', bx + bw - 14, by + 64, 11, '#94a3b8', 'right', '700');
   }
 
   function renderBossBar(uiCtx, world) {

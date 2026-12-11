@@ -26,6 +26,7 @@ K8.Game = (function () {
   let onlineActionSelection = 0;
   let onlineRoomSelection = 0;
   let onlineJoinSelection = 0;
+  let pauseSelection = 0;
   let campaignSelection = 0;
   let onlineNoticeTimer = 0;
   let onlineRoomNoticeTimer = 0;
@@ -151,13 +152,13 @@ K8.Game = (function () {
       K8.Dialogues?.playPennywiseVoice?.('mario_2');
     }
     let move = 0;
-    if (keys['KeyA'] || keys['ArrowLeft']) move -= 1;
-    if (keys['KeyD'] || keys['ArrowRight']) move += 1;
+    if (keys[K8.UI.Settings.getKey('left')] || keys['ArrowLeft']) move -= 1;
+    if (keys[K8.UI.Settings.getKey('right')] || keys['ArrowRight']) move += 1;
     if (move !== 0) m.dir = move;
     m.vx = move * 145;
     m.px = Math.max(16, m.px + m.vx * dt);
 
-    if ((keys['Space'] || keys['KeyW'] || keys['ArrowUp']) && m.onGround) {
+    if ((keys[K8.UI.Settings.getKey('jump')] || keys['ArrowUp']) && m.onGround) {
       m.vy = -315;
       m.onGround = false;
       K8.Audio.play('marioJump');
@@ -507,6 +508,21 @@ K8.Game = (function () {
       state = 'online-menu';
     } else {
       onlineRoomNoticeTimer = 3.6;
+    }
+  }
+
+  function confirmPauseAction(index) {
+    K8.Audio.play('select');
+    if (index === 0) state = 'play';
+    else if (index === 1) openWorldMap();
+    else if (index === 2) K8.UI.Settings.setOpen(true);
+    else if (index === 3) {
+      K8.Audio.stopBossMusic?.();
+      K8.Audio.stopScenarioMusic?.();
+      K8.Audio.stopPennywiseTheme?.();
+      K8.Audio.stopMarioMusic?.();
+      K8.Dialogues?.stopIsaacIntro?.();
+      state = 'title';
     }
   }
 
@@ -1436,7 +1452,7 @@ K8.Game = (function () {
     }
     ctx.drawImage(sceneCanvas, x * scale, y * scale, viewWidth * scale, viewHeight * scale, 0, 0, W, H);
     K8.UI.HUD.renderWorldOverlays(uiCtx, world, player, getNearbyPrompt(), bannerText, bannerTimer, { x, y, zoom: GAME_ZOOM }, tick);
-    if (state === 'pause') K8.UI.Menu.renderPause(uiCtx);
+    if (state === 'pause') K8.UI.Menu.renderPause(uiCtx, pauseSelection);
     if (state === 'equipment') {
       equipmentHistory ??= readEquipment();
       K8.UI.Menu.renderEquipment(uiCtx, K8.CharacterRegistry.getAllClasses(), equipmentHistory[player.char.id]);
@@ -1454,11 +1470,11 @@ K8.Game = (function () {
     if (state === 'online-join') onlineJoinNoticeTimer = Math.max(0, onlineJoinNoticeTimer - dt);
     if (state === 'campaign-menu') campaignNoticeTimer = Math.max(0, campaignNoticeTimer - dt);
 
-    input.left = !!(keys['KeyA'] || keys['ArrowLeft']);
-    input.right = !!(keys['KeyD'] || keys['ArrowRight']);
-    input.sprint = !!(keys['ShiftLeft'] || keys['ShiftRight']);
-    input.attack = !!(keys['Space'] || keys['KeyJ'] || mouseDownLeft);
-    input.special = !!(keys['KeyQ'] || mouseDownRight);
+    input.left = !!(keys[K8.UI.Settings.getKey('left')] || keys['ArrowLeft']);
+    input.right = !!(keys[K8.UI.Settings.getKey('right')] || keys['ArrowRight']);
+    input.sprint = !!(keys[K8.UI.Settings.getKey('sprint')] || keys['ShiftRight']);
+    input.attack = !!(keys[K8.UI.Settings.getKey('attack')] || keys['KeyJ'] || mouseDownLeft);
+    input.special = !!(keys[K8.UI.Settings.getKey('special')] || mouseDownRight);
 
     const settingsOpen = K8.UI && K8.UI.Settings && K8.UI.Settings.isOpen();
     if (state === 'play' && !settingsOpen) updatePlay(dt);
@@ -1686,26 +1702,31 @@ K8.Game = (function () {
 
       if (state === 'play') {
         if (world?.scenario?.onKeyDown?.({ event: e, world, player, dialogues: K8.Dialogues }) === true) return;
-        if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !e.repeat) {
+        if ((K8.UI.Settings.matches('jump', e.code) || e.code === 'ArrowUp') && !e.repeat) {
           e.preventDefault();
           input.jumpPressed = true;
-        } else if (e.code === 'KeyE' || e.code === 'KeyS' || e.code === 'ArrowDown') {
+        } else if (K8.UI.Settings.matches('interact', e.code) || e.code === 'KeyS' || e.code === 'ArrowDown') {
           input.interactPressed = true;
-        } else if (e.code === 'KeyF' && K8.Dialogues) {
+        } else if (K8.UI.Settings.matches('dialogue', e.code) && K8.Dialogues) {
           K8.Dialogues.advance();
-        } else if (e.code === 'KeyR' && !e.repeat) {
+        } else if (K8.UI.Settings.matches('ultimate', e.code) && !e.repeat) {
           input.ultimatePressed = true;
         } else if (e.code === 'Escape') {
           state = 'pause';
         }
       } else if (state === 'pause') {
         if (e.code === 'Escape') state = 'play';
+        else if (e.code === 'ArrowDown' || e.code === 'KeyS') pauseSelection = (pauseSelection + 1) % 4;
+        else if (e.code === 'ArrowUp' || e.code === 'KeyW') pauseSelection = (pauseSelection + 3) % 4;
         else if (e.code === 'KeyR') openWorldMap();
+        else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) confirmPauseAction(pauseSelection);
       } else if (state === 'victory' || state === 'gameover') {
         if ((e.code === 'Enter' || e.code === 'KeyR') && !e.repeat) {
           const scenario = world.scenario;
-          if (state === 'gameover' && e.code === 'Enter' && scenario?.retryEntry) {
-            enterRegion(scenario.retryEntry({ world, player }), true);
+          if (state === 'gameover' && e.code === 'Enter') {
+            const retryEntry = scenario?.retryEntry?.({ world, player });
+            if (retryEntry) enterRegion(retryEntry, true);
+            else openWorldMap();
             return;
           }
           if (state === 'victory' && scenario?.nextRegion) {
@@ -1739,6 +1760,19 @@ K8.Game = (function () {
 
       if (K8.UI && K8.UI.Settings && K8.UI.Settings.isOpen()) {
         K8.UI.Settings.handleClick(mx, my, UW, UH);
+        return;
+      }
+
+      if (state === 'pause' && e.button === 0) {
+        const choice = K8.UI.Menu.pauseHitTest(mx, my);
+        if (choice >= 0) confirmPauseAction(choice);
+        return;
+      }
+
+      if (state === 'gameover' && e.button === 0 && K8.UI.Menu.endActionHitTest(mx, my)) {
+        const retryEntry = world.scenario?.retryEntry?.({ world, player });
+        if (retryEntry) enterRegion(retryEntry, true);
+        else openWorldMap();
         return;
       }
 

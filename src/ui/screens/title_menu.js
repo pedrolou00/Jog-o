@@ -453,31 +453,48 @@ K8.UI.Menu = (function () {
     T.text(uiCtx, 'Esc para voltar', UW / 2, 490, 13, '#d5c9b0', 'center', '700');
   }
 
-  function renderPause(uiCtx) {
-    setCursor(false);
+  function renderPause(uiCtx, selectedIndex = 0) {
+    ensureHoverListener();
+    const pointerHover = pauseHitTest(hoverX, hoverY);
+    const hover = pointerHover >= 0 ? pointerHover : selectedIndex;
+    setCursor(pointerHover >= 0);
     const T = K8.UI.Theme;
-    uiCtx.fillStyle = 'rgba(0,0,0,0.68)';
+    uiCtx.fillStyle = 'rgba(4,6,9,.72)';
     uiCtx.fillRect(0, 0, UW, UH);
-    T.box(uiCtx, UW / 2 - 260, UH / 2 - 110, 520, 220, 'rgba(15, 23, 42, 0.96)', '#facc15', 12);
-    T.text(uiCtx, 'JOGO PAUSADO', UW / 2, UH / 2 - 54, 30, '#facc15', 'center', '900');
+    const x = UW / 2 - 310, y = UH / 2 - 216, w = 620, h = 432;
+    uiCtx.save(); uiCtx.shadowColor = 'rgba(0,0,0,.75)'; uiCtx.shadowBlur = 24;
+    T.box(uiCtx, x, y, w, h, 'rgba(29,24,20,.97)', '#c69c54', 13); uiCtx.restore();
+    T.box(uiCtx, x + 12, y + 12, w - 24, h - 24, 'rgba(48,35,26,.74)', '#665039', 9);
+    T.text(uiCtx, 'JOGO PAUSADO', UW / 2, y + 56, 30, '#ffe1a0', 'center', '900');
+    uiCtx.fillStyle = 'rgba(216,178,105,.55)'; uiCtx.fillRect(x + 74, y + 76, w - 148, 2);
+    const buttons = [
+      ['CONTINUAR', 'ESC', '#9a7d47'], ['VOLTAR AO MAPA', 'R', '#80623d'],
+      ['CONFIGURAÇÕES', 'O', '#80623d'], ['MENU PRINCIPAL', '', '#604635'],
+    ];
+    buttons.forEach(([label, key, color], i) => {
+      const by = y + 94 + i * 70;
+      const hovered = hover === i;
+      T.box(uiCtx, UW / 2 - 245, by, 490, 58, hovered || i === 0 ? 'rgba(116,76,37,.98)' : 'rgba(17,19,22,.98)', hovered || i === 0 ? '#e6c06c' : '#92784d', 7);
+      if (key) {
+        T.box(uiCtx, UW / 2 - 225, by + 12, key === 'ESC' ? 58 : 42, 34, 'rgba(12,17,23,.98)', '#d5b66d', 5);
+        T.text(uiCtx, key, UW / 2 - (key === 'ESC' ? 196 : 204), by + 34, 12, '#ffe8b0', 'center', '900');
+      }
+      T.text(uiCtx, label, UW / 2 + 8, by + 36, 16, '#f4e4c4', 'center', '850');
+    });
+    T.text(uiCtx, 'Selecione uma opção ou use os atalhos exibidos', UW / 2, y + 398, 12, '#c8b99c', 'center', '650');
+  }
 
-    uiCtx.fillStyle = '#334155';
-    uiCtx.fillRect(UW / 2 - 200, UH / 2 - 34, 400, 2);
-
-    T.box(uiCtx, UW / 2 - 210, UH / 2 - 12, 130, 44, '#15803d', '#86efac', 6);
-    T.text(uiCtx, '[ESC] Continuar', UW / 2 - 145, UH / 2 + 15, 13, '#ffffff', 'center', '800');
-
-    T.box(uiCtx, UW / 2 - 65, UH / 2 - 12, 130, 44, '#1e293b', '#38bdf8', 6);
-    T.text(uiCtx, '[R] Mapa', UW / 2, UH / 2 + 15, 13, '#e0f2fe', 'center', '800');
-
-    T.box(uiCtx, UW / 2 + 80, UH / 2 - 12, 130, 44, '#1e293b', '#94a3b8', 6);
-    T.text(uiCtx, '[O] Configs', UW / 2 + 145, UH / 2 + 15, 13, '#cbd5e1', 'center', '800');
-
-    T.text(uiCtx, 'Use as teclas indicadas para navegar', UW / 2, UH / 2 + 72, 13, '#94a3b8', 'center', '600');
+  function pauseHitTest(mx, my) {
+    const x = UW / 2 - 245, y = UH / 2 - 216 + 94;
+    if (mx < x || mx > x + 490) return -1;
+    const row = Math.floor((my - y) / 70);
+    return row >= 0 && row < 4 && my <= y + row * 70 + 58 ? row : -1;
   }
 
   function renderEnd(uiCtx, isWin, world, player) {
-    setCursor(false);
+    ensureHoverListener();
+    const actionHover = !isWin && endActionHitTest(hoverX, hoverY);
+    setCursor(actionHover);
     const T = K8.UI.Theme;
     uiCtx.fillStyle = 'rgba(9, 9, 11, 0.88)';
     uiCtx.fillRect(0, 0, UW, UH);
@@ -523,8 +540,18 @@ K8.UI.Menu = (function () {
       );
     }
 
-    T.box(uiCtx, UW / 2 - 210, UH / 2 + 64, 420, 48, '#1e293b', isWin ? '#facc15' : '#94a3b8', 8);
-    T.text(uiCtx, (!isWin && ending?.retry) || 'Pressione ENTER ou R para voltar ao mapa', UW / 2, UH / 2 + 94, 16, '#f8fafc', 'center', '800');
+    const retry = !isWin ? world.scenario?.retryEntry?.({ world, player }) : null;
+    T.box(uiCtx, UW / 2 - 210, UH / 2 + 64, 420, 48,
+      actionHover ? 'rgba(116,76,37,.98)' : 'rgba(48,35,26,.98)', isWin ? '#facc15' : '#c69c54', 8);
+    const actionLabel = isWin
+      ? (ending?.retry || 'Pressione ENTER ou R para voltar ao mapa')
+      : retry?.label ? 'CLIQUE OU ENTER PARA ' + retry.label
+        : ending?.retry || 'CLIQUE OU ENTER PARA VOLTAR AO MAPA';
+    T.text(uiCtx, actionLabel, UW / 2, UH / 2 + 94, 14, '#ffe5ad', 'center', '850');
+  }
+
+  function endActionHitTest(mx, my) {
+    return inRect(mx, my, { x: UW / 2 - 210, y: UH / 2 + 64, w: 420, h: 48 });
   }
 
   return {
@@ -534,7 +561,9 @@ K8.UI.Menu = (function () {
     renderEquipment,
     hitEquipment,
     renderPause,
+    pauseHitTest,
     renderEnd,
+    endActionHitTest,
   };
 })();
 

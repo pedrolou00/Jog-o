@@ -80,7 +80,7 @@ K8.Dialogues = (function () {
   function speakCurrent() {
     stopSpeech();
     deferredLine = null;
-    if (bossFocus || isCommanderSpeaking()) return;
+    if (bossFocus || current?.muteVoice || isCommanderSpeaking()) return;
     const profile = voices[current?.voiceId];
     if (!profile || K8.Audio?.isMuted()) return;
     if (clipIsPlaying()) {
@@ -94,7 +94,7 @@ K8.Dialogues = (function () {
       for (let i = 0; i < cue.text.length; i++) hash = Math.imul(hash ^ cue.text.charCodeAt(i), 16777619);
       const file = cue.voiceId + '-' + (hash >>> 0).toString(16).padStart(8, '0') + '.wav';
       const audio = new window.Audio('src/narrative/audio/voices/' + file);
-      audio.volume = 0.90;
+      audio.volume = 0.90 * (K8.Audio?.getVolume?.('master') ?? 1) * (K8.Audio?.getVolume?.('sfx') ?? 1);
       recording = audio;
       const fallback = () => {
         if (recording !== audio) return;
@@ -124,7 +124,7 @@ K8.Dialogues = (function () {
     const portuguese = synth.getVoices().filter((voice) => /^pt[-_]/i.test(voice.lang));
     line.voice = portuguese.find((voice) => /^pt[-_]br$/i.test(voice.lang)) || portuguese[0] || null;
     [line.pitch, line.rate] = profile;
-    line.volume = 0.85;
+    line.volume = 0.85 * (K8.Audio?.getVolume?.('master') ?? 1) * (K8.Audio?.getVolume?.('sfx') ?? 1);
     line.onend = line.onerror = () => {
       if (utterance === line) utterance = null;
     };
@@ -156,10 +156,11 @@ K8.Dialogues = (function () {
     }
     if (!clips.has(file)) {
       const clip = new window.Audio('src/narrative/audio/' + file);
-      clip.volume = volume;
+      clip.volume = volume * (K8.Audio?.getVolume?.('master') ?? 1) * (K8.Audio?.getVolume?.('sfx') ?? 1);
       clips.set(file, clip);
     }
     const clip = clips.get(file);
+    clip.volume = volume * (K8.Audio?.getVolume?.('master') ?? 1) * (K8.Audio?.getVolume?.('sfx') ?? 1);
     clip.onended = () => {
       if (!clipIsPlaying() && deferredLine && current === deferredLine) speakCurrent();
       if (onEnd) onEnd();
@@ -180,6 +181,8 @@ K8.Dialogues = (function () {
       speakerPortraitId: entry.speakerPortraitId || null,
       voiceId: entry.voiceId || entry.speakerPortraitId,
       text: entry.text,
+      muteVoice: entry.muteVoice === true,
+      locked: entry.locked === true,
       accentColor: entry.accentColor || '#facc15',
       duration: entry.duration || 5.0,
       remaining: entry.duration || 5.0,

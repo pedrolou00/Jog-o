@@ -50,6 +50,10 @@ K8.Scenarios.BalloonForestRender = (function () {
   const priestGiantFrames = [];
   priestGiantSheet.onload = () => prepareGridFrames(priestGiantSheet, 6, priestGiantFrames);
   priestGiantSheet.src = 'src/scenarios/balloon_forest/assets/church-priest-giant-sheet.png';
+  const priestWalkSheet = new Image();
+  const priestWalkFrames = [];
+  priestWalkSheet.onload = () => preparePriestWalkFrames(priestWalkSheet);
+  priestWalkSheet.src = 'src/scenarios/balloon_forest/assets/church-priest-walk-source.jpg';
 
   const images = [...exteriorScenes, ...interiorScenes].map(({ src }) => {
     const image = new Image();
@@ -135,6 +139,46 @@ K8.Scenarios.BalloonForestRender = (function () {
       frameCtx.drawImage(sheet, frame * frameWidth, 0, frameWidth, frameHeight, 0, 0, canvas.width, canvas.height);
       target.push(canvas);
     }
+  }
+
+  function preparePriestWalkFrames(sheet) {
+    priestWalkFrames.length = 0;
+    const frameWidth = sheet.naturalWidth / 6;
+    const frameHeight = sheet.naturalHeight;
+    const walkFrames = [0, 1, 2, 3, 5];
+    walkFrames.forEach((frame) => {
+      const raw = document.createElement('canvas');
+      raw.width = Math.ceil(frameWidth);
+      raw.height = frameHeight;
+      const rawCtx = raw.getContext('2d', { willReadFrequently: true });
+      rawCtx.drawImage(sheet, frame * frameWidth, 0, frameWidth, frameHeight, 0, 0, raw.width, raw.height);
+      const pixels = rawCtx.getImageData(0, 0, raw.width, raw.height);
+      const { data } = pixels;
+      let minX = raw.width;
+      let minY = raw.height;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < raw.height; y++) {
+        for (let x = 0; x < raw.width; x++) {
+          const index = (y * raw.width + x) * 4;
+          const distance = Math.abs(data[index] - 28) + Math.abs(data[index + 1] - 32) + Math.abs(data[index + 2] - 35);
+          if (distance < 34) data[index + 3] = 0;
+          if (data[index + 3] > 0) {
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+          }
+        }
+      }
+      rawCtx.putImageData(pixels, 0, 0);
+      if (maxX < minX || maxY < minY) return;
+      const frameCanvas = document.createElement('canvas');
+      frameCanvas.width = maxX - minX + 1;
+      frameCanvas.height = maxY - minY + 1;
+      frameCanvas.getContext('2d').drawImage(raw, minX, minY, frameCanvas.width, frameCanvas.height, 0, 0, frameCanvas.width, frameCanvas.height);
+      priestWalkFrames.push(frameCanvas);
+    });
   }
 
   function prepareTreeFrames() {
@@ -252,9 +296,12 @@ K8.Scenarios.BalloonForestRender = (function () {
 
   function drawChurchPriest(ctx, world, tick, priest) {
     if (!priest || priest.phase === 'defeated') return;
-    const frames = priest.giant ? priestGiantFrames : priestFrames;
+    const walking = priest.giant && priest.action === 'chase' && priestWalkFrames.length;
+    const frames = walking ? priestWalkFrames : (priest.giant ? priestGiantFrames : priestFrames);
     if (!frames.length) return;
-    const frameIndex = Math.max(0, Math.min(frames.length - 1, priest.frame || 0));
+    const frameIndex = walking
+      ? Math.floor((priest.actionTimer || 0) * 9) % frames.length
+      : Math.max(0, Math.min(frames.length - 1, priest.frame || 0));
     const image = frames[frameIndex];
 
     const normalHeight = 58;

@@ -5,8 +5,18 @@ window.K8 = window.K8 || {};
 
 K8.Audio = (function () {
   let ctx = null;
+  let masterGainNode = null;
+  let sfxGainNode = null;
+  let musicGainNode = null;
   let muted = false;
   let musicEnabled = true;
+  const volumes = { master: 1, music: 1, sfx: 1 };
+  try {
+    const saved = JSON.parse(localStorage.getItem('k8.audio.volumes') || '{}');
+    for (const channel of Object.keys(volumes)) {
+      if (Number.isFinite(saved[channel])) volumes[channel] = Math.max(0, Math.min(1, saved[channel]));
+    }
+  } catch (_) {}
   let musicTimer = null;
   let stepIndex = 0;
   let currentMood = 'day'; // 'day' | 'night' | 'title'
@@ -30,6 +40,25 @@ K8.Audio = (function () {
   let pennywiseChaseClip = null;
   let pennywiseBiteClip = null;
 
+  function applyVolumes() {
+    if (masterGainNode) masterGainNode.gain.value = volumes.master;
+    if (sfxGainNode) sfxGainNode.gain.value = volumes.sfx;
+    if (musicGainNode) musicGainNode.gain.value = volumes.music;
+    if (menuMusic) menuMusic.volume = 0.24 * volumes.master * volumes.music;
+    if (bossMusic) bossMusic.volume = 0.18 * volumes.master * volumes.music;
+    if (pennywiseTheme) pennywiseTheme.volume = 0.24 * volumes.master * volumes.music;
+    if (scenarioMusic) scenarioMusic.clip.volume = scenarioMusic.baseVolume * volumes.master * volumes.music;
+    if (pennywiseBiteClip) pennywiseBiteClip.volume = 0.85 * volumes.master * volumes.sfx;
+    if (pennywiseChaseClip) pennywiseChaseClip.volume = 0.92 * volumes.master * volumes.sfx;
+  }
+
+  function setVolume(channel, value) {
+    if (!(channel in volumes) || !Number.isFinite(value)) return;
+    volumes[channel] = Math.max(0, Math.min(1, value));
+    try { localStorage.setItem('k8.audio.volumes', JSON.stringify(volumes)); } catch (_) {}
+    applyVolumes();
+  }
+
   function syncMenuMusic() {
     if (!menuMusicActive || muted || !musicEnabled) {
       menuMusic?.pause();
@@ -39,7 +68,7 @@ K8.Audio = (function () {
     if (!menuMusic) {
       menuMusic = new window.Audio('src/engine/audio/menu-theme.mp3');
       menuMusic.loop = true;
-      menuMusic.volume = 0.24;
+      menuMusic.volume = 0.24 * volumes.master * volumes.music;
     }
     if (menuMusic.paused) menuMusic.play().catch(() => {});
   }
@@ -70,7 +99,7 @@ K8.Audio = (function () {
     if (!pennywiseTheme) {
       pennywiseTheme = new window.Audio('src/engine/audio/pennywise-theme.mp3');
       pennywiseTheme.loop = true;
-      pennywiseTheme.volume = 0.24;
+      pennywiseTheme.volume = 0.24 * volumes.master * volumes.music;
     }
     pennywiseTheme.currentTime = 0;
     syncPennywiseTheme();
@@ -87,7 +116,7 @@ K8.Audio = (function () {
     if (!window.Audio || muted) return false;
     if (!pennywiseBiteClip) {
       pennywiseBiteClip = new window.Audio('src/engine/audio/pennywise-bite.mp3');
-      pennywiseBiteClip.volume = 0.85;
+      pennywiseBiteClip.volume = 0.85 * volumes.master * volumes.sfx;
     }
     pennywiseBiteClip.onloadedmetadata = () => {
       if (onDuration && Number.isFinite(pennywiseBiteClip.duration) && pennywiseBiteClip.duration > 0) {
@@ -109,7 +138,7 @@ K8.Audio = (function () {
     if (!window.Audio || muted) return false;
     if (!pennywiseChaseClip) {
       pennywiseChaseClip = new window.Audio('src/engine/audio/pennywise-chase.mp3');
-      pennywiseChaseClip.volume = 0.92;
+      pennywiseChaseClip.volume = 0.92 * volumes.master * volumes.sfx;
     }
     pennywiseChaseClip.onloadedmetadata = () => {
       if (onDuration && Number.isFinite(pennywiseChaseClip.duration) && pennywiseChaseClip.duration > 0) {
@@ -153,7 +182,7 @@ K8.Audio = (function () {
     if (!bossMusic) {
       bossMusic = new window.Audio('src/engine/audio/boss-careca.mp3');
       bossMusic.loop = true;
-      bossMusic.volume = 0.18;
+      bossMusic.volume = 0.18 * volumes.master * volumes.music;
     }
     bossMusic.currentTime = 0;
     syncBossMusic();
@@ -196,8 +225,9 @@ K8.Audio = (function () {
     menuMusic?.pause();
     const clip = new window.Audio(source);
     clip.loop = options.loop !== false;
-    clip.volume = Number.isFinite(options.volume) ? Math.max(0, Math.min(1, options.volume)) : 0.24;
-    scenarioMusic = { id: scenarioId, source, clip };
+    const baseVolume = Number.isFinite(options.volume) ? Math.max(0, Math.min(1, options.volume)) : 0.24;
+    clip.volume = baseVolume * volumes.master * volumes.music;
+    scenarioMusic = { id: scenarioId, source, clip, baseVolume };
     syncScenarioMusic();
     return true;
   }
@@ -216,7 +246,7 @@ K8.Audio = (function () {
       const distance = Math.abs(animal.x - listenerX);
       if (clip.ended || sourceWorld !== world || animal.hp <= 0 || distance >= wildlifeRadius) stopWildlife();
       else {
-        clip.volume = 0.16 * (1 - distance / wildlifeRadius);
+        clip.volume = 0.16 * (1 - distance / wildlifeRadius) * volumes.master * volumes.sfx;
         return;
       }
     }
@@ -240,7 +270,7 @@ K8.Audio = (function () {
     }
     const clip = wildlifeClips.get(file);
     clip.currentTime = 0;
-    clip.volume = 0.16 * (1 - distance / wildlifeRadius);
+    clip.volume = 0.16 * (1 - distance / wildlifeRadius) * volumes.master * volumes.sfx;
     wildlifeCooldown = 5 + Math.random() * 3;
     const playback = { clip, animal: closest, sourceWorld: world };
     activeWildlife = playback;
@@ -254,13 +284,22 @@ K8.Audio = (function () {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) ctx = new AC();
     }
+    if (ctx && !masterGainNode) {
+      masterGainNode = ctx.createGain();
+      sfxGainNode = ctx.createGain();
+      musicGainNode = ctx.createGain();
+      sfxGainNode.connect(masterGainNode);
+      musicGainNode.connect(masterGainNode);
+      masterGainNode.connect(ctx.destination);
+      applyVolumes();
+    }
     if (ctx && ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
     return ctx;
   }
 
-  function tone(freq, dur, type, vol, slideTo, delay) {
+  function tone(freq, dur, type, vol, slideTo, delay, channel = 'sfx') {
     if (muted) return;
     const c = ensureCtx();
     if (!c) return;
@@ -275,7 +314,7 @@ K8.Audio = (function () {
     gain.gain.setValueAtTime(vol || 0.08, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(gain);
-    gain.connect(c.destination);
+    gain.connect((channel === 'music' ? musicGainNode : sfxGainNode) || c.destination);
     osc.start(now);
     osc.stop(now + dur + 0.02);
   }
@@ -304,7 +343,7 @@ K8.Audio = (function () {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(c.destination);
+    gain.connect(sfxGainNode || c.destination);
     src.start(now);
   }
 
@@ -480,7 +519,7 @@ K8.Audio = (function () {
       if (muted || !musicEnabled || !marioMode || !ctx || ctx.state !== 'running') return;
       const freq = MARIO_MELODY[marioStep % MARIO_MELODY.length];
       marioStep++;
-      if (freq > 0) tone(freq, 0.11, 'square', 0.045);
+      if (freq > 0) tone(freq, 0.11, 'square', 0.045, null, 0, 'music');
     }, 150);
   }
 
@@ -502,7 +541,7 @@ K8.Audio = (function () {
       const freq = arr[stepIndex % arr.length];
       stepIndex++;
       if (freq > 0) {
-        tone(freq, currentMood === 'night' ? 0.24 : 0.18, currentMood === 'night' ? 'triangle' : 'triangle', 0.025);
+        tone(freq, currentMood === 'night' ? 0.24 : 0.18, 'triangle', 0.025, null, 0, 'music');
       }
     }, 340);
   }
@@ -561,5 +600,9 @@ K8.Audio = (function () {
     isMusicEnabled() {
       return musicEnabled;
     },
+    getVolume(channel) {
+      return volumes[channel] ?? 1;
+    },
+    setVolume,
   };
 })();

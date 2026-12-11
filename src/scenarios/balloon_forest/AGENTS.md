@@ -24,8 +24,15 @@ cenário.
 
 A música exclusiva do cenário também fica em `assets/` e deve ser iniciada
 com `audio.playScenarioMusic('balloon_forest', caminho, { loop: true })`.
+Na aparição do padre, toque `assets/seven-bells-for-the-damned.mp3` em loop e
+mantenha o protagonista, os aliados e o padre parados durante a introdução de 48
+segundos. As oito falas usam `assets/priest-dialogue-01.mp3` até
+`assets/priest-dialogue-08.mp3`; o último áudio termina no segundo 48, quando o
+padre inicia a transformação.
 
-Este cenário é solo e não deve iniciar Pennywise ao entrar pelo mapa. Ele só
-aparece no final da arena interna, após o jogador entrar no circo e atravessar o
-cenário. Integrações devem limitar-se às listas de bootstrap; não mova lógica
-exclusiva do cenário para a fase inicial ou para cenários vizinhos.
+Ao entrar neste cenário, preserve o herói selecionado como protagonista e traga os
+outros heróis como aliados que seguem o jogador e ajudam nos combates. O cenário
+não inicia Pennywise ao entrar pelo mapa. Ele só aparece no final da arena interna,
+após o jogador entrar no circo e atravessar o cenário. Integrações devem limitar-se
+às listas de bootstrap; não mova lógica exclusiva do cenário para a fase inicial ou
+para cenários vizinhos.
