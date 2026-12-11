@@ -10,6 +10,62 @@
   const construction = new Image();
   construction.src = 'src/visuals/art/construction-refined.png';
 
+  function drawCreekCascade(ctx, x, ground, width, tick, phase) {
+    const top = ground + 1;
+    const height = Math.min(36, Math.max(27, Math.round(width * 0.28)));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, top, width, height);
+    ctx.clip();
+    ctx.fillStyle = '#091d2d';
+    ctx.fillRect(x, top, width, height);
+    ctx.fillStyle = '#12445c';
+    ctx.fillRect(x + 1, top + 1, Math.max(1, width - 2), height - 8);
+
+    // A broad curtain of pixel streams falls from the road into the creek.
+    for (let i = 2; i < width - 1; i += 5) {
+      const flow = Math.floor(tick * (12 + i % 4) + phase + i * 2) % 15;
+      const streamX = x + i;
+      ctx.fillStyle = i % 2 ? '#267795' : '#3f9cb0';
+      ctx.fillRect(streamX, top + 2 + flow, 2, 7);
+      ctx.fillStyle = '#8bd5d5';
+      ctx.fillRect(streamX + 1, top + 4 + flow, 1, 3);
+      ctx.fillStyle = '#1b607c';
+      ctx.fillRect(streamX + 2, top + 1 + flow, 1, 5);
+    }
+
+    // Deep pool and a moving foam line make the falling water read as a creek.
+    ctx.fillStyle = '#0c3547';
+    ctx.fillRect(x, top + height - 9, width, 9);
+    ctx.fillStyle = '#28778b';
+    ctx.fillRect(x + 2, top + height - 7, Math.max(1, width - 4), 2);
+    ctx.fillStyle = '#9de0d9';
+    for (let i = 0; i < 5; i++) {
+      const splash = (Math.floor(tick * 12 + i * 17 + phase) % Math.max(1, width - 4)) + 2;
+      ctx.fillRect(x + splash, top + height - 8 + i % 2, 3, 1);
+    }
+    ctx.restore();
+  }
+
+  function drawCreekBanks(ctx, left, right, ground) {
+    for (const [x, inward] of [[left - 3, 1], [right + 3, -1]]) {
+      ctx.save();
+      ctx.translate(x, ground);
+      ctx.scale(inward, 1);
+      ctx.fillStyle = '#29242a';
+      ctx.fillRect(0, -1, 7, 23);
+      ctx.fillStyle = '#57463d';
+      ctx.fillRect(1, 2, 5, 5);
+      ctx.fillRect(0, 10, 6, 5);
+      ctx.fillStyle = '#92785e';
+      ctx.fillRect(1, 3, 3, 2);
+      ctx.fillRect(0, 11, 3, 2);
+      ctx.fillStyle = '#b09a78';
+      ctx.fillRect(1, -1, 5, 2);
+      ctx.restore();
+    }
+  }
+
   function renderRoadScenery({ ctx, world, tick }) {
     const ground = K8.CONFIG.GROUND_Y;
     const width = K8.CONFIG.WIDTH;
@@ -323,6 +379,8 @@
       seam.addColorStop(1, '#123654');
       ctx.fillStyle = seam;
       ctx.fillRect(l, ground + 15, w, 7);
+      drawCreekCascade(ctx, l, ground, w, tick, 0);
+      drawCreekBanks(ctx, l, r, ground);
       ctx.fillStyle = 'rgba(150,190,185,0.32)';
       for (let i = 0; i < 9; i++) {
         const offset = (i * 19 + Math.floor(tick * (6 + i % 3))) % w;
