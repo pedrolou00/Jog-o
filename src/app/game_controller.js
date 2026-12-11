@@ -24,8 +24,12 @@ K8.Game = (function () {
   let selClassIdx = 0;
   let modeSelection = 0;
   let onlineActionSelection = 0;
+  let onlineRoomSelection = 0;
+  let onlineJoinSelection = 0;
   let campaignSelection = 0;
   let onlineNoticeTimer = 0;
+  let onlineRoomNoticeTimer = 0;
+  let onlineJoinNoticeTimer = 0;
   let campaignNoticeTimer = 0;
   let world = null;
   let player = null;
@@ -472,8 +476,38 @@ K8.Game = (function () {
 
   function confirmOnlineAction(index) {
     onlineActionSelection = index;
-    onlineNoticeTimer = 3.6;
     K8.Audio.play('select');
+    if (index === 0) {
+      onlineRoomSelection = 0;
+      onlineRoomNoticeTimer = 0;
+      state = 'online-room';
+    } else {
+      onlineJoinSelection = 0;
+      onlineJoinNoticeTimer = 0;
+      state = 'online-join';
+    }
+  }
+
+  function confirmOnlineJoinAction(index) {
+    onlineJoinSelection = index;
+    K8.Audio.play('select');
+    if (index === 1) {
+      onlineJoinNoticeTimer = 0;
+      state = 'online-menu';
+    } else {
+      onlineJoinNoticeTimer = 3.6;
+    }
+  }
+
+  function confirmOnlineRoomAction(index) {
+    onlineRoomSelection = index;
+    K8.Audio.play('select');
+    if (index === 1) {
+      onlineRoomNoticeTimer = 0;
+      state = 'online-menu';
+    } else {
+      onlineRoomNoticeTimer = 3.6;
+    }
   }
 
   function confirmCampaignAction(key) {
@@ -1411,11 +1445,13 @@ K8.Game = (function () {
   }
 
   function loop(ts) {
-    K8.Audio.setMenuMusicActive(state === 'mode-select' || state === 'online-menu' || state === 'campaign-menu' || state === 'title' || state === 'departure' || state === 'map');
+    K8.Audio.setMenuMusicActive(state === 'mode-select' || state === 'online-menu' || state === 'online-room' || state === 'online-join' || state === 'campaign-menu' || state === 'title' || state === 'departure' || state === 'map');
     const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0.016);
     lastTime = ts;
     tick += dt;
     if (state === 'online-menu') onlineNoticeTimer = Math.max(0, onlineNoticeTimer - dt);
+    if (state === 'online-room') onlineRoomNoticeTimer = Math.max(0, onlineRoomNoticeTimer - dt);
+    if (state === 'online-join') onlineJoinNoticeTimer = Math.max(0, onlineJoinNoticeTimer - dt);
     if (state === 'campaign-menu') campaignNoticeTimer = Math.max(0, campaignNoticeTimer - dt);
 
     input.left = !!(keys['KeyA'] || keys['ArrowLeft']);
@@ -1444,6 +1480,8 @@ K8.Game = (function () {
     const classes = K8.CharacterRegistry.getAllClasses();
     if (state === 'mode-select') K8.UI.ModeSelect.render(ctx, uiCtx, tick, modeSelection, onlineNoticeTimer);
     else if (state === 'online-menu') K8.UI.OnlineMenu.render(ctx, uiCtx, tick, onlineActionSelection, onlineNoticeTimer);
+    else if (state === 'online-room') K8.UI.OnlineRoom.render(ctx, uiCtx, tick, onlineRoomSelection, onlineRoomNoticeTimer);
+    else if (state === 'online-join') K8.UI.OnlineJoin.render(ctx, uiCtx, tick, onlineJoinSelection, onlineJoinNoticeTimer);
     else if (state === 'campaign-menu') K8.UI.CampaignMenu.render(ctx, uiCtx, tick, campaignSelection, campaignNoticeTimer);
     else if (state === 'title') K8.UI.Menu.renderTitle(ctx, uiCtx, tick, classes, selClassIdx, null, playerCtx);
     else if (state === 'departure') K8.UI.Menu.renderDeparture(ctx, uiCtx, tick, classes, selClassIdx, departureElapsed, playerCtx);
@@ -1508,6 +1546,18 @@ K8.Game = (function () {
     window.addEventListener('pointerup', K8.Audio.unlock, { once: true });
 
     window.addEventListener('keydown', (e) => {
+      if (state === 'online-room' && K8.UI.OnlineRoom.isNameEditing()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        K8.UI.OnlineRoom.handleNameKey(e);
+        return;
+      }
+      if (state === 'online-join' && K8.UI.OnlineJoin.isEditing()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        K8.UI.OnlineJoin.handleEditKey(e);
+        return;
+      }
       keys[e.code] = true;
       K8.Audio.unlock();
 
@@ -1544,6 +1594,35 @@ K8.Game = (function () {
           onlineActionSelection = (onlineActionSelection + 1) % 2;
         } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
           confirmOnlineAction(onlineActionSelection);
+        }
+        return;
+      }
+
+      if (state === 'online-room') {
+        if (K8.UI.OnlineRoom.handleNameKey(e)) {
+          return;
+        }
+        if (e.code === 'Escape') {
+          state = 'online-menu';
+          onlineRoomNoticeTimer = 0;
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ArrowRight' || e.code === 'KeyD' ||
+          e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          onlineRoomSelection = (onlineRoomSelection + 1) % 2;
+        } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+          confirmOnlineRoomAction(onlineRoomSelection);
+        }
+        return;
+      }
+
+      if (state === 'online-join') {
+        if (e.code === 'Escape') {
+          state = 'online-menu';
+          onlineJoinNoticeTimer = 0;
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ArrowRight' || e.code === 'KeyD' ||
+          e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          onlineJoinSelection = (onlineJoinSelection + 1) % 2;
+        } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+          confirmOnlineJoinAction(onlineJoinSelection);
         }
         return;
       }
@@ -1678,6 +1757,32 @@ K8.Game = (function () {
           onlineNoticeTimer = 0;
         } else if (typeof target === 'number') {
           confirmOnlineAction(target);
+        }
+        return;
+      }
+      if (state === 'online-room') {
+        if (e.button !== 0) return;
+        const target = K8.UI.OnlineRoom.hitTest(mx, my);
+        if (target === 'name') {
+          K8.UI.OnlineRoom.startNameEditing();
+        } else if (target === 'back') {
+          state = 'online-menu';
+          onlineRoomNoticeTimer = 0;
+        } else if (typeof target === 'number') {
+          confirmOnlineRoomAction(target);
+        }
+        return;
+      }
+      if (state === 'online-join') {
+        if (e.button !== 0) return;
+        const target = K8.UI.OnlineJoin.hitTest(mx, my);
+        if (target === 'name' || target === 'code') {
+          K8.UI.OnlineJoin.startEditing(target);
+        } else if (target === 'back') {
+          state = 'online-menu';
+          onlineJoinNoticeTimer = 0;
+        } else if (typeof target === 'number') {
+          confirmOnlineJoinAction(target);
         }
         return;
       }

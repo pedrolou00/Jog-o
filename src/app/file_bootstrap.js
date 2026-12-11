@@ -27,6 +27,8 @@
     'src/ui/settings.js',
     'src/ui/screens/mode_select.js',
     'src/ui/screens/online_menu.js',
+    'src/ui/screens/online_room.js',
+    'src/ui/screens/online_join.js',
     'src/ui/screens/campaign_menu.js',
     'src/ui/screens/title_menu.js',
     'src/ui/world_map.js',
