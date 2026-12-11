@@ -24,11 +24,21 @@ cenário. O núcleo (`core/main.js`) chama os hooks disponíveis:
   entidades e efeitos compartilhados. Cenários que assumem a composição própria
   também deixam de receber os reflexos compartilhados.
 - `getInteractionPrompt(context)`: substitui as interações comuns.
+- `getPlatformFloor(context)`: informa o topo de plataformas próprias do cenário
+  para colisão e aterrissagem.
+- `afterPlayerUpdate(context)`: roda mecânicas depois do movimento do herói e
+  pode retornar `true` para encerrar o quadro após um reinício controlado.
+- `renderForeground(context)`: desenha objetos do cenário sobre o fundo e sob o
+  personagem.
+- `retryEntry(context)` e `nextRegion`: controlam o ponto de retorno ao perder e
+  o próximo destino depois da vitória.
 
 Opções de apresentação:
 
 - `standalone: true` inicia o cenário com a configuração de região isolada.
 - `showNarrative: false` oculta as caixas comuns de missão e diálogo.
+- `disableWaterReflection: true` desativa o reflexo aquático padrão em cenários
+  com subsolo próprio sob o piso.
 
 O contrato recebe objetos compartilhados por `context` para o personagem,
 mundo, entrada, áudio e interface. Evite adicionar condições específicas de um
@@ -37,11 +47,13 @@ adicione uma opção genérica ao contrato e documente-a aqui.
 
 ## Migração gradual
 
-O Castelo Esquecido, a Fase 1, o Acampamento Inicial e a Fase 2 têm definições
-próprias. O castelo mantém sua composição visual em
-`forgotten_castle/render.js` e a entrada e atualização em `index.js`; as outras etapas
-declararam seus objetivos e condições de conclusão, mas continuam usando mundo,
-controles, combate, construção e interações compartilhados. Regras comuns às
-campanhas ficam em `shared/`. As arenas do Comandante, Isaac Nigan e Pennywise
-também usam módulos próprios e compartilham apenas a preparação geométrica da
-arena e o ciclo de combate.
+O Castelo Esquecido, as Fases 1 a 5 e o Acampamento Inicial têm definições
+próprias. As Fases 2 a 5 usam a fábrica `shared/expedition.js` para compartilhar
+movimento de plataformas, fogueiras de checkpoint, mecanismos em sequência,
+armadilhas temporizadas, ondas de inimigos, guardião final e saída. Cada fase
+mantém em seu `index.js` a rota, o ritmo, os perigos, os inimigos, a arte e a
+progressão exclusivos. A ordem atual é Fase 1 → Pântano das Correntes → Vila
+Sitiada → Mata dos Ecos → Subida da Fortaleza → Comandante. Regras comuns às
+campanhas ficam em `shared/`. As arenas de Isaac Nigan e Pennywise também usam
+módulos próprios e compartilham apenas a preparação geométrica da arena e o
+ciclo de combate.

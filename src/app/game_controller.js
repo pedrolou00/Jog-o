@@ -1397,7 +1397,7 @@ K8.Game = (function () {
     world.scenario?.renderAfterPlayer?.({ ctx: playerCtx, world, player, tick });
     playerCanvas.style.transform = canvas.style.transform;
     playerCanvas.style.filter = canvas.style.filter;
-    if (!scenarioOwnsWorldRender) {
+    if (!scenarioOwnsWorldRender && !world.scenario?.disableWaterReflection) {
       world.renderWaterReflection(sceneCtx, sceneCanvas, tick, { canvas: playerCanvas, x, y, density });
     }
     ctx.drawImage(sceneCanvas, x * scale, y * scale, viewWidth * scale, viewHeight * scale, 0, 0, W, H);

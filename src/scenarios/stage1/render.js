@@ -1,6 +1,6 @@
 (function () {
   const assets = Object.fromEntries(
-    ['checkpoint', 'tavern', 'stall', 'rubble', 'cart', 'campfire', 'firewood-simple', 'flame-cycle', 'river', 'bridge', 'sign', 'scaffold', 'pillar', 'gate', 'lever'].map(name => {
+    ['checkpoint', 'tavern', 'stall', 'rubble', 'cart', 'campfire', 'firewood-simple', 'flame-cycle', 'river', 'waterfall', 'bridge', 'sign', 'scaffold', 'pillar', 'gate', 'lever'].map(name => {
       const image = new Image();
       image.src = 'src/scenarios/stage1/assets/' + name + '.png';
       return [name, image];
@@ -10,65 +10,48 @@
   const construction = new Image();
   construction.src = 'src/visuals/art/construction-refined.png';
 
-  function drawCreekCascade(ctx, x, ground, width, tick, phase) {
-    const top = ground + 1;
-    const height = Math.min(36, Math.max(27, Math.round(width * 0.28)));
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, top, width, height);
-    ctx.clip();
-    ctx.fillStyle = '#091d2d';
-    ctx.fillRect(x, top, width, height);
-    ctx.fillStyle = '#12445c';
-    ctx.fillRect(x + 1, top + 1, Math.max(1, width - 2), height - 8);
-
-    // A broad curtain of pixel streams falls from the road into the creek.
-    for (let i = 2; i < width - 1; i += 5) {
-      const flow = Math.floor(tick * (12 + i % 4) + phase + i * 2) % 15;
-      const streamX = x + i;
-      ctx.fillStyle = i % 2 ? '#267795' : '#3f9cb0';
-      ctx.fillRect(streamX, top + 2 + flow, 2, 7);
-      ctx.fillStyle = '#8bd5d5';
-      ctx.fillRect(streamX + 1, top + 4 + flow, 1, 3);
-      ctx.fillStyle = '#1b607c';
-      ctx.fillRect(streamX + 2, top + 1 + flow, 1, 5);
-    }
-
-    // Deep pool and a moving foam line make the falling water read as a creek.
-    ctx.fillStyle = '#0c3547';
-    ctx.fillRect(x, top + height - 9, width, 9);
-    ctx.fillStyle = '#28778b';
-    ctx.fillRect(x + 2, top + height - 7, Math.max(1, width - 4), 2);
-    ctx.fillStyle = '#9de0d9';
-    for (let i = 0; i < 5; i++) {
-      const splash = (Math.floor(tick * 12 + i * 17 + phase) % Math.max(1, width - 4)) + 2;
-      ctx.fillRect(x + splash, top + height - 8 + i % 2, 3, 1);
-    }
-    ctx.restore();
-  }
-
-  function drawCreekBanks(ctx, left, right, ground) {
-    for (const [x, inward] of [[left - 3, 1], [right + 3, -1]]) {
-      ctx.save();
-      ctx.translate(x, ground);
-      ctx.scale(inward, 1);
-      ctx.fillStyle = '#29242a';
-      ctx.fillRect(0, -1, 7, 23);
-      ctx.fillStyle = '#57463d';
-      ctx.fillRect(1, 2, 5, 5);
-      ctx.fillRect(0, 10, 6, 5);
-      ctx.fillStyle = '#92785e';
-      ctx.fillRect(1, 3, 3, 2);
-      ctx.fillRect(0, 11, 3, 2);
-      ctx.fillStyle = '#b09a78';
-      ctx.fillRect(1, -1, 5, 2);
-      ctx.restore();
-    }
+  function drawCreekWaterfall(ctx, image, x, ground, width) {
+    if (!image.naturalWidth || !image.naturalHeight) return;
+    const top = ground + 5;
+    const height = K8.CONFIG.HEIGHT - top;
+    // Use only the water curtain: the existing bridge piers and terrain frame
+    // every gap, so generated side rocks cannot collide with their silhouettes.
+    const sourceX = Math.round(image.naturalWidth * 0.22);
+    const sourceWidth = Math.round(image.naturalWidth * 0.56);
+    const sourceY = Math.round(image.naturalHeight * 0.105);
+    const sourceHeight = image.naturalHeight - sourceY;
+    ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, x, top, width, height);
   }
 
   function renderRoadScenery({ ctx, world, tick }) {
     const ground = K8.CONFIG.GROUND_Y;
     const width = K8.CONFIG.WIDTH;
+    const underTop = ground + 22;
+    const under = ctx.createLinearGradient(0, underTop, 0, K8.CONFIG.HEIGHT);
+    under.addColorStop(0, '#382a2d');
+    under.addColorStop(0.45, '#29252d');
+    under.addColorStop(1, '#171b25');
+    ctx.fillStyle = under;
+    ctx.fillRect(0, underTop, width, K8.CONFIG.HEIGHT - underTop);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, underTop, width, K8.CONFIG.HEIGHT - underTop);
+    ctx.clip();
+    for (let row = 0; row < 6; row++) {
+      const y = underTop + row * 11;
+      const offset = row % 2 ? 13 : 0;
+      for (let x = -30 + offset - Math.round(world.cameraX * 0.42) % 28; x < width; x += 28) {
+        const seed = Math.abs((Math.floor((x + world.cameraX) / 7) * 13 + row * 19) % 9);
+        ctx.globalAlpha = 0.18 + seed * 0.018;
+        ctx.fillStyle = ['#211f29', '#4c3432', '#55404a'][seed % 3];
+        ctx.fillRect(x, y + seed % 3, 18 + seed % 9, 6 + seed % 4);
+        ctx.globalAlpha = 0.1;
+        ctx.fillStyle = '#d0a981';
+        ctx.fillRect(x + 2, y + 1 + seed % 2, 4 + seed % 5, 1);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
     for (const { x, name, height } of world.road.buildings) {
       const screenX = Math.round(x - world.cameraX);
       if (screenX < -85 || screenX > width + 85) continue;
@@ -374,19 +357,8 @@
       if (assets.river.naturalWidth) {
         ctx.drawImage(assets.river, 365, 55, 1325, 120, l, ground + 5, w, 17);
       }
-      const seam = ctx.createLinearGradient(0, ground + 15, 0, ground + 22);
-      seam.addColorStop(0, 'rgba(18,54,84,0)');
-      seam.addColorStop(1, '#123654');
-      ctx.fillStyle = seam;
-      ctx.fillRect(l, ground + 15, w, 7);
-      drawCreekCascade(ctx, l, ground, w, tick, 0);
-      drawCreekBanks(ctx, l, r, ground);
-      ctx.fillStyle = 'rgba(150,190,185,0.32)';
-      for (let i = 0; i < 9; i++) {
-        const offset = (i * 19 + Math.floor(tick * (6 + i % 3))) % w;
-        ctx.fillRect(l + offset, ground + 7 + i * 3 % 11, Math.min(4, w - offset), 1);
-      }
-      if (!planks || !assets.bridge.naturalWidth) continue;
+      drawCreekWaterfall(ctx, assets.waterfall, l, ground, w);
+      if (!assets.bridge.naturalWidth) continue;
       for (const [edge, direction] of [[l, 1], [r, -1]]) {
         ctx.save();
         ctx.translate(edge, ground);

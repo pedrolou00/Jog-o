@@ -1,0 +1,72 @@
+(function () {
+  window.K8 = window.K8 || {};
+  K8.Scenarios.register('stage5', K8.Scenarios.makeExpedition({
+    worldWidth: 11100,
+    backdrop: 'src/scenarios/stage5/assets/backdrop.png',
+    backdropY: 0.20,
+    mapDetail: 'Subida da Fortaleza · travessias de altitude, vento e cerco',
+    nextRegion: 'commander',
+    intro: 'FASE 5 · SUBA A SERRA E ROMPA O CERCO',
+    completeBanner: 'A FORTALEZA ESTÁ AO ALCANCE · O COMANDANTE AGUARDA',
+    sky: '#354052', atmosphere: 'rgba(38, 39, 54, 0.18)', fog: 'rgba(104, 119, 137, 0.36)',
+    accent: '#e3b76c', hazard: '#d77855', hazardMuted: '#57434a', gateColor: '#49434a', debris: '#776c67', gapStyle: 'cliff', night: false,
+    materials: {
+      default: { shadow: '#28252a', top: '#b79c79', body: '#665443', detail: '#e0c69a' },
+      cliff: { shadow: '#25232a', top: '#aaa397', body: '#5f5b60', detail: '#d0c6b2' },
+      timber: { shadow: '#302722', top: '#b78654', body: '#67482f', detail: '#e0bd7e' },
+      ice: { shadow: '#29323b', top: '#b6c6c5', body: '#5f8390', detail: '#e3f2e8' },
+    },
+    checkpoints: [
+      { x: 560, banner: 'FOGUEIRA DO SOPÉ · PROGRESSO SALVO' },
+      { x: 1880, banner: 'ABRIGO DA ENCOSTA · PONTO DE CONTROLE ATIVADO' },
+      { x: 4280, banner: 'PONTE DO VENTO · PROGRESSO SALVO' },
+      { x: 6840, banner: 'ACAMPAMENTO DO CERCO · ÚLTIMO PONTO DE CONTROLE' },
+      { x: 9260, banner: 'PORTÃO EXTERNO · PONTO DE CONTROLE ATIVADO' },
+      { x: 10120, banner: 'ÚLTIMA FOGUEIRA · PREPARE-SE PARA O CAMPEÃO' },
+    ],
+    gaps: [
+      { left: 1020, right: 1185, fallText: 'A TRILHA CEDEU · USE OS DEGRAUS DE PEDRA' },
+      { left: 2460, right: 2670 }, { left: 3930, right: 4160 }, { left: 5460, right: 5710 },
+      { left: 7130, right: 7390 }, { left: 8780, right: 9060 }, { left: 10070, right: 10320 },
+    ],
+    platforms: [
+      { left: 1040, right: 1068, height: 15, type: 'cliff' }, { left: 1084, right: 1110, height: 31, type: 'timber' }, { left: 1125, right: 1170, height: 17, type: 'cliff' },
+      { left: 2480, right: 2510, height: 15, type: 'cliff' }, { left: 2528, right: 2558, height: 32, type: 'ice', motion: { amplitude: 3, speed: 1.7, phase: 0 } }, { left: 2580, right: 2612, height: 47, type: 'timber', collapse: 0.68 }, { left: 2632, right: 2660, height: 19, type: 'cliff' },
+      { left: 3950, right: 3982, height: 17, type: 'cliff' }, { left: 4000, right: 4032, height: 34, type: 'timber', collapse: 0.64 }, { left: 4050, right: 4080, height: 50, type: 'ice', motion: { amplitude: 2, speed: 1.9, phase: 1 } }, { left: 4100, right: 4140, height: 20, type: 'cliff' },
+      { left: 5480, right: 5515, height: 17, type: 'cliff' }, { left: 5534, right: 5570, height: 34, type: 'ice', motion: { amplitude: 3, speed: 1.5, phase: 2 } }, { left: 5590, right: 5625, height: 51, type: 'timber', collapse: 0.58 }, { left: 5645, right: 5690, height: 21, type: 'cliff' },
+      { left: 7150, right: 7185, height: 17, type: 'cliff' }, { left: 7200, right: 7234, height: 35, type: 'timber', collapse: 0.6 }, { left: 7250, right: 7288, height: 52, type: 'ice' }, { left: 7305, right: 7340, height: 68, type: 'timber', collapse: 0.54 }, { left: 7360, right: 7385, height: 22, type: 'cliff' },
+      { left: 8800, right: 8834, height: 18, type: 'cliff' }, { left: 8850, right: 8885, height: 36, type: 'ice' }, { left: 8900, right: 8938, height: 54, type: 'timber', collapse: 0.56 }, { left: 8955, right: 8990, height: 72, type: 'ice', motion: { amplitude: 2, speed: 2, phase: 0 } }, { left: 9010, right: 9045, height: 23, type: 'cliff' },
+      { left: 10090, right: 10125, height: 18, type: 'cliff' }, { left: 10140, right: 10175, height: 37, type: 'timber', collapse: 0.55 }, { left: 10190, right: 10230, height: 55, type: 'ice' }, { left: 10245, right: 10280, height: 74, type: 'timber', collapse: 0.5 }, { left: 10295, right: 10315, height: 24, type: 'cliff' },
+      { left: 3200, right: 3250, height: 18, type: 'cliff', collapse: 0.56 }, { left: 3290, right: 3335, height: 39, type: 'timber', collapse: 0.5 },
+      { left: 6200, right: 6255, height: 20, type: 'cliff', collapse: 0.54 }, { left: 6295, right: 6345, height: 43, type: 'ice', collapse: 0.48 },
+    ],
+    gusts: [
+      { left: 1580, right: 1840, push: 42, banner: 'VENTO LATERAL · SEGURE A DIREÇÃO CONTRÁRIA PARA AVANÇAR' },
+      { left: 4580, right: 4890, push: -48, banner: 'RAJADA DA SERRA · O VENTO EMPURRA PARA A BORDA' },
+      { left: 7700, right: 8050, push: 55, banner: 'CORREDOR DE VENTO · ATRAVESSE ENTRE AS RAJADAS' },
+      { left: 9500, right: 9780, push: -62, banner: 'ÚLTIMO SOPRO DA MONTANHA · MANTENHA O EQUILÍBRIO' },
+    ],
+    hazards: [
+      { left: 1390, right: 1505, period: 4.4, activeFor: 1.25, phase: 1.6, reach: 45, damage: 23, hitText: 'PEDRAS DESPENCANDO · CRUZE APÓS A QUEDA', particle: '#d0b69a' },
+      { left: 2890, right: 3035, period: 3.8, activeFor: 1.15, phase: 0.3, reach: 62, damage: 24, hitText: 'ARQUEIROS DA SERRA · USE A COBERTURA', particle: '#ddbd80' },
+      { left: 3650, right: 3780, period: 4.1, activeFor: 1.25, phase: 2, reach: 55, damage: 25, hitText: 'DESLIZAMENTO! CORRA PELA ENCOSTA', particle: '#bab2aa' },
+      { left: 5160, right: 5310, period: 3.6, activeFor: 1.1, phase: 0.7, reach: 67, damage: 26, hitText: 'BALISTAS DISPARAM · AVANCE QUANDO A LINHA APAGAR', particle: '#dfaa6c' },
+      { left: 6480, right: 6630, period: 4.3, activeFor: 1.4, phase: 1.8, reach: 61, damage: 27, hitText: 'EXPLOSÃO NO ACAMPAMENTO · NÃO FIQUE PARADO', particle: '#f07a4e' },
+      { left: 8380, right: 8530, period: 3.4, activeFor: 1.15, phase: 0.4, reach: 72, damage: 28, hitText: 'FOGO CRUZADO DA MURALHA · SALTE A BARRAGEM', particle: '#e58a57' },
+      { left: 9840, right: 9985, period: 3.3, activeFor: 1.2, phase: 1.3, reach: 75, damage: 30, hitText: 'ÚLTIMA DEFESA · AVANCE SOB AS CATAPULTAS', particle: '#f0a762' },
+    ],
+    gates: [
+      { x: 3450, width: 44, height: 73, levers: [{ x: 3070, height: 14 }, { x: 3350, height: 31 }], hint: 'A PONTE DA SERRA ESTÁ ERGUIDA · SOLTE OS DOIS CONTRAPESOS', openBanner: 'PONTE BAIXADA · ATRAVESSE ANTES DA PRÓXIMA RAJADA' },
+      { x: 8060, width: 48, height: 82, levers: [{ x: 7440, height: 16 }, { x: 7730, height: 34 }, { x: 7950, height: 17 }], hint: 'PORTÃO DO CERCO · ATIVE OS TRÊS MECANISMOS NA ORDEM', openBanner: 'PORTÃO EXTERNO ABERTO · A FORTALEZA ESTÁ À FRENTE' },
+    ],
+    waves: [
+      { x: 720, kind: 'masked', count: 2, scale: 1.4, banner: 'PATRULHA DA SERRA · PRIMEIRA LINHA DE DEFESA' },
+      { x: 2090, kind: 'greedling', count: 3, scale: 1.45, banner: 'EMBOSCADA NOS DEGRAUS!' },
+      { x: 4210, kind: 'masked', count: 3, scale: 1.6, banner: 'SOLDADOS DO CERCO DESCEM A PONTE!' },
+      { x: 5960, kind: 'breeder', count: 2, scale: 1.5, banner: 'BESTAS DE GUERRA · NÃO DEIXE QUE TE CERQUEM' },
+      { x: 7570, kind: 'masked', count: 4, scale: 1.7, banner: 'A GUARDA DA FORTALEZA AVANÇA!' },
+      { x: 9180, kind: 'breeder', count: 3, scale: 1.65, banner: 'A ÚLTIMA PATRULHA PROTEGE O PORTÃO!' },
+    ],
+    final: { trigger: 10420, x: 10630, kind: 'breeder', hp: 360, damage: 34, speed: 42, banner: 'CAMPEÃO DA FORTALEZA · DERROTE-O PARA ALCANÇAR O COMANDANTE', rewardBanner: 'CAMPEÃO DERROTADO · PEGUE A CHAVE DA FORTALEZA', exitBanner: 'CHAVE RECOLHIDA · O CAMINHO DO COMANDANTE ESTÁ LIVRE' },
+  }));
+})();

@@ -11,6 +11,7 @@
     showBase: false,
     advanceTime: false,
     keepMusicOnRetry: true,
+    disableWaterReflection: true,
     enter: enterRoad,
     restorePlayerProgress: restoreStarterWeapon,
     afterPlayerUpdate: updateRoad,
