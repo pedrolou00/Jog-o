@@ -440,8 +440,8 @@ K8.UI.Menu = (function () {
     uiCtx.fillStyle = 'rgba(5,9,14,.78)';
     uiCtx.fillRect(0, 0, UW, UH);
     T.box(uiCtx, row.x - 30, 153, row.w + 60, 360, '#131b21', '#bdaa82', 10);
-    T.text(uiCtx, 'Equipamentos do acampamento', UW / 2, 188, 25, '#f3dfb6', 'center', '900');
-    T.text(uiCtx, 'Equipe um item para adotar sua classe nesta fase', UW / 2, 215, 14, '#e2d4b8', 'center', '700');
+    T.text(uiCtx, 'Escolha sua classe', UW / 2, 188, 25, '#f3dfb6', 'center', '900');
+    T.text(uiCtx, 'Selecione o equipamento que combina com seu estilo de combate', UW / 2, 215, 14, '#e2d4b8', 'center', '700');
     classes.forEach((cls, i) => {
       const y = row.y + i * (row.h + row.gap);
       T.box(uiCtx, row.x, y, row.w, row.h, i === hover ? '#30404b' : '#1c2832', cls.color, 5);

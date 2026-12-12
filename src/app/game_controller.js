@@ -70,7 +70,7 @@ K8.Game = (function () {
 
   function initMarioGame() {
     marioGame = {
-      px: 44,
+      px: 130,
       py: 300,
       vx: 0,
       vy: 0,
@@ -81,6 +81,9 @@ K8.Game = (function () {
       levelW: 1840,
       elapsed: 0,
       voiceStage: 0,
+      party: (world?.scenario?.companions || [])
+        .filter((member) => member && member.hp > 0)
+        .map((member, index) => ({ member, offset: (index + 1) * 25, px: 130 - (index + 1) * 25, py: 300, dir: 1 })),
       grounds: [
         [0, 210],
         [278, 490],
@@ -157,6 +160,14 @@ K8.Game = (function () {
     if (move !== 0) m.dir = move;
     m.vx = move * 145;
     m.px = Math.max(16, m.px + m.vx * dt);
+
+    // Os companheiros também atravessam a ilusão; seguem o herói no percurso
+    // do Mario mantendo os sprites e a vida que tinham no cenário principal.
+    m.party.forEach((follower) => {
+      follower.px = Math.max(16, m.px - follower.offset * m.dir);
+      follower.py = m.py;
+      follower.dir = m.dir;
+    });
 
     if ((keys[K8.UI.Settings.getKey('jump')] || keys['ArrowUp']) && m.onGround) {
       m.vy = -315;
@@ -399,6 +410,13 @@ K8.Game = (function () {
     const psx = Math.round(m.px - cam);
     const frame = Math.abs(m.vx) > 5 ? K8.Sprites.walkFrame(tick, 12) : 'idle';
     K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + frame, psx, Math.round(m.py), m.dir, 1, 0);
+    m.party.forEach((follower) => {
+      const member = follower.member;
+      if (!member || member.hp <= 0) return;
+      const followerFrame = Math.abs(m.vx) > 5 ? K8.Sprites.walkFrame(tick, 12, member.partyIndex || 0) : 'idle';
+      K8.Sprites.draw(ctx, 'nomad_' + member.char.id + '_' + followerFrame,
+        Math.round(follower.px - cam), Math.round(follower.py), follower.dir, 0.82, 0);
+    });
 
     // HUD do mini-game
     const T = K8.UI.Theme;
@@ -590,7 +608,7 @@ K8.Game = (function () {
   function getNearbyPrompt() {
     if (!world || !player) return null;
     if (world.scenario?.getInteractionPrompt) {
-      return world.scenario.getInteractionPrompt({ world, player, showBanner, audio: K8.Audio });
+      return world.scenario.getInteractionPrompt({ world, player, showBanner, audio: K8.Audio, openEquipment: openEquipmentMenu });
     }
     const px = player.x;
     if (player.cls.id === 'nomade' && Math.abs(px - world.equipmentX) < 30) {
@@ -772,7 +790,7 @@ K8.Game = (function () {
 
   function equipClass(index) {
     const cls = K8.CharacterRegistry.getAllClasses()[index];
-    if (!cls || state !== 'equipment' || player.cls.id !== 'nomade') return;
+    if (!cls || state !== 'equipment') return;
     player.equipClass(cls);
     equipmentHistory ??= readEquipment();
     const found = equipmentHistory[player.char.id];
@@ -782,6 +800,13 @@ K8.Game = (function () {
     input.interactPressed = false;
     K8.Audio.play('build');
     showBanner('EQUIPAMENTO OBTIDO · ' + cls.name.toUpperCase(), 2.6);
+  }
+
+  function openEquipmentMenu() {
+    if (state !== 'play') return;
+    state = 'equipment';
+    input.interactPressed = false;
+    K8.Audio.play('select');
   }
 
   function tryInteract() {
@@ -954,7 +979,7 @@ K8.Game = (function () {
     if (world.scenario?.updateMode === 'exclusive') {
       world.scenario.update?.({
         dt, world, player, input, width: W,
-        audio: K8.Audio, dialogues: K8.Dialogues, showBanner, emitEvent,
+        audio: K8.Audio, dialogues: K8.Dialogues, showBanner, emitEvent, openEquipment: openEquipmentMenu,
       });
       handlePlayerDefeat();
       return;

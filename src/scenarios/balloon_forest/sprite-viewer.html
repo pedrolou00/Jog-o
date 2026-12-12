@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Visualizador de spritesheets — Bosque dos Balões</title>
+  <link rel="stylesheet" href="./sprite-viewer.css">
+  <script defer src="./sprite-viewer.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">FERRAMENTA DE ANIMAÇÃO · BOSQUE DOS BALÕES</p>
+        <h1>Visualizador de spritesheets</h1>
+        <p class="subtitle">Ajuste a grade e confira cada quadro antes de ligar a animação ao combate.</p>
+      </div>
+      <a class="back-link" href="../../../index.html">← Voltar ao jogo</a>
+    </header>
+
+    <nav class="sheet-tabs" aria-label="Spritesheets do Padre-Aranha">
+      <button class="sheet-tab active" data-sheet="bite">Mordida</button>
+      <button class="sheet-tab" data-sheet="web">Teia</button>
+      <button class="sheet-tab" data-sheet="death">Morte</button>
+    </nav>
+
+    <section class="workspace">
+      <aside class="controls panel">
+        <div class="panel-heading"><h2>Grade e reprodução</h2><span id="image-meta">Carregando imagem…</span></div>
+
+        <div class="control-grid">
+          <label>Colunas<input id="columns" type="number" min="1" max="32" value="4"></label>
+          <label>Linhas<input id="rows" type="number" min="1" max="32" value="2"></label>
+          <label>Margem X<input id="offsetX" type="number" min="0" value="0"></label>
+          <label>Margem Y<input id="offsetY" type="number" min="0" value="0"></label>
+          <label>Espaço X<input id="gapX" type="number" min="0" value="0"></label>
+          <label>Espaço Y<input id="gapY" type="number" min="0" value="0"></label>
+          <label>Quadro inicial<input id="frameStart" type="number" min="1" value="1"></label>
+          <label>Quadro final<input id="frameEnd" type="number" min="1" value="8"></label>
+          <label>FPS<input id="fps" type="number" min="1" max="60" value="8"></label>
+          <label>Escala<input id="scale" type="number" min="0.1" max="4" step="0.1" value="1"></label>
+        </div>
+
+        <label class="check-row"><input id="reverseOrder" type="checkbox"> Ordem por coluna (de cima para baixo)</label>
+        <label class="check-row"><input id="flipX" type="checkbox"> Espelhar horizontalmente</label>
+        <label class="check-row"><input id="showGrid" type="checkbox" checked> Mostrar grade sobre a imagem</label>
+
+        <div class="transport">
+          <button id="playPause" class="primary">▶ Reproduzir</button>
+          <button id="stepBack" aria-label="Quadro anterior">‹</button>
+          <button id="stepForward" aria-label="Próximo quadro">›</button>
+          <button id="reset">⟲ Reiniciar</button>
+        </div>
+        <div class="scrubber-row"><input id="scrubber" type="range" min="1" max="8" value="1"><output id="frameLabel">Quadro 1 / 8</output></div>
+        <p class="hint">Clique em uma célula da imagem para selecioná-la. Use as margens e os espaçamentos para corrigir cortes desalinhados.</p>
+      </aside>
+
+      <section class="previews">
+        <article class="panel animation-panel">
+          <div class="panel-heading"><h2>Prévia da animação</h2><span id="play-status">Pausada</span></div>
+          <div class="stage checker"><canvas id="animationCanvas" width="672" height="756"></canvas></div>
+        </article>
+        <article class="panel sheet-panel">
+          <div class="panel-heading"><h2>Imagem original e recortes</h2><span>Qualidade e dimensão originais</span></div>
+          <div class="sheet-viewport checker" id="sheetViewport"><canvas id="sheetCanvas"></canvas></div>
+        </article>
+      </section>
+    </section>
+    <footer>Este visualizador não altera as imagens nem o código da luta. A grade atual fica salva neste navegador.</footer>
+  </main>
+</body>
+</html>

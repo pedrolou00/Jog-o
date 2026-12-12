@@ -54,6 +54,9 @@ K8.Scenarios.register('balloon_forest', {
     // A porta da imagem interna fica no arco aberto à esquerda.
     return 55;
   },
+  toolboxX() {
+    return 190;
+  },
   livingTreeX() {
     return this.treeX || (K8.Scenarios.BalloonForestRender.getExteriorSceneStart(2) + 450);
   },
@@ -130,29 +133,32 @@ K8.Scenarios.register('balloon_forest', {
   retryEntry({ world }) {
     const priest = this.churchPriest;
     const fightInProgress = this.churchPhase === 'inside' &&
-      ['transform', 'combat'].includes(priest?.phase) &&
+      ['transform', 'combat', 'spider_transform', 'spider', 'spider_death'].includes(priest?.phase) &&
       (world?.boss === priest || priest.phase === 'transform');
     return fightInProgress ? { respawnAtChurch: true, label: 'RENASCER NA IGREJA' } : null;
   },
 
-  update({ dt, world, player, input, width, audio, dialogues, showBanner, emitEvent }) {
+  update({ dt, world, player, input, width, audio, dialogues, showBanner, emitEvent, openEquipment }) {
     if (this.priestReturnMusicPending) {
-      if (this.churchPriest?.phase === 'defeated') {
+      this.priestReturnMusicTimer = Math.max(0, this.priestReturnMusicTimer - dt);
+      if (this.priestReturnMusicTimer === 0) {
         this.priestReturnMusicPending = false;
-      } else {
-        this.priestReturnMusicTimer = Math.max(0, this.priestReturnMusicTimer - dt);
-        if (this.priestReturnMusicTimer === 0) {
-          this.priestReturnMusicPending = false;
-          audio?.playScenarioMusic?.(
-            'balloon_forest',
-            'src/scenarios/balloon_forest/assets/seven-bells-for-the-damned.mp3',
-            { loop: true, volume: 0.14 },
-          );
-        }
+        audio?.unlock?.();
+        audio?.playScenarioMusic?.(
+          'balloon_forest',
+          'src/scenarios/balloon_forest/assets/seven-bells-for-the-damned.mp3',
+          { loop: true, volume: 0.14 },
+        );
       }
     }
     const entranceX = this.entranceX(world);
     const churchEntranceX = this.churchEntranceX(world);
+    if (this.entrancePhase === 'outside' && this.churchPhase === 'outside' &&
+        input.interactPressed && Math.abs(player.x - this.toolboxX()) < 78) {
+      input.interactPressed = false;
+      openEquipment?.();
+      return;
+    }
     if (this.churchPhase === 'outside' && this.entrancePhase === 'outside' && input.interactPressed && Math.abs(player.x - churchEntranceX) < 110) {
       this.churchPhase = 'enterFadeOut';
       this.transitionTimer = 0;
@@ -257,7 +263,16 @@ K8.Scenarios.register('balloon_forest', {
       player.x = Math.max(40, player.x);
     }
 
-    this.updateCompanions({ dt, world, player });
+    // Enquanto o cenário é exclusivo, ele próprio simula o grupo e os
+    // projéteis. Na luta do circo o controlador principal assume essa parte;
+    // deixar os dois caminhos ativos fazia os NPCs atacarem e avançarem os
+    // projéteis duas vezes por quadro.
+    if (this.updateMode === 'exclusive') {
+      this.updateCompanions({ dt, world, player });
+      this.updatePlayerProjectiles(dt, world);
+    }
+
+    if (world.boss?.isPennywise) world.boss.companions = this.companions;
 
     const finalStart = K8.Scenarios.BalloonForestRender.getInteriorSceneStart(1);
     const bossTriggerX = finalStart + 110;
@@ -302,7 +317,8 @@ K8.Scenarios.register('balloon_forest', {
   },
 
   afterPlayerUpdate({ dt, world, player }) {
-    this.updateCompanions({ dt, world, player });
+    if (world.boss?.isPennywise) world.boss.companions = this.companions;
+    if (this.updateMode !== 'exclusive') this.updateCompanions({ dt, world, player });
     return false;
   },
 
@@ -338,7 +354,7 @@ K8.Scenarios.register('balloon_forest', {
       this.companions.forEach((companion) => { companion.vx = 0; });
       return;
     }
-    const boss = world.boss?.hp > 0 ? world.boss : null;
+    const boss = world.boss?.hp > 0 && world.boss.phase !== 'spider_death' ? world.boss : null;
     this.companions.forEach((companion) => {
       if (companion.hp <= 0) {
         companion.vx = 0;
@@ -389,15 +405,21 @@ K8.Scenarios.register('balloon_forest', {
       const left = targetX < companion.x - 10;
       const right = targetX > companion.x + 10;
       const projectileStart = world.projectiles.length;
-      companion.update(dt, {
-        left,
-        right,
-        sprint: Math.abs(targetX - companion.x) > 100,
-        jumpPressed: false,
-        attack,
-        special: useSpecial,
-        ultimatePressed: useUltimate,
-      }, world);
+      const addText = world.addText;
+      world.addText = () => {};
+      try {
+        companion.update(dt, {
+          left,
+          right,
+          sprint: Math.abs(targetX - companion.x) > 100,
+          jumpPressed: false,
+          attack,
+          special: useSpecial,
+          ultimatePressed: useUltimate,
+        }, world);
+      } finally {
+        world.addText = addText;
+      }
       for (let i = projectileStart; i < world.projectiles.length; i++) {
         const projectile = world.projectiles[i];
         projectile.balloonForestCompanion = true;
@@ -420,7 +442,7 @@ K8.Scenarios.register('balloon_forest', {
       projectile.vy = (projectile.vy || 0) + (projectile.gravity || 0) * dt;
       projectile.x += projectile.vx * dt;
       projectile.y += projectile.vy * dt;
-      const boss = world.boss;
+      const boss = world.boss?.phase === 'spider_death' ? null : world.boss;
       const bossHeight = boss?.tankMode ? 52 : 42;
       const hitBoss = boss?.hp > 0 && Math.abs(projectile.x - boss.x) < (boss.tankMode ? 32 : 18) &&
         projectile.y >= boss.y - bossHeight && projectile.y <= boss.y + 4;
@@ -432,11 +454,8 @@ K8.Scenarios.register('balloon_forest', {
         world.enemies.forEach((candidate) => {
           if (candidate.hp <= 0 || Math.abs(projectile.x - candidate.x) > radius) return;
           candidate.hp -= projectile.damage;
-          world.addText(candidate.x, candidate.y - 18, `-${projectile.damage}`, '#fb923c');
         });
-        if (boss?.hp > 0 && Math.abs(projectile.x - boss.x) <= radius + (boss.tankMode ? 28 : 14) && boss.takeDamage(projectile.damage, world)) {
-          world.addText(boss.x, boss.y - 32, `-${projectile.damage}`, '#fb923c');
-        }
+        if (boss?.hp > 0 && Math.abs(projectile.x - boss.x) <= radius + (boss.tankMode ? 28 : 14)) boss.takeDamage(projectile.damage, world);
         world.spawnParticles(projectile.x, Math.min(projectile.y, K8.CONFIG.GROUND_Y - 4), '#fb923c', 12, 100);
         world.shake = Math.max(world.shake || 0, 0.18);
         world.projectiles.splice(i, 1);
@@ -444,12 +463,10 @@ K8.Scenarios.register('balloon_forest', {
       }
       if (hitBoss && boss.takeDamage(projectile.damage, world)) {
         world.spawnParticles(projectile.x, projectile.y, '#fde047', 4, 55);
-        world.addText(boss.x, boss.y - 32, `-${projectile.damage}`, '#fca5a5');
         world.projectiles.splice(i, 1);
       } else if (enemy) {
         enemy.hp -= projectile.damage;
         world.spawnParticles(projectile.x, projectile.y, '#fde047', 4, 55);
-        world.addText(enemy.x, enemy.y - 18, `-${projectile.damage}`, '#fca5a5');
         world.projectiles.splice(i, 1);
       } else if (impact) {
         world.projectiles.splice(i, 1);
@@ -457,13 +474,89 @@ K8.Scenarios.register('balloon_forest', {
     }
   },
 
+  updatePlayerProjectiles(dt, world) {
+    for (let i = world.projectiles.length - 1; i >= 0; i--) {
+      const projectile = world.projectiles[i];
+      if (!projectile.fromPlayer || projectile.balloonForestCompanion) continue;
+
+      const travelTime = Math.min(dt, Math.max(0, projectile.life ?? dt));
+      projectile.life = (projectile.life ?? dt) - travelTime;
+      if (projectile.gravity) projectile.vy += projectile.gravity * travelTime;
+      if (projectile.homing && world.boss?.hp > 0) {
+        const angle = Math.atan2((world.boss.y - 14) - projectile.y, world.boss.x - projectile.x);
+        projectile.vx += Math.cos(angle) * 420 * travelTime;
+        projectile.vy += Math.sin(angle) * 420 * travelTime;
+      }
+
+      const startX = projectile.x;
+      const startY = projectile.y;
+      projectile.x += projectile.vx * travelTime;
+      projectile.y += projectile.vy * travelTime;
+      const boss = world.boss?.hp > 0 ? world.boss : null;
+      const impact = projectile.y >= K8.CONFIG.GROUND_Y - 2 || projectile.life <= 0;
+      const spiderBoss = boss && ['spider', 'spider_death'].includes(boss.phase);
+      const bossHeight = spiderBoss ? 128 : (boss?.giant ? 215 : 58);
+      const halfWidth = projectile.aoe ? projectile.aoe + 30 : (spiderBoss ? 64 : 34);
+      const bossMinY = boss ? boss.y - bossHeight : 0;
+      const crossedBoss = boss && !projectile.hitTargets?.has(boss) &&
+        Math.max(startX, projectile.x) >= boss.x - halfWidth && Math.min(startX, projectile.x) <= boss.x + halfWidth &&
+        Math.max(startY, projectile.y) >= bossMinY && Math.min(startY, projectile.y) <= boss.y + 4;
+
+      if (crossedBoss) {
+        if (boss.takeDamage(projectile.damage, world)) {
+          world.spawnParticles(projectile.x, projectile.y, projectile.aoe ? '#fb923c' : '#fde047', projectile.aoe ? 12 : 5, projectile.aoe ? 95 : 55);
+        }
+        world.projectiles.splice(i, 1);
+      } else if (impact) {
+        if (projectile.aoe && boss && Math.abs(projectile.x - boss.x) <= projectile.aoe + 30 && boss.takeDamage(projectile.damage, world)) {
+          world.spawnParticles(projectile.x, K8.CONFIG.GROUND_Y - 4, '#fb923c', 14, 105);
+          world.shake = Math.max(world.shake || 0, 0.2);
+        }
+        world.projectiles.splice(i, 1);
+      }
+    }
+  },
+
   renderForeground({ ctx, world, tick }) {
+    if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
+      const x = Math.round(this.toolboxX() - world.cameraX);
+      const ground = K8.CONFIG.GROUND_Y;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = 'rgba(0,0,0,.38)';
+      ctx.beginPath();
+      ctx.ellipse(x, ground - 1, 27, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3a2418';
+      ctx.fillRect(x - 24, ground - 31, 48, 28);
+      ctx.fillStyle = '#79502f';
+      ctx.fillRect(x - 21, ground - 35, 42, 8);
+      ctx.fillStyle = '#97663a';
+      ctx.fillRect(x - 19, ground - 28, 38, 20);
+      ctx.fillStyle = '#4d321f';
+      ctx.fillRect(x - 19, ground - 10, 38, 3);
+      ctx.fillStyle = '#bd9658';
+      ctx.fillRect(x - 3, ground - 27, 6, 17);
+      ctx.fillRect(x - 24, ground - 29, 4, 22);
+      ctx.fillRect(x + 20, ground - 29, 4, 22);
+      ctx.fillStyle = '#e7c36b';
+      ctx.fillRect(x - 2, ground - 21, 4, 4);
+      ctx.fillStyle = '#29251d';
+      ctx.fillRect(x - 15, ground - 23, 7, 3);
+      ctx.fillRect(x + 8, ground - 23, 7, 3);
+      ctx.strokeStyle = 'rgba(244,214,150,.65)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x - 23.5, ground - 30.5, 47, 27);
+      ctx.restore();
+    }
     this.companions
       .slice()
       .sort((a, b) => a.x - b.x)
       .forEach((companion) => {
         companion.render(ctx, world, tick);
-        if (this.churchPhase !== 'inside' || this.churchPriest?.phase !== 'combat') return;
+        const showHealth = (this.churchPhase === 'inside' && ['combat', 'spider_transform', 'spider'].includes(this.churchPriest?.phase)) ||
+          (world.boss?.isPennywise && world.boss.hp > 0);
+        if (!showHealth) return;
         const x = Math.round(companion.x - world.cameraX);
         const y = Math.round(companion.y - 48);
         const ratio = Math.max(0, companion.hp / companion.maxHp);
@@ -727,22 +820,50 @@ K8.Scenarios.register('balloon_forest', {
       slamHit: false,
       pounceHit: false,
       bolts: [],
+      spiderAction: 'crawl',
+      spiderActionTimer: 0,
+      spiderAttackCooldown: 0,
+      spiderFrameTimer: 0,
+      spiderVy: 0,
+      spiderVictim: null,
+      spiderTargetDir: 1,
+      spiderComboNext: 'web',
+      spiderLeapDir: 1,
+      spiderLeapSpeed: 290,
+      spiderTransformPlayed: false,
       update() {},
       render() {},
       takeDamage(amount, world) {
-        if (this.phase !== 'combat' || this.hp <= 0) return false;
+        if (!['combat', 'spider_transform', 'spider'].includes(this.phase) || this.hp <= 0) return false;
         this.hp = Math.max(0, this.hp - amount);
         this.hitFlash = 0.14;
         world?.spawnParticles?.(this.x, K8.CONFIG.GROUND_Y - 85, '#c084fc', 8, 85);
         if (this.hp <= 0) {
-          this.phase = 'defeated';
+          // Mantém o chefe vivo durante a animação de morte; a interface global
+          // encerra qualquer chefe assim que o HP chega a zero.
+          this.hp = 1;
+          this.phase = 'spider_death';
+          this.y = K8.CONFIG.GROUND_Y;
+          this.timer = 0;
+          this.spiderFrameTimer = 0;
+          this.spiderVictim = null;
           this.bolts.length = 0;
           if (world) {
-            world.boss = null;
-            world.bossArena = null;
             world.shake = 0.55;
-            world.spawnParticles(this.x, K8.CONFIG.GROUND_Y - 90, '#7c3aed', 36, 130);
-            world.spawnParticles(this.x, K8.CONFIG.GROUND_Y - 50, '#18181b', 24, 95);
+            world.spawnParticles(this.x, K8.CONFIG.GROUND_Y - 90, '#65ff3f', 28, 105);
+          }
+        } else if (this.phase === 'combat' && this.hp <= this.maxHp * 0.45) {
+          this.phase = 'spider_transform';
+          this.timer = 0;
+          this.giant = true;
+          this.spiderAction = 'transform';
+          this.spiderActionTimer = 0;
+        this.spiderFrameTimer = 0;
+        this.spiderHumanFrame = this.frame;
+          this.bolts.length = 0;
+          if (world) {
+            world.shake = Math.max(world.shake || 0, 0.7);
+            world.spawnParticles(this.x, K8.CONFIG.GROUND_Y - 70, '#a855f7', 24, 120);
           }
         }
         return true;
@@ -758,12 +879,198 @@ K8.Scenarios.register('balloon_forest', {
     if (priest.hitCool > 0) priest.hitCool = Math.max(0, priest.hitCool - dt);
     if (priest.hitFlash > 0) priest.hitFlash = Math.max(0, priest.hitFlash - dt);
 
+    if (priest.phase === 'spider_death') {
+      const beforeFrame = Math.floor(priest.timer / 0.22);
+      priest.timer += dt;
+      priest.spiderFrameTimer += dt;
+      if (priest.timer > 0.55 && Math.floor(priest.timer / 0.22) !== beforeFrame) {
+        world.spawnParticles(priest.x + (Math.random() - 0.5) * 74, K8.CONFIG.GROUND_Y - 35 - Math.random() * 95, '#65ff3f', 5, 55);
+      }
+      if (priest.timer >= 2.2) {
+        priest.hp = 0;
+        priest.phase = 'defeated';
+        world.boss = null;
+        world.bossArena = null;
+        world.shake = Math.max(world.shake || 0, 0.5);
+        world.spawnParticles(priest.x, K8.CONFIG.GROUND_Y - 65, '#65ff3f', 34, 125);
+        showBanner('O PADRE DEVORADOR FOI DERROTADO!', 3.5);
+      }
+      return;
+    }
+
     const targets = [player, ...companions].filter((member) => member && member.hp > 0 && !member.eaten);
     [player, ...companions].forEach((member) => {
-      if (member) member.partyHitCooldown = Math.max(0, (member.partyHitCooldown || 0) - dt);
+      if (!member) return;
+      member.partyHitCooldown = Math.max(0, (member.partyHitCooldown || 0) - dt);
+      if (member.trappedInWeb) {
+        member.trappedInWebTimer = Math.max(0, (member.trappedInWebTimer || 0) - dt);
+        if (member.trappedInWebTimer === 0) member.trappedInWeb = false;
+      }
     });
     const target = targets.sort((a, b) => Math.abs(a.x - priest.x) - Math.abs(b.x - priest.x))[0] || player;
     const dist = Math.abs(target.x - priest.x);
+
+    if (priest.phase === 'spider_transform') {
+      priest.timer += dt;
+      priest.dir = Math.sign(target.x - priest.x) || priest.dir;
+      if (!priest.spiderTransformPlayed) {
+        priest.spiderTransformPlayed = true;
+        audio?.play?.('pennywiseRoar');
+      }
+      if (priest.timer >= 1.2) {
+        priest.phase = 'spider';
+        priest.timer = 0;
+        priest.spiderAction = 'crawl';
+        priest.spiderActionTimer = 0;
+        priest.spiderFrameTimer = 0;
+        priest.spiderAttackCooldown = 0.8;
+        priest.spiderComboNext = 'web';
+        priest.spiderTargetDir = Math.sign(target.x - priest.x) || priest.dir;
+        showBanner('O PADRE REVELOU SUA FORMA ARANHA!', 2.8);
+      }
+      return;
+    }
+
+    if (priest.phase === 'spider') {
+      priest.spiderFrameTimer += dt;
+      priest.spiderActionTimer += dt;
+      priest.spiderAttackCooldown = Math.max(0, priest.spiderAttackCooldown - dt);
+      const comboTarget = priest.spiderComboNext === 'leap' && priest.spiderVictim &&
+        priest.spiderVictim.hp > 0 && !priest.spiderVictim.eaten ? priest.spiderVictim : target;
+      const spiderDist = Math.abs(comboTarget.x - priest.x);
+      if (priest.spiderAction === 'crawl') {
+        // O ciclo da forma aranha é teia, salto e mordida. A direção e o alvo
+        // ficam travados durante cada golpe para a animação acompanhar a ação.
+        priest.dir = Math.sign(comboTarget.x - priest.x) || priest.dir;
+        priest.y = K8.CONFIG.GROUND_Y;
+        if (priest.spiderAttackCooldown <= 0 && priest.spiderComboNext === 'web' && spiderDist < 500) {
+          priest.spiderAction = 'web';
+          priest.spiderActionTimer = 0;
+          priest.spiderVictim = comboTarget;
+          priest.spiderTargetDir = Math.sign(comboTarget.x - priest.x) || priest.dir;
+          priest.dir = priest.spiderTargetDir;
+          audio?.play?.('pennywiseGrab');
+        } else if (priest.spiderAttackCooldown <= 0 && priest.spiderComboNext === 'leap' && spiderDist <= 340) {
+          priest.spiderAction = 'leap';
+          priest.spiderActionTimer = 0;
+          priest.spiderVictim = comboTarget;
+          priest.spiderTargetDir = Math.sign(comboTarget.x - priest.x) || priest.dir;
+          // Mira uma área aleatória perto do alvo preso, para variar a queda
+          // sem perder a chance de alcançar quem foi atingido pela teia.
+          const landingOffset = (Math.random() < 0.5 ? -1 : 1) * (48 + Math.random() * 70);
+          priest.spiderLandingX = Math.max(60, Math.min(world.width - 60, comboTarget.x + landingOffset));
+          priest.spiderLeapDir = Math.sign(priest.spiderLandingX - priest.x) || priest.spiderTargetDir;
+          priest.spiderLeapSpeed = Math.min(340, Math.max(175, Math.abs(priest.spiderLandingX - priest.x)));
+          priest.spiderComboNext = 'bite';
+          priest.spiderVy = -525;
+          priest.dir = priest.spiderLeapDir;
+          audio?.play?.('pennywiseLeap');
+          world.shake = Math.max(world.shake || 0, 0.16);
+        } else {
+          priest.x = Math.max(60, Math.min(world.width - 60, priest.x + priest.dir * 105 * dt));
+        }
+      } else if (priest.spiderAction === 'leap') {
+        priest.spiderVy += 1050 * dt;
+        priest.y += priest.spiderVy * dt;
+        priest.x = Math.max(60, Math.min(world.width - 60, priest.x + priest.spiderLeapDir * priest.spiderLeapSpeed * dt));
+        if (priest.y >= K8.CONFIG.GROUND_Y) {
+          priest.y = K8.CONFIG.GROUND_Y;
+          priest.spiderVy = 0;
+          priest.spiderAction = 'bite_windup';
+          priest.spiderActionTimer = 0;
+          priest.spiderVictim = null;
+          audio?.play?.('pennywiseGrab');
+          world.shake = Math.max(world.shake || 0, 0.2);
+        }
+      } else if (priest.spiderAction === 'bite_windup') {
+        // Só escolhe a vítima depois de cair e abrir a boca; qualquer alvo
+        // próximo pode ser mordido, inclusive aliados que estejam ao lado.
+        priest.y = K8.CONFIG.GROUND_Y;
+        const nearby = targets
+          .filter((member) => member.hp > 0 && !member.eaten && Math.abs(member.x - priest.x) <= 138)
+          .sort((a, b) => Math.abs(a.x - priest.x) - Math.abs(b.x - priest.x))[0];
+        if (nearby) priest.dir = Math.sign(nearby.x - priest.x) || priest.dir;
+        if (priest.spiderActionTimer >= 0.56) {
+          const victim = targets
+            .filter((member) => member.hp > 0 && !member.eaten && Math.abs(member.x - priest.x) <= 138)
+            .sort((a, b) => Math.abs(a.x - priest.x) - Math.abs(b.x - priest.x))[0];
+          if (victim) {
+            priest.spiderVictim = victim;
+            priest.spiderAction = 'devour';
+            priest.spiderActionTimer = 0;
+            victim.vx = 0;
+            victim.vy = 0;
+            victim.jumping = false;
+            victim.knockupActive = false;
+            victim.trappedInMouth = true;
+            victim.partyHitCooldown = Math.max(victim.partyHitCooldown || 0, 1.2);
+            audio?.play?.('pennywiseBite');
+            world.shake = Math.max(world.shake || 0, 0.45);
+            world.spawnParticles(victim.x, victim.y - 20, '#65ff3f', 15, 82);
+            targets.filter((member) => member !== victim && Math.abs(member.x - priest.x) < 142 && (member.partyHitCooldown || 0) <= 0).forEach((member) => {
+              member.hp = Math.max(0, member.hp - 62);
+              member.partyHitCooldown = 0.9;
+              member.launchUp?.(-205, 1.2, Math.sign(member.x - priest.x) * 135);
+              if (member.hp === 0 && member !== player) member.defeatAt = 0;
+            });
+          } else {
+            priest.spiderAction = 'recover';
+            priest.spiderActionTimer = 0;
+            priest.spiderAttackCooldown = 1.1;
+          }
+        }
+      } else if (priest.spiderAction === 'devour') {
+        const victim = priest.spiderVictim;
+        if (victim && victim.hp > 0) {
+          victim.x += (priest.x - victim.x) * Math.min(1, dt * 7);
+          victim.y = K8.CONFIG.GROUND_Y;
+        }
+        if (priest.spiderActionTimer >= 0.72) {
+          if (victim) {
+            victim.hp = 0;
+            victim.eaten = true;
+            victim.trappedInMouth = false;
+            if (victim !== player) victim.defeatAt = 0;
+          }
+          priest.spiderVictim = null;
+          priest.spiderAction = 'recover';
+          priest.spiderActionTimer = 0;
+          priest.spiderAttackCooldown = 2.2;
+        }
+      } else if (priest.spiderAction === 'web') {
+        priest.dir = priest.spiderTargetDir || priest.dir;
+        if (priest.spiderActionTimer >= 0.55) {
+          const webTarget = priest.spiderVictim;
+          const webHit = webTarget && webTarget.hp > 0 && !webTarget.eaten &&
+            Math.abs(webTarget.x - priest.x) < 510;
+          if (webHit) {
+            webTarget.hp = Math.max(0, webTarget.hp - 28);
+            webTarget.partyHitCooldown = 0.35;
+            webTarget.vx = 0;
+            webTarget.vy = 0;
+            webTarget.stunTimer = Math.max(webTarget.stunTimer || 0, 3);
+            webTarget.trappedInWebTimer = Math.max(webTarget.trappedInWebTimer || 0, 3);
+            webTarget.jumping = false;
+            webTarget.knockupActive = false;
+            webTarget.trappedInWeb = true;
+            if (webTarget.hp === 0 && webTarget !== player) webTarget.defeatAt = 0;
+            world.spawnParticles(webTarget.x, webTarget.y - 22, '#e2e8f0', 24, 50);
+          }
+          if (!webHit) priest.spiderVictim = null;
+          priest.spiderAction = 'recover';
+          priest.spiderActionTimer = 0;
+          priest.spiderComboNext = 'leap';
+          priest.spiderAttackCooldown = 0.25;
+        }
+      } else if (priest.spiderAction === 'recover' && priest.spiderActionTimer >= 0.62) {
+        priest.spiderAction = 'crawl';
+        priest.spiderActionTimer = 0;
+        if (priest.spiderComboNext !== 'leap') priest.spiderVictim = null;
+        if (priest.spiderComboNext === 'bite') priest.spiderComboNext = 'web';
+      }
+      return;
+    }
+
     if (priest.phase === 'idle_back') {
       priest.frame = 0;
       priest.dir = 1;
@@ -838,8 +1145,7 @@ K8.Scenarios.register('balloon_forest', {
         victim.hp = Math.max(0, victim.hp - 18);
         if (victim.hp === 0 && victim !== player) victim.defeatAt = 0;
         victim.partyHitCooldown = 0.28;
-        victim.vx = Math.sign(bolt.vx) * 180;
-        world.addText(victim.x, victim.y - 28, '-18', '#c084fc');
+        victim.launchUp?.(-115, 1, Math.sign(bolt.vx) * 130);
         world.spawnParticles(victim.x, victim.y - 14, '#9333ea', 10, 75);
         priest.bolts.splice(i, 1);
         continue;
@@ -890,9 +1196,7 @@ K8.Scenarios.register('balloon_forest', {
           target.hp = Math.max(0, target.hp - 38);
           if (target.hp === 0 && target !== player) target.defeatAt = 0;
           target.partyHitCooldown = 0.42;
-          target.vx = priest.dir * 240;
-          target.vy = -160;
-          world.addText(target.x, target.y - 30, '-38', '#ef4444');
+          target.launchUp?.(-200, 1.35, priest.dir * 240);
         }
       }
     } else if (priest.action === 'slam') {
@@ -917,9 +1221,7 @@ K8.Scenarios.register('balloon_forest', {
         target.hp = Math.max(0, target.hp - 32);
         if (target.hp === 0 && target !== player) target.defeatAt = 0;
         target.partyHitCooldown = 0.42;
-        target.vx = priest.dir * 260;
-        target.vy = -170;
-        world.addText(target.x, target.y - 30, '-32', '#ef4444');
+        target.launchUp?.(-220, 1.4, priest.dir * 260);
         world.shake = Math.max(world.shake || 0, 0.38);
       }
       if (priest.actionTimer >= 0.48) {
@@ -970,7 +1272,13 @@ K8.Scenarios.register('balloon_forest', {
     ctx.restore();
   },
 
-  getInteractionPrompt({ world, player }) {
+  getInteractionPrompt({ world, player, openEquipment }) {
+    if (this.entrancePhase === 'outside' && this.churchPhase === 'outside' && Math.abs(player.x - this.toolboxX()) < 78) {
+      return {
+        x: this.toolboxX(), y: K8.CONFIG.GROUND_Y - 40, cost: 0,
+        label: 'Abrir caixa de ferramentas', action: () => openEquipment?.(),
+      };
+    }
     if (this.churchPhase === 'inside' && Math.abs(player.x - this.churchExitX()) < 125) {
       return { x: this.churchExitX(), y: K8.CONFIG.GROUND_Y - 26, cost: 0, label: 'Sair da igreja' };
     }

@@ -54,6 +54,18 @@ K8.Scenarios.BalloonForestRender = (function () {
   const priestWalkFrames = [];
   priestWalkSheet.onload = () => preparePriestWalkFrames(priestWalkSheet);
   priestWalkSheet.src = 'src/scenarios/balloon_forest/assets/church-priest-walk-source.jpg';
+  const priestSpiderDeathSheet = new Image();
+  const priestSpiderDeathFrames = [];
+  priestSpiderDeathSheet.onload = () => prepareSpiderFrames(priestSpiderDeathSheet, priestSpiderDeathFrames);
+  priestSpiderDeathSheet.src = 'src/scenarios/balloon_forest/assets/priest-spider-death.png';
+  const priestSpiderBiteSheet = new Image();
+  const priestSpiderBiteFrames = [];
+  priestSpiderBiteSheet.onload = () => prepareSpiderFrames(priestSpiderBiteSheet, priestSpiderBiteFrames);
+  priestSpiderBiteSheet.src = 'src/scenarios/balloon_forest/assets/priest-spider-bite.png';
+  const priestSpiderWebSheet = new Image();
+  const priestSpiderWebFrames = [];
+  priestSpiderWebSheet.onload = () => prepareSpiderFrames(priestSpiderWebSheet, priestSpiderWebFrames);
+  priestSpiderWebSheet.src = 'src/scenarios/balloon_forest/assets/priest-spider-web.png';
 
   const images = [...exteriorScenes, ...interiorScenes].map(({ src }) => {
     const image = new Image();
@@ -181,6 +193,41 @@ K8.Scenarios.BalloonForestRender = (function () {
     });
   }
 
+  function prepareSpiderFrames(sheet, target) {
+    if (!sheet.naturalWidth || !sheet.naturalHeight) return;
+    target.length = 0;
+    const columns = 4;
+    const rows = 2;
+    const tileWidth = sheet.naturalWidth / columns;
+    const tileHeight = sheet.naturalHeight / rows;
+    // Área comum ocupada pelos quadros depois de remover o fundo JPEG.
+    // As coordenadas vieram da inspeção dos assets 4×2. Não usa getImageData,
+    // que falha quando o jogo é aberto diretamente por file://.
+    const crops = {
+      'priest-spider-bite.png': { x: 5, y: 109, width: 637, height: 578 },
+      'priest-spider-web.png': { x: 0, y: 109, width: 672, height: 578 },
+      'priest-spider-death.png': { x: 4, y: 19, width: 639, height: 668 },
+    };
+    const crop = crops[sheet.src.split('/').pop()] || { x: 0, y: 0, width: tileWidth, height: tileHeight };
+    for (let frame = 0; frame < columns * rows; frame++) {
+      const frameCanvas = document.createElement('canvas');
+      frameCanvas.width = crop.width;
+      frameCanvas.height = crop.height;
+      frameCanvas.getContext('2d').drawImage(
+        sheet,
+        (frame % columns) * tileWidth + crop.x,
+        Math.floor(frame / columns) * tileHeight + crop.y,
+        crop.width,
+        crop.height,
+        0,
+        0,
+        crop.width,
+        crop.height,
+      );
+      target.push(frameCanvas);
+    }
+  }
+
   function prepareTreeFrames() {
     const frameWidth = treeSheet.naturalWidth / 5;
     const sourceY = TREE_SOURCE_Y;
@@ -296,32 +343,95 @@ K8.Scenarios.BalloonForestRender = (function () {
 
   function drawChurchPriest(ctx, world, tick, priest) {
     if (!priest || priest.phase === 'defeated') return;
+    const spiderPhase = ['spider_transform', 'spider', 'spider_death'].includes(priest.phase);
+    const transformProgress = priest.phase === 'spider_transform' ? Math.min(1, Math.max(0, priest.timer / 1.2)) : 1;
+    const smoothStep = (value) => {
+      const t = Math.min(1, Math.max(0, value));
+      return t * t * (3 - 2 * t);
+    };
     const walking = priest.giant && priest.action === 'chase' && priestWalkFrames.length;
-    const frames = walking ? priestWalkFrames : (priest.giant ? priestGiantFrames : priestFrames);
-    if (!frames.length) return;
-    const frameIndex = walking
+    let frames = walking ? priestWalkFrames : (priest.giant ? priestGiantFrames : priestFrames);
+    let frameIndex = walking
       ? Math.floor((priest.actionTimer || 0) * 9) % frames.length
       : Math.max(0, Math.min(frames.length - 1, priest.frame || 0));
-    const image = frames[frameIndex];
+    if (spiderPhase && (priestSpiderBiteFrames.length || (priest.phase === 'spider_death' && priestSpiderDeathFrames.length))) {
+      // A folha body contém a sequência de morte com a gosma verde. Ela não
+      // deve ser usada como caminhada: isso deixava o padre pingando gosma e
+      // com a boca aberta durante toda a perseguição.
+      // Keep the jaw closed while crawling; frames 1, 2, 4, 5 and 6 are
+      // attack poses with the mouth open. Only cycle the closed-jaw poses.
+      const walkOrder = [0, 3, 7, 3];
+      const deathOrder = [0, 1, 2, 5, 6, 7];
+      let sourceFrames = priestSpiderBiteFrames;
+      if (priest.phase === 'spider_death') {
+        sourceFrames = priestSpiderDeathFrames;
+        frameIndex = deathOrder[Math.min(deathOrder.length - 1, Math.floor(priest.timer / 0.22))];
+      } else if (priest.phase === 'spider_transform') {
+        sourceFrames = priestSpiderBiteFrames;
+        frameIndex = 0;
+      } else if (priest.spiderAction === 'web' && priestSpiderWebFrames.length) {
+        sourceFrames = priestSpiderWebFrames;
+        frameIndex = Math.min(sourceFrames.length - 1, Math.floor(priest.spiderActionTimer / 0.06875));
+      } else if (['bite_windup', 'leap', 'devour'].includes(priest.spiderAction) && priestSpiderBiteFrames.length) {
+        sourceFrames = priestSpiderBiteFrames;
+        if (priest.spiderAction === 'bite_windup') {
+          // Quadros da folha: boca fechada (0), abrindo (1), escancarada (2).
+          // A mordida só começa depois do pouso e da boca abrir por completo.
+          const mouthOpenOrder = [0, 0, 1, 2, 2];
+          frameIndex = mouthOpenOrder[Math.min(mouthOpenOrder.length - 1, Math.floor(priest.spiderActionTimer / 0.14))];
+        } else if (priest.spiderAction === 'leap') {
+          frameIndex = walkOrder[Math.floor(priest.spiderActionTimer * 8) % walkOrder.length];
+        } else {
+          const devourOrder = [2, 5, 6, 5];
+          frameIndex = devourOrder[Math.floor(priest.spiderActionTimer / 0.18) % devourOrder.length];
+        }
+      } else if (priest.spiderAction === 'recover') {
+        sourceFrames = priestSpiderBiteFrames;
+        frameIndex = [6, 5, 4, 7][Math.min(3, Math.floor(priest.spiderActionTimer / 0.16))];
+      } else {
+        frameIndex = walkOrder[Math.floor(priest.spiderFrameTimer * 8) % walkOrder.length];
+      }
+      frames = sourceFrames;
+    }
+    if (!frames.length) return;
+    const image = frames[Math.max(0, Math.min(frames.length - 1, frameIndex))];
+    if (!image) return;
 
     const normalHeight = 58;
     const giantHeight = 215;
+    // A forma aranha fica bem menor que a forma gigante do padre. O corpo
+    // continua largo por causa das patas, mas os pés assentam no mesmo chão.
+    const spiderHeight = 128;
     let height = normalHeight;
-    if (priest.giant) {
+    if (spiderPhase) {
+      const growth = priest.phase === 'spider_transform' ? smoothStep((transformProgress - 0.05) / 0.95) : 1;
+      height = priest.phase === 'spider_transform' ? 34 + (spiderHeight - 34) * growth : spiderHeight;
+    } else if (priest.giant) {
       const ease = 1 - Math.pow(1 - Math.max(0, Math.min(1, priest.scaleProgress ?? 1)), 3);
       height = normalHeight + (giantHeight - normalHeight) * ease;
     }
     const width = image.width * height / image.height;
-    const shakeX = priest.phase === 'transform' ? Math.sin(tick * 36) * 3 : 0;
+    const shakeX = priest.phase === 'transform' || priest.phase === 'spider_transform' ? Math.sin(tick * 36) * 3 : 0;
     const screenX = Math.round(priest.x - world.cameraX + shakeX);
+    const floorY = K8.CONFIG.GROUND_Y;
+    const bodyY = Math.min(floorY, priest.y ?? floorY);
 
     ctx.save();
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(screenX, K8.CONFIG.GROUND_Y + 2, Math.max(12, width * 0.24), priest.giant ? 6 : 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(screenX, floorY + 2, Math.max(12, width * 0.24), priest.giant ? 6 : 3, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (priest.phase === 'speech2' || priest.phase === 'transform' || (priest.giant && priest.action === 'roar')) {
+    if (spiderPhase) {
+      const pulse = 0.12 + (Math.sin(tick * 14) + 1) * 0.09;
+      const radius = priest.phase === 'spider_death' ? 170 : 112;
+      const glowColor = priest.phase === 'spider_death' ? '101, 255, 63' : '124, 58, 237';
+      const glow = ctx.createRadialGradient(screenX, bodyY - height * 0.43, 5, screenX, bodyY - height * 0.43, radius);
+      glow.addColorStop(0, `rgba(${glowColor}, ${pulse})`);
+      glow.addColorStop(1, `rgba(${glowColor}, 0)`);
+      ctx.fillStyle = glow;
+      ctx.fillRect(screenX - radius, bodyY - height - 20, radius * 2, height + 35);
+    } else if (priest.phase === 'speech2' || priest.phase === 'transform' || (priest.giant && priest.action === 'roar')) {
       const pulse = 0.16 + (Math.sin(tick * 12) + 1) * 0.08;
       const radius = priest.giant ? 135 : 52;
       const glow = ctx.createRadialGradient(screenX, K8.CONFIG.GROUND_Y - height * 0.45, 6, screenX, K8.CONFIG.GROUND_Y - height * 0.45, radius);
@@ -336,7 +446,14 @@ K8.Scenarios.BalloonForestRender = (function () {
     let lean = 0;
     let scaleX = 1;
     let scaleY = 1;
-    if (priest.phase === 'speech2' && !priest.giant) {
+    if (spiderPhase && priest.phase === 'spider' && priest.spiderAction === 'crawl') {
+      const stride = Math.sin(tick * 12);
+      bobY = -Math.abs(stride) * 4;
+      lean = (priest.dir || 1) * (0.035 + Math.cos(tick * 12) * 0.018);
+    } else if (spiderPhase && priest.phase === 'spider' && priest.spiderAction === 'leap') {
+      bobY = 0;
+      lean = (priest.dir || 1) * 0.06;
+    } else if (priest.phase === 'speech2' && !priest.giant) {
       bobY = -4 - Math.sin(tick * 5) * 2.5;
     } else if (priest.giant && priest.action === 'chase') {
       const stride = Math.sin(tick * 11);
@@ -361,9 +478,30 @@ K8.Scenarios.BalloonForestRender = (function () {
 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.translate(screenX, K8.CONFIG.GROUND_Y + bobY);
+    if (priest.phase === 'spider_transform' && priestGiantFrames.length) {
+      // Crossfade a forma humana para a silhueta aranha durante a mutação.
+      // As folhas enviadas não têm quadros intermediários humano/aranha, então
+      // o cruzamento das duas imagens mantém a troca visível e contínua.
+      const human = priestGiantFrames[Math.max(0, Math.min(priestGiantFrames.length - 1, priest.spiderHumanFrame ?? 4))];
+      const humanFade = 1 - smoothStep(transformProgress / 0.72);
+      const humanShrink = smoothStep(transformProgress / 0.9);
+      const humanHeight = 215 - (215 - 82) * humanShrink;
+      const humanWidth = human.width * humanHeight / human.height;
+      ctx.save();
+      ctx.globalAlpha *= humanFade;
+      ctx.translate(screenX, floorY);
+      ctx.rotate(Math.sin(transformProgress * Math.PI * 6) * 0.045);
+      ctx.scale(priest.dir < 0 ? -1 : 1, 1);
+      ctx.drawImage(human, -humanWidth / 2, -humanHeight, humanWidth, humanHeight);
+      ctx.restore();
+      ctx.globalAlpha *= smoothStep(transformProgress / 0.32);
+    }
+    ctx.translate(screenX, bodyY + bobY);
     if (lean) ctx.rotate(lean);
-    ctx.scale((priest.dir < 0 ? -1 : 1) * scaleX, scaleY);
+    // Todas as folhas da forma aranha estão desenhadas viradas para a esquerda.
+    const facesLeftInSource = spiderPhase;
+    const facing = facesLeftInSource ? (priest.dir < 0 ? 1 : -1) : (priest.dir < 0 ? -1 : 1);
+    ctx.scale(facing * scaleX, scaleY);
     ctx.drawImage(image, -width / 2, -height, width, height);
     ctx.restore();
 

@@ -42,6 +42,8 @@ K8.PennywiseBoss = function (x) {
   this.leapVy = 0;
   this.leapVx = 0;
   this.marioTriggered = false;
+  this.companions = [];
+  this.targetVictim = null;
   this.speechWait = false;
   this.speechTimeout = 0;
   this.pendingFirstChase = false;
@@ -103,7 +105,7 @@ K8.PennywiseBoss.prototype.takeDamage = function (amount, world) {
       world.spawnParticles(this.x, this.y - 6, '#ef4444', 28, 130);
       world.addText(this.x, this.y - 48, 'HORA DO PESADELO!', '#ef4444');
     }
-    if (!world?.bossArena) K8.Game?.startPennywiseDream?.();
+    K8.Game?.startPennywiseDream?.();
   }
   return true;
 };
@@ -126,6 +128,13 @@ K8.PennywiseBoss.prototype.startDevour = function (player, world) {
 };
 
 K8.PennywiseBoss.prototype.update = function (dt, world, player) {
+  const mainPlayer = player;
+  const livingTargets = [player, ...(this.companions || [])]
+    .filter((member) => member && member.hp > 0 && !member.eaten);
+  const lockedTarget = this.targetVictim && livingTargets.includes(this.targetVictim) &&
+    (this.grabState !== 'none' || this.biteAnimTimer > 0 || this.giantTimer > 0 || this.leapTimer > 0 || this.actionTimer > 0);
+  player = lockedTarget ? this.targetVictim :
+    (livingTargets.sort((a, b) => Math.abs(a.x - this.x) - Math.abs(b.x - this.x))[0] || player);
   if (this.devourTimer > 0) {
     this.devourTimer = Math.max(0, this.devourTimer - dt);
     this.walking = false;
@@ -145,6 +154,7 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
         this.pendingBiteVoice = false;
         this.speakAndWait('bite', 4.8);
       }
+      this.targetVictim = null;
     }
     return;
   }
@@ -198,6 +208,7 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
       world.shake = 0.45;
       world.spawnParticles(this.x, this.y - 4, '#ef4444', 14, 90);
       if (Math.abs(player.x - this.x) < 46 && player.hp > 0 && !player.grabbedByBoss) {
+        this.targetVictim = player;
         this.grabState = 'pulling';
         this.grabTimer = 3.2;
         this.armReach = Math.abs(player.x - this.x);
@@ -232,6 +243,7 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
       world.spawnParticles(this.x, this.y - 2, '#7f1d1d', 3, 45);
     }
     if (dist < 28 && player.hp > 0) {
+      this.targetVictim = player;
       this.giantTimer = 0;
       this.giantScale = 1;
       K8.Audio?.stopPennywiseChase?.();
@@ -242,6 +254,7 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
       const dmg = 30;
       player.biteCount = (player.biteCount || 0) + 1;
       player.hp = player.biteCount >= 2 ? 0 : Math.max(0, player.hp - dmg);
+      if (player.hp <= 0 && player !== mainPlayer) player.defeatAt = 0;
       player.invuln = 1.0;
       player.mounted = false;
       player.halved = true;
@@ -278,6 +291,7 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
     this.armReach += 420 * dt;
     if (this.armReach >= Math.min(230, dist + 10)) {
       if (dist <= 230 && player.hp > 0) {
+        this.targetVictim = player;
         this.grabState = 'pulling';
         this.grabTimer = 3.4;
         player.grabbedByBoss = true;
@@ -331,6 +345,7 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
       const biteDmg = 34;
       player.biteCount = (player.biteCount || 0) + 1;
       player.hp = player.biteCount >= 2 ? 0 : Math.max(0, player.hp - biteDmg);
+      if (player.hp <= 0 && player !== mainPlayer) player.defeatAt = 0;
       player.invuln = 1.0;
       player.mounted = false;
       player.halved = true;
@@ -364,13 +379,17 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
     this.actionTimer = Math.max(0, this.actionTimer - dt * slow);
     if (this.action === 'dash' && dist < 30 && player.invuln <= 0) {
       player.hp = Math.max(0, player.hp - 18);
+      if (player.hp <= 0 && player !== mainPlayer) player.defeatAt = 0;
       player.invuln = 0.65;
+      if (player !== mainPlayer) player.partyHitCooldown = 0.65;
       K8.Audio.play('pennywiseBite');
       world.spawnParticles(player.x, player.y - 12, '#ef4444', 12, 80);
       world.addText(player.x, player.y - 26, '-18', '#ef4444');
     } else if (this.action === 'deadlights' && dist < 105 && Math.random() < dt * 2.2 && player.invuln <= 0) {
       player.hp = Math.max(0, player.hp - 10);
+      if (player.hp <= 0 && player !== mainPlayer) player.defeatAt = 0;
       player.invuln = 0.5;
+      if (player !== mainPlayer) player.partyHitCooldown = 0.5;
       world.addText(player.x, player.y - 26, '-10 LUZES DA MORTE', '#f87171');
     }
     if (this.actionTimer === 0) this.action = null;
@@ -409,6 +428,7 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
     }
 
     if (skill === 'leapGrab' && !player.grabbedByBoss) {
+      this.targetVictim = player;
       this.dir = dx >= 0 ? 1 : -1;
       const flight = this.enraged ? 0.52 : 0.65;
       this.leapTimer = flight;
@@ -422,8 +442,10 @@ K8.PennywiseBoss.prototype.update = function (dt, world, player) {
         world.addText(this.x, this.y - 46, 'TE PEGUEI!', '#ef4444');
       }
     } else if (skill === 'giantChase' && !player.grabbedByBoss) {
+      this.targetVictim = player;
       this.startGiantChase(world, speakNow);
     } else if (skill === 'grab' && !player.grabbedByBoss && dist > 35 && dist < 225) {
+      this.targetVictim = player;
       this.grabState = 'extend';
       this.armReach = 12;
       this.action = 'grab';

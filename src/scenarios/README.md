@@ -23,7 +23,8 @@ cenário. O núcleo (`core/main.js`) chama os hooks disponíveis:
   personagem. Sem este hook, o núcleo desenha o fundo, estruturas, objetos,
   entidades e efeitos compartilhados. Cenários que assumem a composição própria
   também deixam de receber os reflexos compartilhados.
-- `getInteractionPrompt(context)`: substitui as interações comuns.
+- `getInteractionPrompt(context)`: substitui as interações comuns; recebe também
+  `openEquipment()` para abrir a tela compartilhada de escolha de classe.
 - `getPlatformFloor(context)`: informa o topo de plataformas próprias do cenário
   para colisão e aterrissagem.
 - `afterPlayerUpdate(context)`: roda mecânicas depois do movimento do herói e
