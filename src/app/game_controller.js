@@ -955,6 +955,15 @@ K8.Game = (function () {
     return true;
   }
 
+  function updateFloatingTexts(dt) {
+    for (let i = world.floatingTexts.length - 1; i >= 0; i--) {
+      const floatingText = world.floatingTexts[i];
+      floatingText.life -= dt;
+      floatingText.y -= 18 * dt;
+      if (floatingText.life <= 0) world.floatingTexts.splice(i, 1);
+    }
+  }
+
   function updatePlay(dt) {
     if (dizzyWarpTimer > 0) {
       dizzyWarpTimer = Math.max(0, dizzyWarpTimer - dt);
@@ -981,6 +990,7 @@ K8.Game = (function () {
         dt, world, player, input, width: W,
         audio: K8.Audio, dialogues: K8.Dialogues, showBanner, emitEvent, openEquipment: openEquipmentMenu,
       });
+      updateFloatingTexts(dt);
       handlePlayerDefeat();
       return;
     }
@@ -1385,12 +1395,7 @@ K8.Game = (function () {
 
     updateParticles(dt);
 
-    for (let i = world.floatingTexts.length - 1; i >= 0; i--) {
-      const ft = world.floatingTexts[i];
-      ft.life -= dt;
-      ft.y -= 18 * dt;
-      if (ft.life <= 0) world.floatingTexts.splice(i, 1);
-    }
+    updateFloatingTexts(dt);
 
     handlePlayerDefeat();
   }
