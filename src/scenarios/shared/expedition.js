@@ -12,6 +12,12 @@
     if (obstacleArt) obstacleArt.src = config.obstacles;
     const structureArt = config.structures ? new Image() : null;
     if (structureArt) structureArt.src = config.structures.source;
+    const climbArt = config.climbScenery ? new Image() : null;
+    if (climbArt) climbArt.src = config.climbScenery.source;
+    const branchArt = config.climbScenery?.branch ? new Image() : null;
+    if (branchArt) branchArt.src = config.climbScenery.branch;
+    const ledgeArt = config.climbScenery?.ledges ? new Image() : null;
+    if (ledgeArt) ledgeArt.src = config.climbScenery.ledges;
 
     function drawStructure(ctx, name, x, y, width, anchor = 1, renderHeight) {
       const rect = config.structures?.[name];
@@ -101,6 +107,19 @@
       return floor;
     }
 
+    function constrainEnemyX({ previousX, nextX }) {
+      let closestX = nextX;
+      for (const { left, right } of config.gaps) {
+        // Keep a little space between the enemy's feet and the bank edge.
+        if (nextX > previousX && previousX <= left && closestX > left - 3) {
+          closestX = Math.max(previousX, left - 3);
+        } else if (nextX < previousX && previousX >= right && closestX < right + 3) {
+          closestX = Math.min(previousX, right + 3);
+        }
+      }
+      return closestX;
+    }
+
     function getInteractionPrompt({ world, player, showBanner, audio }) {
       const route = world.road;
       if (!route) return null;
@@ -121,9 +140,13 @@
                 return;
               }
               gate.progress++;
-              gate.openTime = 0.7;
+              gate.openTime = config.walkThroughGates ? 0 : 0.7;
               audio?.play('build');
-              showBanner(gate.progress === gate.levers.length ? gate.openBanner : 'MECANISMO ATIVADO · ACIONE O PRÓXIMO', 3.5);
+              if (gate.progress < gate.levers.length) {
+                showBanner('MECANISMO ATIVADO · ACIONE O PRÓXIMO', 3.5);
+              } else if (!config.walkThroughGates) {
+                showBanner(gate.openBanner, 3.5);
+              }
               world.spawnParticles(lever.x, ground - lever.height - 8, config.accent, 8, 55);
             },
           };
@@ -161,15 +184,24 @@
 
       // Ordered mechanisms open the road and prevent bypassing the challenge.
       for (const gate of route.gates) {
-        if (gate.progress >= gate.levers.length) {
+        const raising = gate.progress >= gate.levers.length;
+        if (raising) {
+          const wasOpen = gate.openTime === 1;
           gate.openTime = Math.min(1, gate.openTime + dt / 0.7);
-          continue;
+          if (!config.walkThroughGates || gate.openTime === 1) {
+            if (config.walkThroughGates && !wasOpen) showBanner(gate.openBanner, 3.5);
+            continue;
+          }
         }
         const half = gate.width / 2;
-        if (player.x >= gate.x - half - 9 && player.x <= gate.x + half + 9) {
+        const left = gate.x - half - 9;
+        const right = gate.x + half + 9;
+        const crossesGate = config.walkThroughGates &&
+          ((previousX < left && player.x > right) || (previousX > right && player.x < left));
+        if (crossesGate || (player.x >= left && player.x <= right)) {
           player.x = previousX <= gate.x ? gate.x - half - 10 : gate.x + half + 10;
           player.vx = 0;
-          if (!gate.hinted) {
+          if (!raising && !gate.hinted) {
             gate.hinted = true;
             showBanner(gate.hint, 5);
           }
@@ -392,6 +424,22 @@
       }
     }
 
+    function drawClimbScenery(ctx, camera, ground) {
+      if (!climbArt?.naturalWidth) return;
+      const { tree, ridge } = config.climbScenery;
+      const draw = (piece, x, width, height) => {
+        if (x + width < 0 || x > K8.CONFIG.WIDTH) return;
+        ctx.drawImage(climbArt, ...piece.rect, Math.round(x), ground + 1 - height, width, height);
+      };
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      draw(tree, tree.x - camera - tree.width * tree.anchor, tree.width, tree.height);
+      ctx.globalAlpha = 0.85;
+      draw(ridge, ridge.x - camera - 161, 147, 79);
+      draw(ridge, ridge.x - camera - 58, ridge.width, ridge.height);
+      ctx.restore();
+    }
+
     function drawBackground({ ctx, world, player, tick }) {
       drawBackdrop(ctx, world, tick);
       if (config.riverCrossings) {
@@ -411,6 +459,7 @@
       } else {
         world.renderStructures(ctx, tick);
       }
+      drawClimbScenery(ctx, world.cameraX, K8.CONFIG.GROUND_Y);
       world.renderEntitiesAndEffects(ctx, tick);
     }
 
@@ -562,18 +611,57 @@
       }
     }
 
+    function texturedGateBounds(sx, ground) {
+      const [, , , height] = config.structures.gate;
+      const [doorX, , doorWidth] = config.structures.gateDoor;
+      const scale = config.walkThroughGates ? 0.41 : 0.37;
+      return {
+        scale,
+        x: Math.round(sx - (doorX + doorWidth / 2) * scale),
+        y: Math.round(ground - height * scale),
+      };
+    }
+
+    function drawGateOverlap({ ctx, world, player }) {
+      if (!config.walkThroughGates || !structureArt?.naturalWidth || !world.road) return;
+      const [ax, ay, , ah] = config.structures.gate;
+      const [postWidth, postTop] = config.structures.gateDoor;
+      for (const gate of world.road.gates) {
+        if (gate.openTime < 1 || Math.abs(player.x - gate.x) > 45) continue;
+        const { x, y, scale } = texturedGateBounds(Math.round(gate.x - world.cameraX), K8.CONFIG.GROUND_Y);
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(structureArt, ax, ay + postTop, postWidth, ah - postTop,
+          x, y + postTop * scale, postWidth * scale, (ah - postTop) * scale);
+        ctx.restore();
+      }
+    }
+
     function drawTexturedGate(ctx, sx, ground, progress) {
       const [ax, ay, aw, ah] = config.structures.gate;
       const [dx, dy, dw, dh] = config.structures.gateDoor;
-      const scale = 0.37;
-      const x = Math.round(sx - (dx + dw / 2) * scale);
-      const y = Math.round(ground - ah * scale);
+      const { x, y, scale } = texturedGateBounds(sx, ground);
       const strip = (u, v, w, h) => ctx.drawImage(structureArt, ax + u, ay + v, w, h,
         x + u * scale, y + v * scale, w * scale, h * scale);
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       if (progress <= 0) {
         strip(0, 0, aw, ah);
+      } else if (config.walkThroughGates) {
+        // Draw the moving leaf behind the frame, recessed above the opening.
+        const eased = progress * progress * (3 - 2 * progress);
+        const lift = Math.round((dh - 10) * eased);
+        const beamBottom = 77;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + dx * scale, y + beamBottom * scale, dw * scale, (ah - beamBottom) * scale);
+        ctx.clip();
+        ctx.drawImage(structureArt, ax + dx, ay + dy, dw, dh,
+          x + dx * scale, y + (dy - lift) * scale, dw * scale, dh * scale);
+        ctx.restore();
+        strip(0, 0, aw, dy);
+        strip(0, dy, dx, ah - dy);
+        strip(dx + dw, dy, aw - dx - dw, ah - dy);
       } else {
         strip(0, 0, aw, dy);
         strip(0, dy, dx, ah - dy);
@@ -619,7 +707,9 @@
         ctx.fillStyle = '#fff0c7';
         ctx.font = 'bold 7px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(open ? 'ABERTO' : `E · ${Math.min(gate.progress + 1, gate.levers.length)}/${gate.levers.length}`, sx, ground - artH - 8);
+        const label = open && config.walkThroughGates && gate.openTime < 1 ? 'ABRINDO' : open
+          ? 'ABERTO' : `E · ${Math.min(gate.progress + 1, gate.levers.length)}/${gate.levers.length}`;
+        ctx.fillText(label, sx, ground - artH - 8);
         return;
       }
       const postW = 10;
@@ -772,8 +862,8 @@
       ctx.restore();
     }
 
-    function drawRiverPlatform(ctx, x, y, width, type, waterY, tick) {
-      const name = type === 'floating' ? 'floating' : 'stone';
+    function drawRiverPlatform(ctx, x, y, width, type, waterY, tick, fragile) {
+      const name = type === 'floating' ? 'floating' : fragile ? 'cracked' : 'stone';
       const [sx, sy, sw, sh] = config.structures[name];
       const artWidth = width + 2;
       const top = y - 2;
@@ -793,6 +883,64 @@
       ctx.fillRect(x - 3 + ripple, bottom - 1, 7, 1);
       ctx.fillRect(x + width - 6 - ripple, bottom, 8, 1);
       ctx.restore();
+    }
+
+    function drawClimbBranch(ctx, platform, x, y, width, ground, camera) {
+      if (!branchArt?.naturalWidth) return false;
+      const root = Math.round(platform.rootX - camera);
+      const direction = root > x + width / 2 ? -1 : 1;
+      const origin = direction === 1 ? x : x + width;
+      const connector = Math.max(0, (origin - root) * direction);
+      const sourceWidth = branchArt.naturalWidth;
+      const sourceHeight = branchArt.naturalHeight;
+      const shoulder = Math.round(sourceWidth * 0.30);
+      const height = 14;
+      const surfaceOffset = 4;
+      const rise = Math.min(ground - y - 7, 12 + Math.round(connector * 0.05));
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(origin, y);
+      ctx.scale(direction, 1);
+      if (connector > 0) {
+        for (let offset = 0; offset < connector; offset += 2) {
+          const span = Math.min(2, connector - offset);
+          const ratio = offset / connector;
+          const sx = Math.floor(ratio * shoulder);
+          const sw = Math.max(1, Math.ceil((offset + span) * shoulder / connector) - sx);
+          const drop = Math.round(rise * (1 - ratio) ** 2);
+          ctx.drawImage(branchArt, sx, 0, sw, sourceHeight,
+            offset - connector, drop - surfaceOffset, span, height);
+        }
+      }
+      ctx.drawImage(branchArt, shoulder, 0, sourceWidth - shoulder, sourceHeight,
+        0, -surfaceOffset, width, height);
+      ctx.restore();
+      return true;
+    }
+
+    function drawClimbPlatform(ctx, platform, x, y, width, ground, camera) {
+      if (!config.climbScenery) return false;
+      if (platform.type === 'branch') return drawClimbBranch(ctx, platform, x, y, width, ground, camera);
+      const height = ground - y + 1;
+      if (height <= 0) return false;
+      if (platform.type === 'reed') {
+        return drawStructure(ctx, 'reed', x + width / 2, y, width, 0.1, Math.round(height / 0.9));
+      }
+      if (!['ridge', 'stone'].includes(platform.type)) return false;
+      if (!ledgeArt?.naturalWidth) {
+        return drawStructure(ctx, platform.collapse ? 'cracked' : 'stone',
+          x + width / 2, y, width + 4, 0, height);
+      }
+      const cellWidth = ledgeArt.naturalWidth / 3;
+      const variant = Math.floor(platform.left / 14) % 3;
+      const spriteHeight = Math.round(height / 0.88);
+      const landingOffset = spriteHeight - height;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(ledgeArt, variant * cellWidth, 0, cellWidth, ledgeArt.naturalHeight,
+        x - 4, y - landingOffset, width + 8, spriteHeight);
+      ctx.restore();
+      return true;
     }
 
     function drawForeground({ ctx, world, tick }) {
@@ -935,7 +1083,19 @@
         const center = bounds.left + width / 2;
         const river = config.riverCrossings && config.gaps.find(gap => gap.left < center && center < gap.right);
         if (river && structureArt?.naturalWidth && (platform.type === 'floating' || platform.type === 'stone')) {
-          drawRiverPlatform(ctx, left, y, width, platform.type, crossingWaterY(ground, river, tick), tick);
+          const collapse = road.collapseTimers.get(index);
+          const shaking = collapse !== undefined && collapse < 0.45;
+          const lip = left + (shaking ? Math.round(Math.sin(tick * 36)) : 0);
+          drawRiverPlatform(ctx, lip, y, width, platform.type,
+            crossingWaterY(ground, river, tick), tick, Boolean(platform.collapse));
+          continue;
+        }
+        if (drawClimbPlatform(ctx, platform, left, y, width, ground, world.cameraX)) {
+          const collapse = road.collapseTimers.get(index);
+          if (collapse !== undefined && collapse < 0.28 && Math.floor(tick * 14) % 2 === 0) {
+            ctx.fillStyle = 'rgba(255,213,110,0.65)';
+            ctx.fillRect(left + 4, y, width - 8, 1);
+          }
           continue;
         }
         drawPlatform(ctx, left, y, width, platform.type || 'default', road.collapseTimers.get(index), tick);
@@ -1172,10 +1332,13 @@
       nextRegion: config.nextRegion,
       enter,
       getPlatformFloor,
+      constrainEnemyX: config.riverCrossings ? constrainEnemyX : undefined,
+      enemyMeleeVerticalReach: config.riverCrossings ? 18 : undefined,
       getInteractionPrompt,
       afterPlayerUpdate: update,
       renderWorld: drawBackground,
       renderForeground: drawForeground,
+      renderAfterPlayer: config.walkThroughGates ? drawGateOverlap : undefined,
       retryEntry: ({ world }) => world.road?.checkpointIndex ?? -1,
       isComplete: ({ world }) => Boolean(world.road?.complete),
     };

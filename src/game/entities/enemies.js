@@ -32,6 +32,15 @@ K8.Enemy = function (kind, x, side, dayScale, guardian) {
   this.walking = false;
 };
 
+function moveEnemy(enemy, world, distance) {
+  const previousX = enemy.x;
+  const nextX = previousX + distance;
+  enemy.x = enemy.routeEnemy
+    ? (world.scenario?.constrainEnemyX?.({ previousX, nextX }) ?? nextX)
+    : nextX;
+  return enemy.x !== previousX;
+}
+
 K8.Enemy.prototype.update = function (dt, world, player) {
   this.walking = false;
   if (this.atkCd > 0) this.atkCd -= dt;
@@ -39,8 +48,8 @@ K8.Enemy.prototype.update = function (dt, world, player) {
   if (this.hitBySwing > 0) this.hitBySwing = Math.max(0, this.hitBySwing - dt);
 
   // Friccao de knockback
-  this.x += this.vx * dt;
-  this.vx *= Math.pow(0.05, dt);
+  if (moveEnemy(this, world, this.vx * dt)) this.vx *= Math.pow(0.05, dt);
+  else this.vx = 0;
 
   // De dia, invasores noturnos fogem de volta para o portal (guardioes do portal ficam!)
   if (!world.isNight && !this.guardian) {
@@ -79,7 +88,9 @@ K8.Enemy.prototype.update = function (dt, world, player) {
   }
 
   // Verifica jogador por perto
-  if (Math.abs(player.x - this.x) < 16) {
+  const verticalReach = this.routeEnemy ? world.scenario?.enemyMeleeVerticalReach : undefined;
+  const playerWithinReach = verticalReach === undefined || Math.abs(player.y - this.y) <= verticalReach;
+  if (playerWithinReach && Math.abs(player.x - this.x) < 16) {
     if (this.atkCd <= 0) {
       this.atkCd = 0.9;
       if (player.shieldTimer > 0) {
@@ -125,8 +136,7 @@ K8.Enemy.prototype.update = function (dt, world, player) {
   }
 
   // Avanca em direcao ao reino
-  this.x += toCenter * this.speed * slow * dt;
-  this.walking = true;
+  this.walking = moveEnemy(this, world, toCenter * this.speed * slow * dt);
 };
 
 // ============================================================
