@@ -44,5 +44,11 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        main: path.resolve('index.html'),
+        spriteViewer: path.resolve('sprite-viewer.html'),
+      },
+    },
   },
 });

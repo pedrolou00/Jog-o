@@ -10,6 +10,20 @@
     backdrop.src = config.backdrop;
     const obstacleArt = config.obstacles ? new Image() : null;
     if (obstacleArt) obstacleArt.src = config.obstacles;
+    const structureArt = config.structures ? new Image() : null;
+    if (structureArt) structureArt.src = config.structures.source;
+
+    function drawStructure(ctx, name, x, y, width, anchor = 1, renderHeight) {
+      const rect = config.structures?.[name];
+      if (!structureArt?.naturalWidth || !rect) return false;
+      const height = renderHeight ?? Math.round(width * rect[3] / rect[2]);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(structureArt, ...rect, Math.round(x - width / 2),
+        Math.round(y - height * anchor), width, height);
+      ctx.restore();
+      return true;
+    }
 
     function enter({ world, player, showBanner, viewWidth, entry }) {
       const checkpointIndex = Number.isInteger(entry) && entry >= 0 && entry < config.checkpoints.length ? entry : -1;
@@ -282,6 +296,31 @@
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(backdrop, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, W, H);
+      for (const [index, vine] of (config.backdropVines || []).entries()) {
+        const [vx, vy, vw, vh] = vine;
+        if (vx + vw < sourceX || vx > sourceX + sourceWidth ||
+            vy + vh < sourceY || vy > sourceY + sourceHeight) continue;
+        const scaleX = W / sourceWidth, scaleY = H / sourceHeight;
+        const x = (vx - sourceX) * scaleX, y = (vy - sourceY) * scaleY;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, Math.max(0, y), vw * scaleX, Math.min(y + vh * scaleY, H) - Math.max(0, y));
+        ctx.clip();
+        for (let row = 0; row < vh; row += 6) {
+          const depth = row / vh;
+          const shift = Math.sin(tick * 1.55 + index * 1.7 - depth * 2)
+            * depth * depth * Math.min(1, (1 - depth) * 9) * 5;
+          const stripHeight = Math.min(6, vh - row);
+          const middle = Math.round(vw / 2);
+          const bend = (middle + shift) * scaleX;
+          const stripY = Math.round(y + row * scaleY);
+          const drawHeight = Math.round(y + (row + stripHeight) * scaleY) - stripY;
+          ctx.drawImage(backdrop, vx, vy + row, middle, stripHeight, x, stripY, bend, drawHeight);
+          ctx.drawImage(backdrop, vx + middle, vy + row, vw - middle, stripHeight,
+            x + bend, stripY, vw * scaleX - bend, drawHeight);
+        }
+        ctx.restore();
+      }
       const reflectionHeight = canvasHeight - H;
       if (config.waterReflection) {
         const reflectionSourceHeight = Math.min(backdrop.naturalHeight,
@@ -355,12 +394,105 @@
 
     function drawBackground({ ctx, world, player, tick }) {
       drawBackdrop(ctx, world, tick);
-      world.renderStructures(ctx, tick);
+      if (config.riverCrossings) {
+        // Leave the animated water layer visible through the gaps in the terrain.
+        ctx.save();
+        ctx.beginPath();
+        let left = 0;
+        for (const gap of config.gaps) {
+          const edge = Math.min(K8.CONFIG.WIDTH, Math.round(gap.left - world.cameraX));
+          if (edge > left) ctx.rect(left, -32, edge - left, K8.CONFIG.HEIGHT + 64);
+          left = Math.max(left, Math.round(gap.right - world.cameraX));
+        }
+        if (left < K8.CONFIG.WIDTH) ctx.rect(left, -32, K8.CONFIG.WIDTH - left, K8.CONFIG.HEIGHT + 64);
+        ctx.clip();
+        world.renderStructures(ctx, tick);
+        ctx.restore();
+      } else {
+        world.renderStructures(ctx, tick);
+      }
       world.renderEntitiesAndEffects(ctx, tick);
+    }
+
+    function drawSwampMoss(ctx, x, y, seed, scale = 1) {
+      if (!config.swampStructureTexture) return;
+      const shade = ['#526b43', '#71824d', '#89945a'][Math.abs(seed) % 3];
+      ctx.fillStyle = '#344a38';
+      ctx.fillRect(x, y + scale, 4 * scale, scale);
+      ctx.fillStyle = shade;
+      ctx.fillRect(x + scale, y, 2 * scale, scale);
+      ctx.fillRect(x + 2 * scale, y + scale, scale, scale);
+    }
+
+    function drawSwampPlatformWear(ctx, x, y, width, type, height) {
+      if (!config.swampStructureTexture) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x - 3, y - height + 1, width + 6, height + 10);
+      ctx.clip();
+      if (['floating', 'reed', 'roof', 'plank', 'branch', 'timber'].includes(type)) {
+        ctx.fillStyle = 'rgba(48,37,29,0.56)';
+        for (let px = x + 7; px < x + width - 4; px += 13) {
+          ctx.fillRect(px, y - height + 2, 1, Math.max(3, height - 3));
+          ctx.fillStyle = 'rgba(217,177,111,0.42)';
+          ctx.fillRect(px + 2, y - height + 3, 1, Math.max(2, height - 6));
+          ctx.fillStyle = 'rgba(48,37,29,0.56)';
+        }
+        for (let px = x + 5; px < x + width - 5; px += 23) {
+          ctx.fillStyle = '#3c332b';
+          ctx.fillRect(px, y - height + 3, 2, 2);
+          ctx.fillStyle = '#c7a46c';
+          ctx.fillRect(px, y - height + 3, 1, 1);
+        }
+        for (let index = 0, px = x + 12; px < x + width - 10; px += 31, index++) {
+          drawSwampMoss(ctx, px, y - 1, index + width, 1);
+          if (index % 2 === 0) {
+            ctx.fillStyle = '#526b43';
+            ctx.fillRect(px + 1, y + 2, 2, 3);
+            ctx.fillRect(px + 4, y + 1, 2, 4);
+          }
+        }
+      } else {
+        for (let index = 0, px = x + 6; px < x + width - 5; px += 19, index++) {
+          const offset = index % 2 ? 3 : 0;
+          ctx.fillStyle = 'rgba(39,39,39,0.72)';
+          ctx.fillRect(px + offset, y - height + 4, 1, 4);
+          ctx.fillRect(px + offset, y - height + 7, 4, 1);
+          ctx.fillStyle = 'rgba(210,196,163,0.48)';
+          ctx.fillRect(px + offset + 1, y - height + 5, 1, 2);
+        }
+        for (let index = 0, px = x + 4; px < x + width - 4; px += 27, index++) {
+          drawSwampMoss(ctx, px, y - height + 1, index, 1);
+          if (index % 2 === 0) drawSwampMoss(ctx, px + 8, y - height + 2, index + 1, 1);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawSwampGateWear(ctx, sx, ground, half, height) {
+      if (!config.swampStructureTexture) return;
+      drawSwampMoss(ctx, sx - half - 8, ground - 8, 0, 2);
+      drawSwampMoss(ctx, sx + half + 2, ground - 7, 1, 2);
+      ctx.fillStyle = '#354039';
+      ctx.fillRect(sx - half - 4, ground - height + 23, 2, 1);
+      ctx.fillRect(sx + half + 2, ground - height + 34, 2, 1);
+      ctx.fillStyle = '#a58e63';
+      ctx.fillRect(sx - half - 3, ground - height + 23, 1, 1);
+      ctx.fillRect(sx + half + 3, ground - height + 34, 1, 1);
     }
 
     function drawPlatform(ctx, x, y, width, type, timer, tick) {
       const palette = config.materials[type] || config.materials.default;
+      const sprite = type === 'stone' && timer !== undefined ? 'cracked' : type;
+      const shakeX = timer !== undefined && timer < 0.45 ? Math.round(Math.sin(tick * 36)) : 0;
+      if (['floating', 'reed', 'stone'].includes(type) &&
+          drawStructure(ctx, sprite, x + width / 2 + shakeX, y, width + 4, 0.13)) {
+        if (timer !== undefined && timer < 0.28 && Math.floor(tick * 14) % 2 === 0) {
+          ctx.fillStyle = 'rgba(255,213,110,0.7)';
+          ctx.fillRect(x + 4, y, width - 8, 1);
+        }
+        return;
+      }
       if (obstacleArt?.naturalWidth && config.swampSprites && ['floating', 'stone'].includes(type)) {
         const variants = type === 'floating'
           ? [[126, 738, 190, 132], [278, 662, 260, 176], [538, 733, 182, 133]]
@@ -370,6 +502,7 @@
         const bounce = type === 'floating' ? Math.sin(tick * 2 + (x + width / 2) * 0.08) * 1.5 : 0;
         ctx.drawImage(obstacleArt, sx, sy, sw, sh,
           x - 4, y - height + bounce, width + 8, height);
+        drawSwampPlatformWear(ctx, x - 4, y + bounce, width + 8, type, height);
         if (timer !== undefined && timer < 0.28 && Math.floor(tick * 14) % 2 === 0) {
           ctx.fillStyle = 'rgba(255,213,110,0.7)';
           ctx.fillRect(x - width / 2, y - 2, width, 2);
@@ -421,6 +554,7 @@
           ctx.fillRect(x + width - 9, y + 10, 4, 7);
         }
       }
+      drawSwampPlatformWear(ctx, x, y + 17, width, type, 17);
       if (collapsing) {
         ctx.fillStyle = timer < 0.3 ? '#fff1a8' : '#251f1e';
         ctx.fillRect(x + Math.floor(width * 0.32), y + 4, 2, 4);
@@ -428,15 +562,46 @@
       }
     }
 
+    function drawTexturedGate(ctx, sx, ground, progress) {
+      const [ax, ay, aw, ah] = config.structures.gate;
+      const [dx, dy, dw, dh] = config.structures.gateDoor;
+      const scale = 0.37;
+      const x = Math.round(sx - (dx + dw / 2) * scale);
+      const y = Math.round(ground - ah * scale);
+      const strip = (u, v, w, h) => ctx.drawImage(structureArt, ax + u, ay + v, w, h,
+        x + u * scale, y + v * scale, w * scale, h * scale);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      if (progress <= 0) {
+        strip(0, 0, aw, ah);
+      } else {
+        strip(0, 0, aw, dy);
+        strip(0, dy, dx, ah - dy);
+        strip(dx + dw, dy, aw - dx - dw, ah - dy);
+        const visible = Math.round(dh * (1 - progress));
+        if (visible > 0) {
+          ctx.drawImage(structureArt, ax + dx, ay + dy + dh - visible, dw, visible,
+            x + dx * scale, y + dy * scale, dw * scale, visible * scale);
+        }
+      }
+      ctx.restore();
+      return ah * scale;
+    }
+
     function drawGate(ctx, sx, gate, ground) {
       const open = gate.progress >= gate.levers.length;
       const half = gate.width / 2;
       const top = ground - gate.height;
-      if (obstacleArt?.naturalWidth && config.swampSprites) {
+      if (structureArt?.naturalWidth || (obstacleArt?.naturalWidth && config.swampSprites)) {
         const artW = 118;
-        const artH = 104;
-        ctx.drawImage(obstacleArt, 20, 0, 690, 515, sx - artW / 2, ground - artH, artW, artH);
-        if (open) {
+        const artH = structureArt?.naturalWidth
+          ? drawTexturedGate(ctx, sx, ground, open ? gate.openTime : 0)
+          : 104;
+        if (!structureArt?.naturalWidth) {
+          ctx.drawImage(obstacleArt, 20, 0, 690, 515, sx - artW / 2, ground - artH, artW, artH);
+          drawSwampGateWear(ctx, sx, ground, 28, artH);
+        }
+        if (open && !structureArt?.naturalWidth) {
           const doorX = sx - 19;
           const doorY = ground - 56;
           ctx.fillStyle = '#10292c';
@@ -507,6 +672,127 @@
       ctx.fillStyle = config.accent;
       ctx.fillRect(sx - 3, top + 15, 6, 9);
       ctx.fillRect(sx - 5, top + 18, 10, 3);
+      drawSwampGateWear(ctx, sx, ground, half, gate.height);
+    }
+
+    function drawSwampBridge(ctx, left, ground, width, tick, worldX) {
+      const textured = Boolean(structureArt?.naturalWidth);
+      const art = textured ? structureArt : obstacleArt;
+      const [sourceX, sourceY, sourceWidth, sourceHeight] = textured
+        ? config.structures.bridge : [836, 183, 676, 265];
+      const bridgeHeight = width * sourceHeight / sourceWidth;
+      const top = ground - bridgeHeight * (textured ? 0.48 : 0.43);
+      const ropeBottom = textured ? 90 : 97;
+      const deckTop = textured ? 112 : 121;
+      const angle = tick * 3.8 + worldX * 0.005;
+      const firstPost = textured ? 0.18 : 33 / 222;
+      const lastPost = textured ? 0.78 : 183 / 222;
+      const amplitude = Math.min(3, width * 0.019);
+      let stripStart = 0;
+      let ropeSway = 0, deckSway = 0;
+
+      function drawStrip(end) {
+        const start = Math.round(stripStart * sourceWidth / width);
+        const sw = Math.round(end * sourceWidth / width) - start;
+        const dx = left + stripStart;
+        const dw = end - stripStart;
+        if (ropeSway === 0 && deckSway === 0) {
+          ctx.drawImage(art, sourceX + start, sourceY, sw, sourceHeight,
+            dx, top, dw, bridgeHeight);
+          return;
+        }
+        const ropeHeight = ropeBottom * bridgeHeight / sourceHeight;
+        const ropeEdge = ropeHeight + ropeSway;
+        const deckEdge = deckTop * bridgeHeight / sourceHeight + deckSway;
+        ctx.drawImage(art, sourceX + start, sourceY, sw, ropeBottom,
+          dx, top + ropeSway, dw, ropeHeight);
+        // Keep the rope and deck connected where their movement meets.
+        ctx.drawImage(art, sourceX + start, sourceY + ropeBottom, sw, deckTop - ropeBottom,
+          dx, top + ropeEdge, dw, deckEdge - ropeEdge);
+        ctx.drawImage(art, sourceX + start, sourceY + deckTop, sw, sourceHeight - deckTop,
+          dx, top + deckEdge, dw, bridgeHeight + deckSway - deckEdge);
+      }
+
+      for (let x = 1; x < width; x++) {
+        const position = x / width;
+        const span = Math.max(0, Math.min(1, (position - firstPost) / (lastPost - firstPost)));
+        const flex = 2 * Math.min(span, 1 - span);
+        const deckPhase = position < 0.5 ? 0 : Math.PI / 3;
+        const nextDeck = Math.round(amplitude * flex * Math.sin(angle + deckPhase));
+        const nextRope = Math.round(amplitude * 0.45 * Math.sin(Math.PI * span)
+          * Math.sin(angle - Math.PI / 5));
+        if (nextDeck === deckSway && nextRope === ropeSway) continue;
+        drawStrip(x);
+        stripStart = x;
+        deckSway = nextDeck;
+        ropeSway = nextRope;
+      }
+      drawStrip(width);
+    }
+
+    function crossingWaterY(ground, gap, tick) {
+      return ground + 8 + Math.round(Math.sin(tick * 2.4 + gap.left * 0.03));
+    }
+
+    function drawRiverCrossing(ctx, left, right, ground, waterY, tick) {
+      const width = right - left;
+      for (const side of [-1, 1]) {
+        const edge = side < 0 ? left : right;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(edge + side * 7, ground);
+        ctx.lineTo(edge, ground);
+        ctx.lineTo(edge - side * 2, ground + 7);
+        ctx.lineTo(edge - side * 6, ground + 13);
+        ctx.lineTo(edge - side * 9, waterY + 13);
+        ctx.lineTo(edge + side * 8, waterY + 15);
+        ctx.closePath();
+        ctx.clip();
+        ctx.fillStyle = '#40372d';
+        ctx.fillRect(edge - 11, ground, 22, waterY - ground + 15);
+        drawStructure(ctx, 'cracked', edge + side * 8, ground + 1, 49, 0.15, 23);
+        ctx.fillStyle = 'rgba(16,48,57,0.54)';
+        ctx.fillRect(edge - 11, waterY, 22, 15);
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left + 5, waterY - 1, width - 10, 19);
+      ctx.clip();
+      const tint = ctx.createLinearGradient(0, waterY - 1, 0, waterY + 18);
+      tint.addColorStop(0, 'rgba(32,99,104,0.22)');
+      tint.addColorStop(1, 'rgba(32,99,104,0)');
+      ctx.fillStyle = tint;
+      ctx.fillRect(left + 5, waterY - 1, width - 10, 19);
+      for (let i = 0; i < width / 12; i++) {
+        const x = left + ((i * 23 + Math.floor(tick * 15)) % width);
+        ctx.fillStyle = i % 2 ? 'rgba(98,160,156,0.55)' : 'rgba(132,195,180,0.38)';
+        ctx.fillRect(x, waterY + (i * 7) % 17, 4 + i % 5, 1);
+      }
+      ctx.restore();
+    }
+
+    function drawRiverPlatform(ctx, x, y, width, type, waterY, tick) {
+      const name = type === 'floating' ? 'floating' : 'stone';
+      const [sx, sy, sw, sh] = config.structures[name];
+      const artWidth = width + 2;
+      const top = y - 2;
+      const bottom = waterY + 3;
+      const artHeight = bottom - top;
+      const capSource = Math.round(sh * (type === 'floating' ? 0.32 : 0.52));
+      const capHeight = Math.round(capSource * artWidth / sw);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(structureArt, sx, sy, sw, capSource, x - 1, top, artWidth, capHeight);
+      ctx.drawImage(structureArt, sx, sy + capSource, sw, sh - capSource,
+        x - 1, top + capHeight, artWidth, artHeight - capHeight);
+      const ripple = Math.round(Math.sin(tick * 3 + y) * 2);
+      ctx.fillStyle = 'rgba(12,48,57,0.46)';
+      ctx.fillRect(x + 2, waterY + 1, width - 4, 2);
+      ctx.fillStyle = 'rgba(122,194,182,0.63)';
+      ctx.fillRect(x - 3 + ripple, bottom - 1, 7, 1);
+      ctx.fillRect(x + width - 6 - ripple, bottom, 8, 1);
+      ctx.restore();
     }
 
     function drawForeground({ ctx, world, tick }) {
@@ -523,9 +809,15 @@
         const right = screen(gap.right);
         const width = right - left;
         if (!onscreen(left + width / 2)) continue;
+        if (config.riverCrossings) {
+          drawRiverCrossing(ctx, left, right, ground, crossingWaterY(ground, gap, tick), tick);
+          continue;
+        }
         const pitTop = ground - 2;
         const pitBottom = Math.min(K8.CONFIG.HEIGHT + 20, ground + 95);
         const style = config.gapStyle || 'cliff';
+        const openCrossing = style === 'water' && gap.bridge === false;
+        const bankBottom = openCrossing ? ground + 28 : pitBottom;
         const colors = style === 'water'
           ? ['#142d38', '#205768', '#45a5aa']
           : style === 'roots'
@@ -535,15 +827,29 @@
               : ['#201f27', '#3c3c48', '#77716b'];
         const gradient = ctx.createLinearGradient(0, pitTop, 0, pitBottom);
         gradient.addColorStop(0, colors[0]);
-        gradient.addColorStop(0.68, colors[1]);
-        gradient.addColorStop(1, colors[2]);
+        gradient.addColorStop(openCrossing ? 0.18 : 0.68, colors[1]);
+        gradient.addColorStop(openCrossing ? 0.55 : 1, openCrossing ? 'rgba(18,52,65,0)' : colors[2]);
         ctx.fillStyle = gradient;
         ctx.fillRect(left, pitTop, width, pitBottom - pitTop);
         for (let side = 0; side < 2; side++) {
           const edge = side ? right - 13 : left;
+          if (structureArt?.naturalWidth) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(edge, pitTop, 13, bankBottom - pitTop);
+            ctx.clip();
+            ctx.fillStyle = '#34332e';
+            ctx.fillRect(edge, pitTop, 13, bankBottom - pitTop);
+            for (let row = 0, py = pitTop; py < bankBottom; row++, py += 10) {
+              drawStructure(ctx, row % 2 ? 'stone' : 'cracked',
+                edge + 6 + (side ? 1 : -1) * (row % 3), py, 31, 0.1);
+            }
+            ctx.restore();
+            continue;
+          }
           ctx.fillStyle = config.materials.stone?.shadow || '#27252b';
           ctx.fillRect(edge, pitTop, 13, pitBottom - pitTop);
-          for (let py = pitTop + 7; py < pitBottom - 3; py += 13) {
+          for (let row = 0, py = pitTop + 7; py < pitBottom - 3; py += 13, row++) {
             const inset = ((py / 13) | 0) % 2 ? 2 : 0;
             ctx.fillStyle = config.materials.stone?.body || '#695450';
             ctx.fillRect(edge + inset, py, 10 - inset, 8);
@@ -551,6 +857,9 @@
             ctx.fillRect(edge + inset + 1, py, 7 - inset, 2);
             ctx.fillStyle = config.materials.stone?.detail || '#c6a27a';
             ctx.fillRect(edge + inset + 2, py + 3, 2, 1);
+            if (config.swampStructureTexture && row % 3 === side) {
+              drawSwampMoss(ctx, edge + 2 + (row % 5), py + 6, row + side, 1);
+            }
           }
         }
         ctx.fillStyle = config.materials.stone?.top || '#a28d72';
@@ -560,13 +869,14 @@
         ctx.fillRect(left + 2, pitTop - 1, 6, 2);
         ctx.fillRect(right - 9, pitTop - 1, 6, 2);
         if (style === 'water') {
-          const waterY = ground + (config.swampSprites ? 20 : 34) + Math.sin(tick * 2.4 + gap.left) * 2;
+          const surfaceOffset = openCrossing ? 8 : config.swampSprites ? 20 : 34;
+          const waterY = ground + surfaceOffset + Math.sin(tick * 2.4 + gap.left) * 2;
           const waterLeft = left + (config.swampSprites ? 5 : 13);
           const waterWidth = Math.max(0, width - (config.swampSprites ? 10 : 26));
           const pool = ctx.createLinearGradient(0, waterY, 0, pitBottom);
           pool.addColorStop(0, config.swampSprites ? '#397783' : '#247b89');
           pool.addColorStop(0.18, config.swampSprites ? '#1e5261' : '#205768');
-          pool.addColorStop(1, config.swampSprites ? '#102d3a' : '#45a5aa');
+          pool.addColorStop(openCrossing ? 0.6 : 1, openCrossing ? 'rgba(18,52,65,0)' : config.swampSprites ? '#102d3a' : '#45a5aa');
           ctx.fillStyle = pool;
           ctx.fillRect(waterLeft, waterY, waterWidth, pitBottom - waterY);
           if (config.swampSprites) {
@@ -603,12 +913,8 @@
             ctx.stroke();
           }
         }
-        if (obstacleArt?.naturalWidth && config.swampSprites) {
-          const bridgeSource = { x: 836, y: 183, w: 676, h: 265 };
-          const bridgeWidth = width + 28;
-          const bridgeHeight = bridgeWidth * bridgeSource.h / bridgeSource.w;
-          ctx.drawImage(obstacleArt, bridgeSource.x, bridgeSource.y, bridgeSource.w, bridgeSource.h,
-            left - 14, ground - bridgeHeight * 0.43, bridgeWidth, bridgeHeight);
+        if (gap.bridge !== false && (structureArt?.naturalWidth || (obstacleArt?.naturalWidth && config.swampSprites))) {
+          drawSwampBridge(ctx, left - 14, ground, width + 28, tick, gap.left);
         }
         // Chevron marks are a clear jump cue on both lips of the gap.
         ctx.fillStyle = config.accent;
@@ -626,6 +932,12 @@
         const width = bounds.width;
         if (!onscreen(left + width / 2) || road.collapsed.has(index)) continue;
         const y = ground - platformHeight(platform, road);
+        const center = bounds.left + width / 2;
+        const river = config.riverCrossings && config.gaps.find(gap => gap.left < center && center < gap.right);
+        if (river && structureArt?.naturalWidth && (platform.type === 'floating' || platform.type === 'stone')) {
+          drawRiverPlatform(ctx, left, y, width, platform.type, crossingWaterY(ground, river, tick), tick);
+          continue;
+        }
         drawPlatform(ctx, left, y, width, platform.type || 'default', road.collapseTimers.get(index), tick);
       }
 
@@ -651,26 +963,39 @@
         const active = phase < hazard.activeFor;
         const warning = phase >= hazard.period - 0.8;
         const top = ground - (hazard.reach || 24);
-        ctx.fillStyle = active ? hazard.activeColor || config.hazard : warning ? hazard.warningColor || '#e3c16e' : config.hazardMuted;
-        ctx.globalAlpha = active ? 0.9 : warning ? 0.72 + (Math.sin(tick * 13) + 1) * 0.12 : 0.52;
-        ctx.fillRect(left, ground - 4, width, 4);
-        ctx.fillRect(left, top + 4, width, 2);
-        if (active) {
-          ctx.fillStyle = hazard.coreColor || '#fff0a6';
-          for (let i = 0; i < width; i += 14) {
-            const flicker = Math.sin(tick * 16 + i) * 3;
-            ctx.fillRect(left + i + 3, top - 5 - flicker, 4, 8 + i % 4 * 2);
-            ctx.fillRect(left + i + 1, top + 1, 8, 2);
+        const texturedThorns = hazard.art === 'thorns' && drawStructure(ctx,
+          active ? 'thornsActive' : 'thornsIdle',
+          left + width / 2, ground + 1, width, 1, active ? ground - top + 1 : undefined);
+        if (!texturedThorns) {
+          ctx.fillStyle = active ? hazard.activeColor || config.hazard : warning ? hazard.warningColor || '#e3c16e' : config.hazardMuted;
+          ctx.globalAlpha = active ? 0.9 : warning ? 0.72 + (Math.sin(tick * 13) + 1) * 0.12 : 0.52;
+          ctx.fillRect(left, ground - 4, width, 4);
+          ctx.fillRect(left, top + 4, width, 2);
+          if (active) {
+            ctx.fillStyle = hazard.coreColor || '#fff0a6';
+            for (let i = 0; i < width; i += 14) {
+              const flicker = Math.sin(tick * 16 + i) * 3;
+              ctx.fillRect(left + i + 3, top - 5 - flicker, 4, 8 + i % 4 * 2);
+              ctx.fillRect(left + i + 1, top + 1, 8, 2);
+            }
+          } else if (warning) {
+            ctx.fillStyle = '#fff0a5';
+            ctx.fillRect(left + Math.floor(width / 2) - 4, top - 7, 8, 7);
+            ctx.fillStyle = '#3b2823';
+            ctx.fillRect(left + Math.floor(width / 2) - 1, top - 5, 2, 3);
+            ctx.fillRect(left + Math.floor(width / 2) - 1, top - 1, 2, 1);
           }
-        } else if (warning) {
-          ctx.fillStyle = '#fff0a5';
-          ctx.fillRect(left + Math.floor(width / 2) - 4, top - 7, 8, 7);
-          ctx.fillStyle = '#3b2823';
-          ctx.fillRect(left + Math.floor(width / 2) - 1, top - 5, 2, 3);
-          ctx.fillRect(left + Math.floor(width / 2) - 1, top - 1, 2, 1);
+          ctx.globalAlpha = 1;
         }
-        ctx.globalAlpha = 1;
         const signX = left - 17;
+        if (drawStructure(ctx, 'warning', signX, ground + 1, 28)) {
+          if (warning || active) {
+            ctx.fillStyle = active ? '#ee8b55' : '#f7ce75';
+            ctx.fillRect(signX - 1, ground - 25, 2, 5);
+            ctx.fillRect(signX - 1, ground - 19, 2, 2);
+          }
+          continue;
+        }
         ctx.fillStyle = config.materials.default.shadow;
         ctx.fillRect(signX, ground - 30, 3, 29);
         ctx.fillStyle = warning || active ? '#b94e3d' : config.materials.default.body;
@@ -690,12 +1015,29 @@
           const active = index < gate.progress;
           const current = index === gate.progress && gate.progress < gate.levers.length;
           const pulse = 0.65 + (Math.sin(tick * 5 + index) + 1) * 0.14;
+          if (drawStructure(ctx, 'wheel', lx, ground + 1, 35)) {
+            ctx.fillStyle = current ? config.accent : active ? '#83d59c' : '#68635a';
+            ctx.globalAlpha = current ? pulse : 1;
+            ctx.fillRect(lx - 2, ground - 10, 4, 2);
+            ctx.globalAlpha = 1;
+            ctx.font = 'bold 8px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fff1ce';
+            ctx.fillText(['I', 'II', 'III'][index], lx, ground - 39);
+            continue;
+          }
           ctx.fillStyle = config.materials.stone?.shadow || '#29252a';
           ctx.fillRect(lx - 13, ground - 10, 26, 11);
           ctx.fillStyle = config.materials.stone?.body || '#6b5b50';
           ctx.fillRect(lx - 11, ground - 11, 22, 7);
           ctx.fillStyle = config.materials.stone?.top || '#b8a27d';
           ctx.fillRect(lx - 12, ground - 14, 24, 4);
+          if (config.swampStructureTexture) {
+            drawSwampMoss(ctx, lx - 10, ground - 13, index, 1);
+            ctx.fillStyle = '#3c3730';
+            ctx.fillRect(lx - 7, ground - 8, 2, 1);
+            ctx.fillRect(lx + 5, ground - 8, 2, 1);
+          }
           ctx.fillStyle = current ? config.accent : active ? '#83d59c' : config.materials.default.shadow;
           ctx.globalAlpha = current ? pulse : 1;
           ctx.fillRect(lx - 3, ground - 29 - (current ? Math.sin(tick * 4) * 2 : 0), 6, 15);
@@ -715,6 +1057,23 @@
       for (const [index, point] of road.checkpoints.entries()) {
         const sx = screen(point.x);
         if (!onscreen(sx)) continue;
+        if (drawStructure(ctx, 'checkpoint', sx, ground + 1, 40)) {
+          const lit = index <= road.checkpointIndex;
+          const light = ctx.createRadialGradient(sx, ground - 44, 1, sx, ground - 44, 27);
+          light.addColorStop(0, lit ? 'rgba(255,157,56,0.23)' : 'rgba(255,157,56,0.09)');
+          light.addColorStop(1, 'rgba(255,157,56,0)');
+          ctx.fillStyle = light;
+          ctx.fillRect(sx - 27, ground - 71, 54, 54);
+          for (let spark = 0; spark < (lit ? 4 : 2); spark++) {
+            const age = (tick * 0.9 + spark * 0.29 + index * 0.13) % 1;
+            ctx.globalAlpha = (1 - age) * 0.8;
+            ctx.fillStyle = '#ffc777';
+            ctx.fillRect(Math.round(sx + Math.sin(age * 4 + spark * 3) * 7),
+              Math.round(ground - 47 - age * 23), 1, 1);
+          }
+          ctx.globalAlpha = 1;
+          continue;
+        }
         if (obstacleArt?.naturalWidth && config.swampSprites) {
           const flameOffset = Math.sin(tick * 9 + index) * 1.8;
           ctx.save();
@@ -748,7 +1107,7 @@
       }
 
       const finalX = screen(config.final.x);
-      if (onscreen(finalX)) {
+      if (onscreen(finalX) && !drawStructure(ctx, 'seal', finalX, ground + 1, 64)) {
         ctx.fillStyle = config.materials.default.shadow;
         ctx.fillRect(finalX - 18, ground - 6, 36, 7);
         ctx.fillStyle = config.materials.default.body;
@@ -781,7 +1140,15 @@
       }
 
       const exitX = screen(config.worldWidth - 90);
-      if (onscreen(exitX)) {
+      if (onscreen(exitX) && drawStructure(ctx, 'exit', exitX + 14, ground + 1, 43)) {
+        if (road.exitUnlocked) {
+          const glow = ctx.createRadialGradient(exitX + 31, ground - 37, 0, exitX + 31, ground - 37, 12);
+          glow.addColorStop(0, 'rgba(100,226,211,0.4)');
+          glow.addColorStop(1, 'rgba(100,226,211,0)');
+          ctx.fillStyle = glow;
+          ctx.fillRect(exitX + 19, ground - 49, 24, 24);
+        }
+      } else if (onscreen(exitX)) {
         ctx.fillStyle = config.materials.default.shadow;
         ctx.fillRect(exitX, ground - 42, 5, 43);
         ctx.fillStyle = road.exitUnlocked ? config.accent : config.hazardMuted;

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visualizador de Spritesheets · Reino 8-Bit</title>
+  <link rel="stylesheet" href="./src/ui/sprite_viewer.css" />
+</head>
+<body>
+  <main class="viewer-shell">
+    <header class="topbar">
+      <a class="back-link" href="./">← Voltar ao jogo</a>
+      <div class="brand-mark">K8</div>
+      <h1>Visualizador de Spritesheets</h1>
+      <span class="local-badge"><i></i> PRÉVIA LOCAL</span>
+    </header>
+
+    <section class="asset-toolbar">
+      <label class="field">
+        <span>Estruturas das fases</span>
+        <select id="structureDemo">
+          <option value="">Escolher uma prévia</option>
+          <option value="bridge">Fase 2 · Ponte quebrada e correnteza</option>
+          <option value="gate">Fase 2 · Comporta abrindo e fechando</option>
+          <option value="stump">Fase 2 · Plataforma de tronco</option>
+        </select>
+      </label>
+      <label class="field file-field">
+        <span>Arquivo da spritesheet</span>
+        <div class="file-input-wrap">
+          <input id="sheetFile" type="file" accept="image/png,image/webp,image/gif,image/jpeg" />
+          <span id="fileName">Nenhum arquivo selecionado</span>
+          <b>ESCOLHER IMAGEM</b>
+        </div>
+      </label>
+      <label class="field target-field">
+        <span>Objeto de destino</span>
+        <select id="targetObject">
+          <option value="Personagem / herói">Personagem / herói</option>
+          <option value="Ponte quebrada">Ponte quebrada</option>
+          <option value="Comporta do pântano">Comporta do pântano</option>
+          <option value="Carroça">Carroça</option>
+          <option value="Fogueira de checkpoint">Fogueira de checkpoint</option>
+          <option value="Plataforma de madeira">Plataforma de madeira</option>
+          <option value="Plataforma de tronco">Plataforma de tronco</option>
+          <option value="Plataforma de pedra">Plataforma de pedra</option>
+          <option value="Outro objeto">Outro objeto</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="settings-row" aria-label="Configuração dos quadros">
+      <label class="field compact"><span>Largura do quadro</span><div class="number-wrap"><input id="frameWidth" type="number" min="1" value="64"><b>px</b></div></label>
+      <label class="field compact"><span>Altura do quadro</span><div class="number-wrap"><input id="frameHeight" type="number" min="1" value="64"><b>px</b></div></label>
+      <label class="field compact"><span>Colunas</span><input id="columns" type="number" min="1" value="1"></label>
+      <label class="field compact"><span>FPS</span><div class="number-wrap"><input id="fps" type="number" min="1" max="60" value="8"><b>q/s</b></div></label>
+      <label class="field compact"><span>Quadros usados</span><input id="frameCount" type="number" min="1" value="1"></label>
+      <label class="loop-toggle"><input id="loopToggle" type="checkbox" checked><span class="switch"></span><span>Repetir em loop</span></label>
+    </section>
+
+    <section class="work-area">
+      <article class="panel sheet-panel">
+        <div class="panel-heading"><div><span class="eyebrow">FOLHA DE QUADROS</span><h2>Spritesheet</h2></div><span class="count-pill" id="sheetSize">— × —</span></div>
+        <div class="sheet-stage checkerboard" id="sheetStage">
+          <canvas id="sheetCanvas" width="960" height="540"></canvas>
+          <div class="empty-state" id="emptyState"><div class="upload-glyph">↑</div><strong>Escolha uma spritesheet</strong><span>PNG, WEBP, GIF ou JPEG</span></div>
+        </div>
+        <div class="sheet-footer"><span id="gridReadout">A grade será calculada pelo tamanho do quadro</span><span>Clique num quadro para começar por ele</span></div>
+      </article>
+
+      <article class="panel animation-panel">
+        <div class="panel-heading"><div><span class="eyebrow">ANIMAÇÃO EM TEMPO REAL</span><h2 id="previewTitle">Prévia do objeto</h2></div><span class="loop-indicator" id="loopStatus"><i></i> LOOP ATIVO</span></div>
+        <div class="animation-stage checkerboard" id="animationStage">
+          <canvas id="animationCanvas" width="640" height="400"></canvas>
+          <span class="ground-line"></span>
+          <div class="preview-empty" id="previewEmpty">A animação aparecerá aqui</div>
+        </div>
+        <div class="transport">
+          <button class="transport-btn play" id="playBtn" aria-label="Reproduzir">▶</button>
+          <button class="transport-btn" id="pauseBtn" aria-label="Pausar">Ⅱ</button>
+          <button class="transport-btn" id="stopBtn" aria-label="Parar">■</button>
+          <div class="transport-divider"></div>
+          <span class="frame-label">QUADRO</span>
+          <input id="timeline" type="range" min="0" max="0" value="0">
+          <span class="frame-counter" id="frameReadout">0 / 0</span>
+          <label class="zoom-control">ZOOM <select id="zoom"><option value="2">2×</option><option value="3" selected>3×</option><option value="4">4×</option><option value="5">5×</option></select></label>
+        </div>
+        <div class="thumbnail-strip" id="thumbnails"><span class="thumb-empty">Os quadros da animação aparecerão aqui</span></div>
+      </article>
+    </section>
+
+    <footer class="bottom-bar">
+      <div class="status-message" id="statusMessage"><span class="status-dot"></span> Aguardando uma spritesheet</div>
+      <div class="footer-actions">
+        <button class="button secondary" id="exportBtn" disabled>BAIXAR CONFIGURAÇÃO</button>
+        <button class="button primary" id="approveBtn" disabled>PRÉVIA PRONTA PARA APLICAR <span>↗</span></button>
+      </div>
+    </footer>
+  </main>
+  <script type="module" src="./src/ui/sprite_viewer.js"></script>
+</body>
+</html>
