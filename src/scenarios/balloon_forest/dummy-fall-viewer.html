@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Visualizador de queda — Bosque dos Balões</title>
+  <link rel="stylesheet" href="./dummy-fall-viewer.css">
+  <script defer src="./dummy-fall-viewer.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">FERRAMENTA DE ANIMAÇÃO · BOSQUE DOS BALÕES</p>
+        <h1>Bonecos caindo do céu</h1>
+        <p class="subtitle">Ajuste os recortes e teste a queda dos oito bonecos antes de integrar a movimentação ao mapa.</p>
+      </div>
+      <nav class="header-links" aria-label="Ferramentas de animação">
+        <a class="back-link" href="./sprite-viewer.html">Visualizador do Padre-Aranha</a>
+        <a class="back-link" href="../../../index.html">← Voltar ao jogo</a>
+      </nav>
+    </header>
+
+    <section class="controls panel" aria-label="Controles da prévia">
+      <div class="section-title"><h2>Spritesheet e física da queda</h2><span id="imageMeta">Carregando imagem original…</span></div>
+      <div class="control-grid">
+        <label>Colunas<input id="columns" type="number" min="1" max="16" value="6"></label>
+        <label>Linhas<input id="rows" type="number" min="1" max="8" value="1"></label>
+        <label>Margem X<input id="marginX" type="number" min="0" value="0"></label>
+        <label>Margem Y<input id="marginY" type="number" min="0" value="0"></label>
+        <label>Espaço X<input id="gapX" type="number" min="0" value="0"></label>
+        <label>Espaço Y<input id="gapY" type="number" min="0" value="0"></label>
+        <label>FPS da animação<input id="fps" type="number" min="1" max="30" value="8"></label>
+        <label>Escala<input id="scale" type="number" min="0.1" max="1.5" step="0.05" value="0.38"></label>
+        <label>Gravidade<input id="gravity" type="number" min="100" max="2400" step="50" value="950"></label>
+        <label>Intervalo entre quedas (s)<input id="spawnDelay" type="number" min="0" max="4" step="0.1" value="0.35"></label>
+      </div>
+      <div class="actions">
+        <button id="drop" class="primary">☄ Soltar 8 bonecos</button>
+        <button id="pause">Ⅱ Pausar</button>
+        <button id="reset">⟲ Reiniciar</button>
+        <label class="check"><input id="showGrid" type="checkbox" checked> Mostrar recortes</label>
+        <label class="check"><input id="chroma" type="checkbox" checked> Remover fundo verde</label>
+      </div>
+      <p class="hint">Ajuste colunas, margens e espaços se a grade não encaixar. Os quadros são recortados pela área visível do boneco; o JPEG original não é modificado.</p>
+    </section>
+
+    <section class="panels">
+      <article class="panel preview-panel">
+        <div class="section-title"><h2>Simulação da queda</h2><span id="status">Pronta para soltar</span></div>
+        <div class="stage" id="stage"><canvas id="fallCanvas" width="1200" height="600"></canvas></div>
+        <div class="legend"><span>8 bonecos</span><span>Queda com aceleração</span><span>Impacto e acomodação no chão</span></div>
+      </article>
+      <article class="panel sheet-panel">
+        <div class="section-title"><h2>Imagem e grade</h2><span id="frameReadout">6 quadros</span></div>
+        <div class="sheet-viewport checker" id="sheetViewport"><canvas id="sheetCanvas"></canvas></div>
+      </article>
+    </section>
+    <footer>Prévia isolada — os oito bonecos ainda não foram ligados à movimentação do jogo.</footer>
+  </main>
+</body>
+</html>

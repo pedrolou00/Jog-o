@@ -198,8 +198,10 @@ K8.World = function (themeId, worldWidth = K8.CONFIG.WORLD_WIDTH) {
 };
 
 K8.World.prototype.addText = function (x, y, text, color) {
+  const isDamageNumber = /^-\d+(?:\.\d+)?$/.test(String(text).trim());
+  const duration = isDamageNumber ? 0.72 : 1.3;
   this.floatingTexts.push({
-    x, y, text, color: color || '#fde047', life: 1.3, maxLife: 1.3,
+    x, y, text, color: color || '#fde047', life: duration, maxLife: duration, isDamageNumber,
   });
 };
 

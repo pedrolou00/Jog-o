@@ -31,6 +31,10 @@ K8.Scenarios.BalloonForestRender = (function () {
   let exteriorPanorama = null;
   let interiorPanorama = null;
   let churchPanorama = null;
+  const dummyFallSheet = new Image();
+  const dummyFallFrames = [];
+  dummyFallSheet.onload = prepareDummyFallFrames;
+  dummyFallSheet.src = 'src/scenarios/balloon_forest/assets/falling-dummies-sheet.png';
   const churchInteriorImage = new Image();
   churchInteriorImage.onload = buildPanoramas;
   churchInteriorImage.src = 'src/scenarios/balloon_forest/assets/church-interior.jpg';
@@ -151,6 +155,72 @@ K8.Scenarios.BalloonForestRender = (function () {
       frameCtx.drawImage(sheet, frame * frameWidth, 0, frameWidth, frameHeight, 0, 0, canvas.width, canvas.height);
       target.push(canvas);
     }
+  }
+
+  function prepareDummyFallFrames() {
+    const columns = 6;
+    const frameWidth = dummyFallSheet.naturalWidth / columns;
+    const sourceY = 480;
+    const frameHeight = 680;
+    dummyFallFrames.length = 0;
+    for (let frame = 0; frame < columns; frame++) {
+      const frameCanvas = document.createElement('canvas');
+      frameCanvas.width = Math.ceil(frameWidth);
+      frameCanvas.height = frameHeight;
+      const frameCtx = frameCanvas.getContext('2d');
+      frameCtx.imageSmoothingEnabled = false;
+      frameCtx.drawImage(
+        dummyFallSheet,
+        frame * frameWidth, sourceY, frameWidth, frameHeight,
+        0, 0, frameCanvas.width, frameCanvas.height,
+      );
+      dummyFallFrames.push(frameCanvas);
+    }
+  }
+
+  function drawFallingDummies(ctx, world, tick, dummies = []) {
+    if (!dummyFallFrames.length || !dummies.length) return;
+    const scale = 0.15;
+    dummies.forEach((dummy) => {
+      if (dummy.hp <= 0) return;
+      const frameIndex = !dummy.landed
+        ? Math.floor(dummy.animationTime * 10 + dummy.frameOffset) % dummyFallFrames.length
+        : dummy.attackTimer > 0
+          ? (dummy.attackTimer > 0.16 ? 2 : 3)
+          : dummy.walking
+            ? Math.floor(dummy.animationTime * 9 + dummy.frameOffset) % 4
+            : 4 + (Math.floor(tick * 2 + dummy.frameOffset) % 2);
+      const frame = dummyFallFrames[frameIndex];
+      if (!frame) return;
+
+      const screenX = Math.round(dummy.x - world.cameraX + (dummy.landed ? 0 : Math.sin(tick * 8 + dummy.frameOffset) * 2));
+      const groundY = Math.round(dummy.y);
+      const width = frame.width * scale;
+      const height = frame.height * scale;
+      const fallHeight = Math.max(0, K8.CONFIG.GROUND_Y - dummy.y);
+      const shadowAlpha = Math.max(0.08, 0.34 - fallHeight / 1050);
+
+      ctx.save();
+      ctx.fillStyle = `rgba(10, 14, 12, ${shadowAlpha})`;
+      ctx.beginPath();
+      ctx.ellipse(screenX, K8.CONFIG.GROUND_Y + 1, width * (0.14 + Math.max(0, 0.08 - fallHeight / 2500)), 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(screenX, groundY);
+      ctx.rotate(dummy.landed ? 0 : Math.sin(tick * 5 + dummy.frameOffset) * 0.035);
+      ctx.scale(dummy.dir < 0 ? -1 : 1, 1);
+      ctx.globalAlpha = dummy.hitFlash > 0 ? 0.62 : 1;
+      ctx.drawImage(frame, -width / 2, -height, width, height);
+      ctx.restore();
+
+      if (dummy.landed && dummy.hp < dummy.maxHp) {
+        const barY = groundY - height - 8;
+        ctx.fillStyle = 'rgba(12,10,10,.82)';
+        ctx.fillRect(screenX - 13, barY, 26, 4);
+        ctx.fillStyle = dummy.hp > 36 ? '#ef4444' : '#fbbf24';
+        ctx.fillRect(screenX - 12, barY + 1, Math.round(24 * dummy.hp / dummy.maxHp), 2);
+      }
+    });
   }
 
   function preparePriestWalkFrames(sheet) {
@@ -559,6 +629,7 @@ K8.Scenarios.BalloonForestRender = (function () {
 
   return {
     render,
+    drawFallingDummies,
     getExteriorSceneStart,
     getInteriorSceneStart,
     worldWidth: EXTERIOR_WIDTH,

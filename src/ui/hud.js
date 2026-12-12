@@ -32,7 +32,11 @@ K8.UI.HUD = (function () {
       const sx = worldToX(ft.x);
       const sy = worldToY(ft.y);
       if (sx < -80 || sx > UW + 80) return;
+      const fadeDuration = ft.isDamageNumber ? 0.24 : 0.32;
+      uiCtx.save();
+      uiCtx.globalAlpha = Math.min(1, Math.max(0, ft.life / fadeDuration));
       T.text(uiCtx, ft.text, sx, sy, 16, ft.color, 'center', '800');
+      uiCtx.restore();
     });
 
     // Prompt de interacao flutuante

@@ -39,6 +39,8 @@ K8.Scenarios.register('balloon_forest', {
   treeStepTimer: 0,
   churchPriest: null,
   companions: [],
+  fallingDummies: [],
+  dummyAmbushTriggered: false,
   priestIntroDuration: 48,
   priestReturnMusicTimer: 0,
   priestReturnMusicPending: false,
@@ -78,6 +80,8 @@ K8.Scenarios.register('balloon_forest', {
     this.priestReturnMusicPending = respawnAtChurch;
     this.churchPriest = this.createChurchPriest();
     this.companions = [];
+    this.fallingDummies = [];
+    this.dummyAmbushTriggered = false;
     world.width = respawnAtChurch
       ? K8.Scenarios.BalloonForestRender.churchInteriorWorldWidth
       : K8.Scenarios.BalloonForestRender.worldWidth;
@@ -139,6 +143,7 @@ K8.Scenarios.register('balloon_forest', {
   },
 
   update({ dt, world, player, input, width, audio, dialogues, showBanner, emitEvent, openEquipment }) {
+    this.updateFallingDummies(dt, world, player);
     if (this.priestReturnMusicPending) {
       this.priestReturnMusicTimer = Math.max(0, this.priestReturnMusicTimer - dt);
       if (this.priestReturnMusicTimer === 0) {
@@ -247,10 +252,6 @@ K8.Scenarios.register('balloon_forest', {
       player.update(dt, input, world);
     }
 
-    if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
-      this.updateLivingTree({ dt, world, player, audio, showBanner });
-    }
-
     if (this.entrancePhase === 'outside' && this.churchPhase === 'outside' && player.x > entranceX + 70) {
       player.x = entranceX + 70;
       player.vx = 0;
@@ -271,6 +272,7 @@ K8.Scenarios.register('balloon_forest', {
       this.updateCompanions({ dt, world, player });
       this.updatePlayerProjectiles(dt, world);
     }
+    this.updateDummyCombat(dt, world, player);
 
     if (world.boss?.isPennywise) world.boss.companions = this.companions;
 
@@ -383,20 +385,17 @@ K8.Scenarios.register('balloon_forest', {
         const distance = Math.abs(dx);
         companion.dir = Math.sign(dx) || companion.dir;
         const classId = companion.cls.characters?.[0]?.id;
-        const bossSpacing = ranged ? Math.max(72, attackRange * 0.62) : 30;
-        if (boss) targetX = target.x - companion.dir * bossSpacing;
+        const combatSpacing = ranged ? Math.max(68, attackRange * 0.68) : Math.max(22, Math.min(34, attackRange * 0.55));
+        targetX = target.x - companion.dir * combatSpacing;
         if (distance <= attackRange && companion.partyAttackCd <= 0) {
           attack = true;
           companion.partyAttackCd = Math.max(0.55, companion.char.attackCooldown);
-        } else if (!boss && (!ranged || distance > attackRange * 0.72)) {
-          const side = companion.partyIndex % 2 === 0 ? -1 : 1;
-          targetX = target.x + side * 18;
         }
 
         const specialRange = ({ ignis: 250, kael: 720, theron: 170, bram: 250, assassino: 210 })[classId] || attackRange;
-        const ultimateRange = ({ ignis: 350, kael: 720, theron: 110, bram: 90, assassino: 235 })[classId] || attackRange;
-        var useSpecial = Boolean(boss && companion.char.specialCooldown > 0 && companion.specCd <= 0 && distance <= specialRange);
-        var useUltimate = Boolean(boss && companion.char.ultimate && companion.ultCd <= 0 && distance <= ultimateRange);
+        const ultimateRange = ({ ignis: 350, kael: 720, theron: 105, bram: 68, assassino: 235 })[classId] || attackRange;
+        var useSpecial = Boolean(companion.char.specialCooldown > 0 && companion.specCd <= 0 && distance <= specialRange);
+        var useUltimate = Boolean(companion.char.ultimate && companion.ultCd <= 0 && distance <= ultimateRange);
       } else {
         var useSpecial = false;
         var useUltimate = false;
@@ -501,16 +500,34 @@ K8.Scenarios.register('balloon_forest', {
       const crossedBoss = boss && !projectile.hitTargets?.has(boss) &&
         Math.max(startX, projectile.x) >= boss.x - halfWidth && Math.min(startX, projectile.x) <= boss.x + halfWidth &&
         Math.max(startY, projectile.y) >= bossMinY && Math.min(startY, projectile.y) <= boss.y + 4;
+      const crossedDummy = this.fallingDummies.find((dummy) => dummy.hp > 0 && dummy.landed &&
+        Math.max(startX, projectile.x) >= dummy.x - 18 && Math.min(startX, projectile.x) <= dummy.x + 18 &&
+        Math.max(startY, projectile.y) >= dummy.y - 68 && Math.min(startY, projectile.y) <= dummy.y + 4);
 
       if (crossedBoss) {
         if (boss.takeDamage(projectile.damage, world)) {
           world.spawnParticles(projectile.x, projectile.y, projectile.aoe ? '#fb923c' : '#fde047', projectile.aoe ? 12 : 5, projectile.aoe ? 95 : 55);
         }
         world.projectiles.splice(i, 1);
+      } else if (crossedDummy) {
+        crossedDummy.hp = Math.max(0, crossedDummy.hp - projectile.damage);
+        crossedDummy.hitFlash = 0.14;
+        world.spawnParticles(projectile.x, projectile.y, '#fde047', 5, 62);
+        world.addText(crossedDummy.x, crossedDummy.y - 42, `-${projectile.damage}`, '#fca5a5');
+        world.projectiles.splice(i, 1);
       } else if (impact) {
         if (projectile.aoe && boss && Math.abs(projectile.x - boss.x) <= projectile.aoe + 30 && boss.takeDamage(projectile.damage, world)) {
           world.spawnParticles(projectile.x, K8.CONFIG.GROUND_Y - 4, '#fb923c', 14, 105);
           world.shake = Math.max(world.shake || 0, 0.2);
+        }
+        if (projectile.aoe) {
+          this.fallingDummies.forEach((dummy) => {
+            if (dummy.hp <= 0 || !dummy.landed || Math.abs(projectile.x - dummy.x) > projectile.aoe + 18) return;
+            dummy.hp = Math.max(0, dummy.hp - projectile.damage);
+            dummy.hitFlash = 0.14;
+            world.addText(dummy.x, dummy.y - 42, `-${projectile.damage}`, '#fca5a5');
+            world.spawnParticles(dummy.x, dummy.y - 20, '#fde047', 6, 68);
+          });
         }
         world.projectiles.splice(i, 1);
       }
@@ -518,6 +535,9 @@ K8.Scenarios.register('balloon_forest', {
   },
 
   renderForeground({ ctx, world, tick }) {
+    if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
+      K8.Scenarios.BalloonForestRender.drawFallingDummies(ctx, world, tick, this.fallingDummies);
+    }
     if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
       const x = Math.round(this.toolboxX() - world.cameraX);
       const ground = K8.CONFIG.GROUND_Y;
@@ -554,7 +574,8 @@ K8.Scenarios.register('balloon_forest', {
       .sort((a, b) => a.x - b.x)
       .forEach((companion) => {
         companion.render(ctx, world, tick);
-        const showHealth = (this.churchPhase === 'inside' && ['combat', 'spider_transform', 'spider'].includes(this.churchPriest?.phase)) ||
+        const showHealth = this.fallingDummies.some((dummy) => dummy.landed && dummy.hp > 0) ||
+          (this.churchPhase === 'inside' && ['combat', 'spider_transform', 'spider'].includes(this.churchPriest?.phase)) ||
           (world.boss?.isPennywise && world.boss.hp > 0);
         if (!showHealth) return;
         const x = Math.round(companion.x - world.cameraX);
@@ -568,6 +589,115 @@ K8.Scenarios.register('balloon_forest', {
         ctx.lineWidth = 1;
         ctx.strokeRect(x - 16, y, 32, 5);
       });
+  },
+
+  spawnFallingDummies(world) {
+    if (this.dummyAmbushTriggered) return;
+    this.dummyAmbushTriggered = true;
+    const center = this.livingTreeX();
+    const spread = 245;
+    this.fallingDummies = Array.from({ length: 8 }, (_, index) => ({
+      id: `balloon-forest-dummy-${index}`,
+      x: center - spread + (spread * 2 * index / 7) + (index % 2 ? 14 : -14),
+      y: -78 - (index % 3) * 24,
+      vy: 0,
+      delay: index * 0.3,
+      animationTime: 0,
+      frameOffset: index * 0.55,
+      landed: false,
+      hp: 300,
+      maxHp: 300,
+      dir: index % 2 ? -1 : 1,
+      vx: 0,
+      walking: false,
+      hitBySwing: 0,
+      hitFlash: 0,
+      attackCooldown: 0.5 + (index % 3) * 0.18,
+      attackTimer: 0,
+      isBalloonForestDummy: true,
+      kind: 'dummy',
+      update() {},
+    }));
+    world.shake = Math.max(world.shake || 0, 0.22);
+  },
+
+  updateFallingDummies(dt, world, player) {
+    if (!this.dummyAmbushTriggered && this.entrancePhase === 'outside' && this.churchPhase === 'outside' &&
+        Math.abs(player.x - this.livingTreeX()) <= 285) {
+      this.spawnFallingDummies(world);
+    }
+    if (!this.fallingDummies?.length) return;
+    const floor = K8.CONFIG.GROUND_Y;
+    this.fallingDummies.forEach((dummy) => {
+      if (dummy.hp <= 0 || dummy.landed) return;
+      dummy.delay = Math.max(0, dummy.delay - dt);
+      if (dummy.delay > 0) return;
+      dummy.animationTime += dt;
+      dummy.vy = Math.min(330, dummy.vy + 620 * dt);
+      dummy.y += dummy.vy * dt;
+      if (dummy.y >= floor) {
+        dummy.y = floor;
+        dummy.vy = 0;
+        dummy.landed = true;
+        if (!world.enemies.includes(dummy)) world.enemies.push(dummy);
+        world.spawnParticles(dummy.x, floor - 3, '#bca77a', 7, 44);
+      }
+    });
+    this.fallingDummies = this.fallingDummies.filter((dummy) => {
+      if (dummy.hp > 0) return true;
+      const index = world.enemies.indexOf(dummy);
+      if (index >= 0) world.enemies.splice(index, 1);
+      if (!dummy.deathParticles) {
+        dummy.deathParticles = true;
+        world.spawnParticles(dummy.x, floor - 18, '#9b754b', 12, 70);
+      }
+      return false;
+    });
+  },
+
+  updateDummyCombat(dt, world, player) {
+    if (this.entrancePhase !== 'outside' || this.churchPhase !== 'outside') return;
+    const targets = [player, ...this.companions].filter((member) => member && member.hp > 0 && !member.eaten);
+    [player, ...this.companions].forEach((member) => {
+      if (member) member.partyHitCooldown = Math.max(0, (member.partyHitCooldown || 0) - dt);
+    });
+    this.fallingDummies.forEach((dummy) => {
+      if (!dummy.landed || dummy.hp <= 0) return;
+      dummy.attackCooldown = Math.max(0, dummy.attackCooldown - dt);
+      dummy.attackTimer = Math.max(0, dummy.attackTimer - dt);
+      dummy.hitBySwing = Math.max(0, dummy.hitBySwing - dt);
+      dummy.hitFlash = Math.max(0, dummy.hitFlash - dt);
+      const target = targets
+        .filter((member) => Math.abs(member.x - dummy.x) < 260)
+        .sort((a, b) => Math.abs(a.x - dummy.x) - Math.abs(b.x - dummy.x))[0];
+      if (!target) {
+        dummy.vx = 0;
+        dummy.walking = false;
+        return;
+      }
+      const dx = target.x - dummy.x;
+      dummy.dir = Math.sign(dx) || dummy.dir;
+      if (Math.abs(dx) > 30) {
+        dummy.walking = true;
+        dummy.vx = dummy.dir * 54;
+        dummy.x += dummy.vx * dt;
+      } else {
+        dummy.walking = false;
+        dummy.vx = 0;
+        if (dummy.attackCooldown <= 0 && (target.partyHitCooldown || 0) <= 0) {
+          dummy.attackCooldown = 1.05;
+          dummy.attackTimer = 0.32;
+          target.hp = Math.max(0, target.hp - 22);
+          target.partyHitCooldown = 0.72;
+          target.hitFlash = 0.16;
+          target.vx = dummy.dir * 82;
+          if (target.hp === 0 && target !== player) target.defeatAt = 0;
+          world.spawnParticles(target.x, target.y - 16, '#a26c46', 6, 48);
+          world.addText(target.x, target.y - 27, '-22', '#fca5a5');
+          K8.Audio?.play?.('hit');
+        }
+      }
+    });
   },
 
   loadPriestDialogueClips() {
