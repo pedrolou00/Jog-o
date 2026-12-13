@@ -308,7 +308,7 @@ K8.Sprites = (function () {
   });
   animationImage.src = K8.NomadAnimationArt;
 
-  const readableNomadFrames = new Map();
+  const readableFrames = new Map();
 
   function sharpenOpaqueDetails(brush, width, height) {
     const pixels = brush.getImageData(0, 0, width, height);
@@ -335,7 +335,7 @@ K8.Sprites = (function () {
     const pixelWidth = Math.max(1, Math.round(width * density));
     const pixelHeight = Math.max(1, Math.round(height * density));
     const cacheKey = key + ':' + pixelWidth + ':' + pixelHeight;
-    let sprite = readableNomadFrames.get(cacheKey);
+    let sprite = readableFrames.get(cacheKey);
     if (!sprite) {
       sprite = document.createElement('canvas');
       sprite.width = pixelWidth;
@@ -346,8 +346,8 @@ K8.Sprites = (function () {
       brush.imageSmoothingQuality = 'medium';
       brush.drawImage(art, ...source, 0, 0, pixelWidth, pixelHeight);
       if (downsampling && art === animationAtlas) sharpenOpaqueDetails(brush, pixelWidth, pixelHeight);
-      if (readableNomadFrames.size >= 240) readableNomadFrames.clear();
-      readableNomadFrames.set(cacheKey, sprite);
+      if (readableFrames.size >= 240) readableFrames.clear();
+      readableFrames.set(cacheKey, sprite);
     }
     if (Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6) {
       ctx.imageSmoothingEnabled = false;
@@ -1320,5 +1320,5 @@ K8.Sprites = (function () {
     ctx.restore();
   }
 
-  return { init, draw, getSize, getWildlifeBody, walkFrame, hasHeroArt, hasKaelArt, drawNpcPortrait, drawCoin };
+  return { init, draw, drawReadableFrame, getSize, getWildlifeBody, walkFrame, hasHeroArt, hasKaelArt, drawNpcPortrait, drawCoin };
 })();

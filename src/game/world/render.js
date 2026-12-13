@@ -30,6 +30,73 @@ const grassArt = new Image();
 grassArt.src = 'src/visuals/art/woodland-grass.png';
 const mossArt = new Image();
 mossArt.src = 'src/visuals/art/woodland-moss.png';
+const grayRaiderArt = new Image();
+grayRaiderArt.src = 'src/visuals/art/hooded-raider-gray.png';
+const redRaiderArt = new Image();
+redRaiderArt.src = 'src/visuals/art/hooded-raider-red.png';
+const raiders = {
+  greedling: {
+    image: grayRaiderArt,
+    scale: 0.17,
+    soles: [232, 230, 229, 223, 223, 224],
+    hips: [[143, 133, 138, 134], [138, 127, 137, 135], [132, 130, 124, 134],
+      [134, 126, 140, 121], [129, 131, 119, 122], [132, 135, 130, 130]],
+  },
+  masked: {
+    image: redRaiderArt,
+    scale: 0.167,
+    soles: [237, 234, 235, 230, 232, 231],
+    hips: [[139, 111, 124, 123], [132, 122, 127, 124], [125, 120, 128, 137],
+      [128, 113, 126, 122], [124, 125, 126, 123], [129, 123, 112, 127]],
+  },
+};
+const raiderWalkFrames = [1, 2, 3, 2];
+
+function drawRaider(ctx, enemy, x, tick) {
+  const art = raiders[enemy.kind];
+  if (!art?.image.naturalWidth) return false;
+
+  let row = 0;
+  let frame = 0;
+  let direction = enemy.dir;
+  const attackRow = enemy.alternateAttack ? 3 : 4;
+  if (enemy.hitBySwing > 0 || (enemy.attackAnimation > 0 && Math.abs(enemy.vx) > 95)) {
+    row = 5;
+    frame = 2;
+  } else if (enemy.attackAnimation > 0) {
+    row = attackRow;
+    frame = enemy.attackAnimation > 0.28 ? 1 : enemy.attackAnimation > 0.15 ? 2 : 3;
+  } else if (enemy.turnTimer > 0) {
+    row = 2;
+    frame = enemy.turnTimer > 0.15 ? 1 : enemy.turnTimer > 0.07 ? 2 : 3;
+    direction = -direction;
+  } else if (enemy.inMelee) {
+    if (enemy.atkCd < 0.17) {
+      row = enemy.alternateAttack ? 4 : 3;
+    } else {
+      row = 5;
+      frame = enemy.atkCd > 0.36 ? 3 : 1;
+    }
+  } else if (enemy.walking) {
+    row = enemy.running ? 1 : 0;
+    const cadence = enemy.frozenTimer > 0 ? 4 : enemy.running ? 11 : 7;
+    const step = Math.floor(tick * cadence + (enemy.id ?? 0)) % 4;
+    frame = enemy.running ? step : raiderWalkFrames[step];
+  }
+
+  const cellSize = 256;
+  const frameSize = Math.round(cellSize * art.scale);
+  ctx.save();
+  ctx.translate(x, Math.round(enemy.y));
+  ctx.scale(direction, 1);
+  K8.Sprites.drawReadableFrame(ctx, `raider/${enemy.kind}/${row}/${frame}`, art.image,
+    [frame * cellSize, row * cellSize, cellSize, cellSize],
+    -Math.round(art.hips[row][frame] * art.scale), -Math.round(art.soles[row] * art.scale),
+    frameSize, frameSize);
+  ctx.restore();
+  return true;
+}
+
 const BANK_DEPTH = 22;
 let bankFrames = null;
 let openTrailTexture = null;
@@ -1513,16 +1580,18 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     K8.Sprites.draw(ctx, 'villager_' + this.themeId + '_' + v.role + '_' + frame, sx, v.y, v.dir, 1, 0);
   });
 
-  // Inimigos Ganancia com sombra
+  // Inimigos com sombra de contato
   this.enemies.forEach((e) => {
     const sx = Math.round(e.x - cam);
     if (sx < -30 || sx > W + 30) return;
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.fillRect(sx - 6, e.y - 1, 12, 2);
-    const cadence = e.frozenTimer > 0 ? 4 : e.kind === 'breeder' ? 8 : 12;
-    const frame = e.walking ? K8.Sprites.walkFrame(tick, cadence, e.id) : 'idle';
-    const key = 'greed_' + e.kind + (frame === 'idle' ? '' : '_' + frame);
-    K8.Sprites.draw(ctx, key, sx, e.y, e.dir, 1, 0);
+    if (!drawRaider(ctx, e, sx, tick)) {
+      const cadence = e.frozenTimer > 0 ? 4 : e.kind === 'breeder' ? 8 : 12;
+      const frame = e.walking ? K8.Sprites.walkFrame(tick, cadence, e.id) : 'idle';
+      const key = 'greed_' + e.kind + (frame === 'idle' ? '' : '_' + frame);
+      K8.Sprites.draw(ctx, key, sx, e.y, e.dir, 1, 0);
+    }
     if (e.frozenTimer > 0) {
       ctx.fillStyle = 'rgba(56, 189, 248, 0.5)';
       ctx.fillRect(sx - 6, e.y - 14, 12, 14);

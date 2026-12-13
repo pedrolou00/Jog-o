@@ -30,7 +30,24 @@ K8.Enemy = function (kind, x, side, dayScale, guardian) {
   this.frozenTimer = 0;
   this.hitBySwing = 0;
   this.walking = false;
+  this.running = false;
+  this.turnTimer = 0;
+  this.attackAnimation = 0;
+  this.alternateAttack = false;
+  this.inMelee = false;
 };
+
+function faceEnemy(enemy, direction) {
+  if (enemy.dir === direction) return;
+  enemy.dir = direction;
+  enemy.turnTimer = 0.22;
+}
+
+function startEnemyAttack(enemy, cooldown) {
+  enemy.atkCd = cooldown;
+  enemy.attackAnimation = 0.38;
+  enemy.alternateAttack = !enemy.alternateAttack;
+}
 
 function moveEnemy(enemy, world, distance) {
   const previousX = enemy.x;
@@ -43,6 +60,10 @@ function moveEnemy(enemy, world, distance) {
 
 K8.Enemy.prototype.update = function (dt, world, player) {
   this.walking = false;
+  this.running = false;
+  this.inMelee = false;
+  this.turnTimer = Math.max(0, this.turnTimer - dt);
+  this.attackAnimation = Math.max(0, this.attackAnimation - dt);
   if (this.atkCd > 0) this.atkCd -= dt;
   if (this.frozenTimer > 0) this.frozenTimer -= dt;
   if (this.hitBySwing > 0) this.hitBySwing = Math.max(0, this.hitBySwing - dt);
@@ -54,9 +75,10 @@ K8.Enemy.prototype.update = function (dt, world, player) {
   // De dia, invasores noturnos fogem de volta para o portal (guardioes do portal ficam!)
   if (!world.isNight && !this.guardian) {
     const targetPortal = this.x < K8.CONFIG.CENTER_X ? world.portals[0] : world.portals[1];
-    this.dir = targetPortal.x >= this.x ? 1 : -1;
+    faceEnemy(this, targetPortal.x >= this.x ? 1 : -1);
     this.x += this.dir * this.speed * 1.3 * dt;
     this.walking = true;
+    this.running = true;
     if (Math.abs(this.x - targetPortal.x) < 18) {
       this.hp = 0;
       this.fled = true;
@@ -68,15 +90,16 @@ K8.Enemy.prototype.update = function (dt, world, player) {
   // Guardiao foca no jogador ou aldeoes proximos ao portal
   const targetX = this.guardian ? player.x : K8.CONFIG.CENTER_X;
   const toCenter = targetX >= this.x ? 1 : -1;
-  this.dir = toCenter;
+  faceEnemy(this, toCenter);
 
   // Verifica muralha bloqueando o caminho
   const blockingWall = world.walls.find(
     (w) => w.level > 0 && w.hp > 0 && Math.abs(w.x - this.x) < 14
   );
   if (blockingWall) {
+    this.inMelee = true;
     if (this.atkCd <= 0) {
-      this.atkCd = 0.85;
+      startEnemyAttack(this, 0.85);
       blockingWall.hp = Math.max(0, blockingWall.hp - this.damage);
       world.spawnParticles(blockingWall.x, this.y - 10, '#a8a29e', 4, 50);
       if (blockingWall.hp <= 0) {
@@ -91,8 +114,9 @@ K8.Enemy.prototype.update = function (dt, world, player) {
   const verticalReach = this.routeEnemy ? world.scenario?.enemyMeleeVerticalReach : undefined;
   const playerWithinReach = verticalReach === undefined || Math.abs(player.y - this.y) <= verticalReach;
   if (playerWithinReach && Math.abs(player.x - this.x) < 16) {
+    this.inMelee = true;
     if (this.atkCd <= 0) {
-      this.atkCd = 0.9;
+      startEnemyAttack(this, 0.9);
       if (player.shieldTimer > 0) {
         // Escudo de Bram reflete e empurra!
         this.hp -= 18;
@@ -117,8 +141,9 @@ K8.Enemy.prototype.update = function (dt, world, player) {
   // Verifica aldeoes por perto
   const victim = world.villagers.find((v) => Math.abs(v.x - this.x) < 14);
   if (victim) {
+    this.inMelee = true;
     if (this.atkCd <= 0) {
-      this.atkCd = 0.9;
+      startEnemyAttack(this, 0.9);
       victim.hp -= this.damage;
       world.spawnParticles(victim.x, victim.y - 8, '#ef4444', 3, 40);
     }
@@ -127,8 +152,9 @@ K8.Enemy.prototype.update = function (dt, world, player) {
 
   // Ataca base central se chegou no centro
   if (world.base.level > 0 && Math.abs(world.base.x - this.x) < 22) {
+    this.inMelee = true;
     if (this.atkCd <= 0) {
-      this.atkCd = 1.0;
+      startEnemyAttack(this, 1);
       world.base.hp = Math.max(0, world.base.hp - this.damage);
       world.spawnParticles(world.base.x, this.y - 12, '#f97316', 4, 50);
     }
@@ -137,6 +163,7 @@ K8.Enemy.prototype.update = function (dt, world, player) {
 
   // Avanca em direcao ao reino
   this.walking = moveEnemy(this, world, toCenter * this.speed * slow * dt);
+  this.running = this.walking && slow === 1 && Math.abs(targetX - this.x) > 48;
 };
 
 // ============================================================

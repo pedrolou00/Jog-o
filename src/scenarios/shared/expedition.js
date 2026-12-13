@@ -18,6 +18,21 @@
     if (branchArt) branchArt.src = config.climbScenery.branch;
     const ledgeArt = config.climbScenery?.ledges ? new Image() : null;
     if (ledgeArt) ledgeArt.src = config.climbScenery.ledges;
+    const rockPitFaces = new Map();
+    const marshTrail = config.shoreline ? new Image() : null;
+    const marshShore = config.shoreline ? new Image() : null;
+    if (config.shoreline) {
+      marshTrail.src = config.shoreline.trail;
+      marshShore.src = config.shoreline.atlas;
+    }
+    const riverProps = Object.fromEntries(Object.entries(config.shoreline?.riverProps ?? {}).map(([type, prop]) => {
+      const image = new Image();
+      image.src = prop.source;
+      return [type, { image, rect: prop.rect }];
+    }));
+    const ditchArt = config.shoreline?.ditch ? new Image() : null;
+    if (ditchArt) ditchArt.src = config.shoreline.ditch.source;
+    let ditchBankTexture = null;
 
     function drawStructure(ctx, name, x, y, width, anchor = 1, renderHeight) {
       const rect = config.structures?.[name];
@@ -29,6 +44,21 @@
         Math.round(y - height * anchor), width, height);
       ctx.restore();
       return true;
+    }
+
+    function drawGroundContact(ctx, x, y, width) {
+      // Darken just the edge where the sprite meets the trail.
+      const left = Math.round(x - width / 2);
+      ctx.fillStyle = 'rgba(36,29,28,0.28)';
+      ctx.fillRect(left, y, width, 1);
+      ctx.fillStyle = 'rgba(36,29,28,0.16)';
+      ctx.fillRect(left + 2, y + 1, width - 4, 1);
+    }
+
+    function drawGroundedStructure(ctx, name, x, ground, width, footWidth, renderHeight) {
+      if (!structureArt?.naturalWidth || !config.structures?.[name]) return false;
+      drawGroundContact(ctx, x, ground, footWidth);
+      return drawStructure(ctx, name, x, ground + 2, width, 1, renderHeight);
     }
 
     function enter({ world, player, showBanner, viewWidth, entry }) {
@@ -429,20 +459,25 @@
       const { tree, ridge } = config.climbScenery;
       const draw = (piece, x, width, height) => {
         if (x + width < 0 || x > K8.CONFIG.WIDTH) return;
-        ctx.drawImage(climbArt, ...piece.rect, Math.round(x), ground + 1 - height, width, height);
+        const anchor = piece.anchor ?? 0.5;
+        drawGroundContact(ctx, x + width * anchor, ground, Math.round(width * 0.55));
+        ctx.drawImage(climbArt, ...piece.rect, Math.round(x), ground + 2 - height, width, height);
       };
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       draw(tree, tree.x - camera - tree.width * tree.anchor, tree.width, tree.height);
       ctx.globalAlpha = 0.85;
-      draw(ridge, ridge.x - camera - 161, 147, 79);
-      draw(ridge, ridge.x - camera - 58, ridge.width, ridge.height);
+      for (const { offset, width, height } of ridge.placements) {
+        draw(ridge, ridge.x + offset - camera, width, height);
+      }
       ctx.restore();
     }
 
     function drawBackground({ ctx, world, player, tick }) {
       drawBackdrop(ctx, world, tick);
-      if (config.riverCrossings) {
+      if (hasMarshShoreline()) {
+        drawMarshGround(ctx, world.cameraX, K8.CONFIG.GROUND_Y);
+      } else if (config.riverCrossings) {
         // Leave the animated water layer visible through the gaps in the terrain.
         ctx.save();
         ctx.beginPath();
@@ -618,7 +653,7 @@
       return {
         scale,
         x: Math.round(sx - (doorX + doorWidth / 2) * scale),
-        y: Math.round(ground - height * scale),
+        y: Math.round(ground + (config.walkThroughGates ? 2 : 0) - height * scale),
       };
     }
 
@@ -682,6 +717,10 @@
       const top = ground - gate.height;
       if (structureArt?.naturalWidth || (obstacleArt?.naturalWidth && config.swampSprites)) {
         const artW = 118;
+        if (structureArt?.naturalWidth && config.walkThroughGates) {
+          drawGroundContact(ctx, sx - 37, ground, 27);
+          drawGroundContact(ctx, sx + 36, ground, 27);
+        }
         const artH = structureArt?.naturalWidth
           ? drawTexturedGate(ctx, sx, ground, open ? gate.openTime : 0)
           : 104;
@@ -821,12 +860,286 @@
     }
 
     function crossingWaterY(ground, gap, tick) {
-      return ground + 8 + Math.round(Math.sin(tick * 2.4 + gap.left * 0.03));
+      const depth = hasMarshShoreline() ? -5 : 17;
+      return ground + depth + Math.round(Math.sin(tick * 2.4 + gap.left * 0.03));
+    }
+
+    function hasMarshShoreline() {
+      return Boolean(marshTrail?.naturalWidth && marshShore?.naturalWidth);
+    }
+
+    function ditchFloorY(ground) {
+      return ground + 65;
+    }
+
+    function getDitchBankTexture() {
+      if (ditchBankTexture) return ditchBankTexture;
+      const [sx, sy, width, height] = config.shoreline.ditch.bank;
+      const texture = document.createElement('canvas');
+      texture.width = width;
+      texture.height = height;
+      const brush = texture.getContext('2d');
+      brush.drawImage(ditchArt, sx, sy, width, height, 0, 0, width, height);
+      brush.globalCompositeOperation = 'destination-in';
+      const side = brush.createLinearGradient(0, 0, width * 0.14, 0);
+      side.addColorStop(0, 'transparent');
+      side.addColorStop(1, '#fff');
+      brush.fillStyle = side;
+      brush.fillRect(0, 0, width, height);
+      const base = brush.createLinearGradient(0, height * 0.84, 0, height);
+      base.addColorStop(0, '#fff');
+      base.addColorStop(1, 'transparent');
+      brush.fillStyle = base;
+      brush.fillRect(0, 0, width, height);
+      ditchBankTexture = texture;
+      return texture;
+    }
+
+    function drawMarshDitchFloor(ctx, left, right, ground) {
+      const floor = ditchFloorY(ground);
+      const width = right - left;
+      ctx.save();
+      const soil = ctx.createLinearGradient(0, floor + 2, 0, K8.CONFIG.HEIGHT);
+      soil.addColorStop(0, '#493328');
+      soil.addColorStop(1, '#231a18');
+      ctx.fillStyle = soil;
+      ctx.fillRect(left + 10, floor + 4, width - 20, K8.CONFIG.HEIGHT - floor);
+      if (ditchArt?.naturalWidth) {
+        ctx.drawImage(ditchArt, ...config.shoreline.ditch.floor, left + 9, floor - 13, width - 18, 27);
+      }
+      ctx.restore();
+    }
+
+    function traceRockPit(ctx, profiles, left, right, top, ground, bottom) {
+      const depth = [ground + 6, ground + 15, ground + 28, ground + 48, bottom];
+      ctx.moveTo(left, top);
+      ctx.lineTo(right, top);
+      depth.forEach((y, index) => ctx.lineTo(right + profiles.right.slope[index], y));
+      for (let index = depth.length - 1; index >= 0; index--) {
+        ctx.lineTo(left - profiles.left.slope[index], depth[index]);
+      }
+      ctx.closePath();
+    }
+
+    function getRockPitFace(variant) {
+      let face = rockPitFaces.get(variant);
+      if (face) return face;
+      const width = ledgeArt.naturalWidth / 3;
+      const top = Math.floor(ledgeArt.naturalHeight * 0.2);
+      const height = ledgeArt.naturalHeight - top;
+      face = document.createElement('canvas');
+      face.width = width;
+      face.height = height;
+      const brush = face.getContext('2d');
+      brush.drawImage(ledgeArt, width * variant, top, width, height, 0, 0, width, height);
+      brush.globalCompositeOperation = 'destination-in';
+      const soil = brush.createLinearGradient(0, height * 0.5, 0, height);
+      soil.addColorStop(0, '#fff');
+      soil.addColorStop(1, 'transparent');
+      brush.fillStyle = soil;
+      brush.fillRect(0, 0, width, height);
+      const sides = brush.createLinearGradient(0, 0, width, 0);
+      sides.addColorStop(0, 'transparent');
+      sides.addColorStop(0.52, '#fff');
+      sides.addColorStop(1, '#fff');
+      brush.fillStyle = sides;
+      brush.fillRect(0, 0, width, height);
+      rockPitFaces.set(variant, face);
+      return face;
+    }
+
+    function drawMarshGround(ctx, camera, ground) {
+      const viewWidth = K8.CONFIG.WIDTH;
+      const top = ground - 2;
+      const bottom = K8.CONFIG.HEIGHT + 2;
+      const tileHeight = bottom - top;
+      const bankInset = 17;
+      const bankWidth = 48;
+      const screen = x => Math.round(x - camera);
+      const [trailX, trailY, trailWidth, trailHeight] = config.shoreline.trailRect;
+      const tileWidth = Math.round(tileHeight * trailWidth / trailHeight);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'medium';
+
+      // The distant swamp shows above each opening; the drop itself recedes
+      // into shadow and has no water or landing surface.
+      ctx.save();
+      ctx.beginPath();
+      for (const gap of config.gaps) {
+        if (gap.rockPit) traceRockPit(ctx, gap.rockPit, screen(gap.left), screen(gap.right), top, ground, bottom);
+      }
+      const pitShade = ctx.createLinearGradient(0, ground, 0, bottom);
+      pitShade.addColorStop(0, 'rgba(13,27,40,0.18)');
+      pitShade.addColorStop(0.5, 'rgba(13,26,40,0.78)');
+      pitShade.addColorStop(1, '#121a28');
+      ctx.fillStyle = pitShade;
+      ctx.fill();
+      ctx.restore();
+
+      // Carve rivers directly out of the trail texture so the soil and roots
+      // keep their pattern right up to the water.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, top, viewWidth, tileHeight);
+      for (const gap of config.gaps) {
+        const left = screen(gap.left);
+        const right = screen(gap.right);
+        if (right < -bankInset || left > viewWidth + bankInset) continue;
+        if (gap.rockPit) {
+          traceRockPit(ctx, gap.rockPit, left, right, top, ground, bottom);
+          continue;
+        }
+        if (!gap.ditch) {
+          ctx.moveTo(left, top);
+          ctx.lineTo(right, top);
+          ctx.bezierCurveTo(right - 2, ground + 2, right - 11, ground + 9, right - 15, ground + 22);
+          ctx.bezierCurveTo(right - 19, ground + 37, right - 27, ground + 57, right - 33, bottom);
+          ctx.lineTo(left + 36, bottom);
+          ctx.bezierCurveTo(left + 29, ground + 58, left + 20, ground + 43, left + 17, ground + 26);
+          ctx.bezierCurveTo(left + 15, ground + 13, left + 3, ground + 3, left, top);
+          ctx.closePath();
+          continue;
+        }
+        ctx.moveTo(left - bankInset, top);
+        ctx.lineTo(right + bankInset, top);
+        ctx.lineTo(right + bankInset, ground + 15);
+        ctx.lineTo(right - 6, ground + 32);
+        ctx.lineTo(right - 13, ground + 56);
+        ctx.lineTo(right - 15, bottom);
+        ctx.lineTo(left + 15, bottom);
+        ctx.lineTo(left + 12, ground + 62);
+        ctx.lineTo(left + 6, ground + 32);
+        ctx.lineTo(left - bankInset, ground + 15);
+        ctx.closePath();
+      }
+      ctx.clip('evenodd');
+      for (let tile = Math.floor(camera / tileWidth); screen(tile * tileWidth) < viewWidth; tile++) {
+        const x = screen(tile * tileWidth);
+        const direction = tile % 2 === 0 ? 1 : -1;
+        ctx.save();
+        ctx.translate(x + (direction < 0 ? tileWidth : 0), top);
+        ctx.scale(direction, 1);
+        ctx.drawImage(marshTrail, trailX, trailY, trailWidth, trailHeight, 0, 0, tileWidth, tileHeight);
+        ctx.restore();
+      }
+      // Overlay only within the solid terrain clip. Each face extends its
+      // ledge into the soil without any geometry inside the jump gap.
+      if (ledgeArt?.naturalWidth) {
+        for (const { left, right, rockPit } of config.gaps) {
+          if (!rockPit) continue;
+          for (const [lip, direction, bank] of [[left, 1, rockPit.left], [right, -1, rockPit.right]]) {
+            const x = screen(lip);
+            if (x < -bank.width || x > viewWidth + bank.width) continue;
+            ctx.save();
+            ctx.translate(x, ground);
+            ctx.scale(direction, 1);
+            ctx.filter = 'sepia(0.32) brightness(0.86)';
+            ctx.drawImage(getRockPitFace(bank.face), -bank.width + 3, -1, bank.width, bank.depth);
+            ctx.restore();
+          }
+        }
+      }
+      ctx.restore();
+
+      const drawReeds = (x, y, width, direction) => {
+        const height = Math.round(width * 0.68);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(direction, 1);
+        ctx.drawImage(marshShore, ...config.shoreline.reeds,
+          -Math.floor(width / 2), -height, width, height);
+        ctx.restore();
+      };
+
+      for (const gap of config.gaps) {
+        const left = screen(gap.left);
+        const right = screen(gap.right);
+        if (right < -bankWidth || left > viewWidth + bankWidth) continue;
+        if (gap.rockPit) continue;
+        if (gap.ditch) drawMarshDitchFloor(ctx, left, right, ground);
+        for (const [lip, direction] of [[gap.left, 1], [gap.right, -1]]) {
+          const edge = screen(lip);
+          if (edge < -bankWidth || edge > viewWidth + bankWidth) continue;
+          if (gap.ditch && ditchArt?.naturalWidth) {
+            ctx.save();
+            ctx.translate(edge, ground - 9);
+            ctx.scale(direction, 1);
+            ctx.drawImage(getDitchBankTexture(),
+              -bankInset - 11, 0, 67, ditchFloorY(ground) - ground + 13);
+            ctx.restore();
+          } else if (!gap.ditch && riverProps.stone?.image.naturalWidth) {
+            const { image, rect } = riverProps.stone;
+            ctx.save();
+            ctx.translate(edge + direction * 6, ground + 8);
+            ctx.scale(direction, 1);
+            ctx.filter = 'brightness(0.74) saturate(0.83)';
+            ctx.drawImage(image, ...rect, -5, 0, 13, 5);
+            ctx.restore();
+          }
+          drawReeds(edge - direction * 15, ground + 2, 21, direction);
+        }
+      }
+      const decorSpacing = 107;
+      for (let index = Math.floor((camera - 40) / decorSpacing);
+        index * decorSpacing < camera + viewWidth + 20; index++) {
+        const x = index * decorSpacing + (index * 19) % 35;
+        if (config.gaps.some(gap => x > gap.left - 30 && x < gap.right + 30)) continue;
+        drawReeds(screen(x), ground + 2, index % 4 === 1 ? 25 : 15, index % 2 === 0 ? -1 : 1);
+      }
+      for (const { x } of config.checkpoints) {
+        if (screen(x) < -50 || screen(x) > viewWidth + 50) continue;
+        drawReeds(screen(x - 24), ground + 3, 21, -1);
+        drawReeds(screen(x + 23), ground + 3, 15, 1);
+      }
+      for (const { x } of config.gates) {
+        if (screen(x) < -82 || screen(x) > viewWidth + 82) continue;
+        drawReeds(screen(x - 47), ground + 4, 23, 1);
+        drawReeds(screen(x + 49), ground + 4, 27, -1);
+      }
+      ctx.restore();
+    }
+
+    function drawShoreRipples(ctx, x, waterY, width, tick, seed) {
+      const spread = Math.sin(tick * 2.5 + seed) * 0.75;
+      ctx.save();
+      ctx.lineWidth = 0.65;
+      for (let ring = 0; ring < 2; ring++) {
+        ctx.strokeStyle = ring ? 'rgba(105,167,152,0.24)' : 'rgba(129,191,172,0.52)';
+        ctx.beginPath();
+        ctx.ellipse(x, waterY + ring, width * 0.47 + 1 + ring * 1.2 + spread,
+          1.5 + ring, 0, Math.PI * 0.04, Math.PI * 0.96);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawMarshDitchStep(ctx, x, y, width, ground, fragile) {
+      const [sx, sy, sw, sh] = config.shoreline.ditch.step;
+      const artWidth = width + 9;
+      const left = Math.round(x + (width - artWidth) / 2);
+      const top = y - 2;
+      const capSource = Math.round(sh * 0.22);
+      const capHeight = Math.max(5, Math.round(capSource * artWidth / sw));
+      const bodyTop = top + capHeight;
+      const base = ditchFloorY(ground) + 5;
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'medium';
+      if (fragile) ctx.filter = 'saturate(0.7) brightness(0.88)';
+      ctx.drawImage(ditchArt, sx, sy, sw, capSource, left, top, artWidth, capHeight);
+      ctx.drawImage(ditchArt, sx, sy + capSource, sw, sh - capSource,
+        left, bodyTop, artWidth, base - bodyTop);
+      ctx.restore();
     }
 
     function drawRiverCrossing(ctx, left, right, ground, waterY, tick) {
       const width = right - left;
-      for (const side of [-1, 1]) {
+      if (hasMarshShoreline()) {
+        drawShoreRipples(ctx, left + 4, waterY + 9, 12, tick, 1);
+        drawShoreRipples(ctx, right - 4, waterY + 9, 12, tick, 3);
+      }
+      for (const side of hasMarshShoreline() ? [] : [-1, 1]) {
         const edge = side < 0 ? left : right;
         ctx.save();
         ctx.beginPath();
@@ -834,15 +1147,15 @@
         ctx.lineTo(edge, ground);
         ctx.lineTo(edge - side * 2, ground + 7);
         ctx.lineTo(edge - side * 6, ground + 13);
-        ctx.lineTo(edge - side * 9, waterY + 13);
-        ctx.lineTo(edge + side * 8, waterY + 15);
+        ctx.lineTo(edge - side * 9, waterY + 4);
+        ctx.lineTo(edge + side * 8, waterY + 6);
         ctx.closePath();
         ctx.clip();
         ctx.fillStyle = '#40372d';
-        ctx.fillRect(edge - 11, ground, 22, waterY - ground + 15);
+        ctx.fillRect(edge - 11, ground, 22, waterY - ground + 6);
         drawStructure(ctx, 'cracked', edge + side * 8, ground + 1, 49, 0.15, 23);
         ctx.fillStyle = 'rgba(16,48,57,0.54)';
-        ctx.fillRect(edge - 11, waterY, 22, 15);
+        ctx.fillRect(edge - 11, waterY, 22, 6);
         ctx.restore();
       }
       ctx.save();
@@ -863,25 +1176,56 @@
     }
 
     function drawRiverPlatform(ctx, x, y, width, type, waterY, tick, fragile) {
+      const prop = riverProps[type];
+      if (prop?.image.naturalWidth) {
+        const [sx, sy, sw, sh] = prop.rect;
+        const artWidth = width + (type === 'floating' ? 0 : 2);
+        const artHeight = Math.round(sh * artWidth / sw);
+        const left = Math.round(x + (width - artWidth) / 2);
+        const top = y - 2;
+        const contact = Math.min(top + artHeight - 1, Math.max(top + 6, waterY));
+        const visibleHeight = contact - top + 1;
+        const visibleSource = Math.round(sh * visibleHeight / artHeight);
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'medium';
+        if (fragile) ctx.filter = 'saturate(0.73)';
+        ctx.drawImage(prop.image, sx, sy, sw, visibleSource, left, top, artWidth, visibleHeight);
+        ctx.globalAlpha = 0.2;
+        ctx.translate(left, contact + 1);
+        ctx.scale(1, -1);
+        ctx.drawImage(prop.image, sx, sy, sw, visibleSource, 0, -Math.min(8, visibleHeight),
+          artWidth, Math.min(8, visibleHeight));
+        ctx.restore();
+        drawShoreRipples(ctx, x + width / 2, contact, artWidth, tick, y * 0.1);
+        return;
+      }
       const name = type === 'floating' ? 'floating' : fragile ? 'cracked' : 'stone';
       const [sx, sy, sw, sh] = config.structures[name];
       const artWidth = width + 2;
       const top = y - 2;
-      const bottom = waterY + 3;
+      const bottom = waterY + 6;
       const artHeight = bottom - top;
       const capSource = Math.round(sh * (type === 'floating' ? 0.32 : 0.52));
       const capHeight = Math.round(capSource * artWidth / sw);
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(structureArt, sx, sy, sw, capSource, x - 1, top, artWidth, capHeight);
-      ctx.drawImage(structureArt, sx, sy + capSource, sw, sh - capSource,
-        x - 1, top + capHeight, artWidth, artHeight - capHeight);
+      const bodyY = top + capHeight;
+      const bodyHeight = artHeight - capHeight;
+      const waterline = capSource + Math.round((sh - capSource) * (waterY - bodyY) / bodyHeight);
+      ctx.drawImage(structureArt, sx, sy + capSource, sw, waterline - capSource,
+        x - 1, bodyY, artWidth, waterY - bodyY);
+      ctx.filter = 'brightness(0.64) saturate(0.76)';
+      ctx.drawImage(structureArt, sx, sy + waterline, sw, sh - waterline,
+        x - 1, waterY, artWidth, bottom - waterY);
+      ctx.filter = 'none';
       const ripple = Math.round(Math.sin(tick * 3 + y) * 2);
-      ctx.fillStyle = 'rgba(12,48,57,0.46)';
-      ctx.fillRect(x + 2, waterY + 1, width - 4, 2);
-      ctx.fillStyle = 'rgba(122,194,182,0.63)';
-      ctx.fillRect(x - 3 + ripple, bottom - 1, 7, 1);
-      ctx.fillRect(x + width - 6 - ripple, bottom, 8, 1);
+      ctx.fillStyle = 'rgba(101,174,166,0.58)';
+      ctx.fillRect(x - 3 + ripple, waterY, 7, 1);
+      ctx.fillRect(x + width - 4 - ripple, waterY + 1, 7, 1);
+      ctx.fillStyle = 'rgba(62,129,132,0.48)';
+      ctx.fillRect(x + Math.round(width * 0.2), waterY + 3, Math.round(width * 0.6), 1);
       ctx.restore();
     }
 
@@ -921,9 +1265,11 @@
     function drawClimbPlatform(ctx, platform, x, y, width, ground, camera) {
       if (!config.climbScenery) return false;
       if (platform.type === 'branch') return drawClimbBranch(ctx, platform, x, y, width, ground, camera);
-      const height = ground - y + 1;
+      const height = ground - y + 2;
       if (height <= 0) return false;
       if (platform.type === 'reed') {
+        if (!structureArt?.naturalWidth) return false;
+        drawGroundContact(ctx, x + width / 2, ground, width);
         return drawStructure(ctx, 'reed', x + width / 2, y, width, 0.1, Math.round(height / 0.9));
       }
       if (!['ridge', 'stone'].includes(platform.type)) return false;
@@ -935,6 +1281,7 @@
       const variant = Math.floor(platform.left / 14) % 3;
       const spriteHeight = Math.round(height / 0.88);
       const landingOffset = spriteHeight - height;
+      drawGroundContact(ctx, x + width / 2, ground, width);
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(ledgeArt, variant * cellWidth, 0, cellWidth, ledgeArt.naturalHeight,
@@ -957,8 +1304,11 @@
         const right = screen(gap.right);
         const width = right - left;
         if (!onscreen(left + width / 2)) continue;
+        if (gap.rockPit) continue;
         if (config.riverCrossings) {
-          drawRiverCrossing(ctx, left, right, ground, crossingWaterY(ground, gap, tick), tick);
+          if (!gap.ditch || !hasMarshShoreline()) {
+            drawRiverCrossing(ctx, left, right, ground, crossingWaterY(ground, gap, tick), tick);
+          }
           continue;
         }
         const pitTop = ground - 2;
@@ -1081,13 +1431,19 @@
         if (!onscreen(left + width / 2) || road.collapsed.has(index)) continue;
         const y = ground - platformHeight(platform, road);
         const center = bounds.left + width / 2;
-        const river = config.riverCrossings && config.gaps.find(gap => gap.left < center && center < gap.right);
-        if (river && structureArt?.naturalWidth && (platform.type === 'floating' || platform.type === 'stone')) {
+        const crossing = config.riverCrossings && config.gaps.find(gap => gap.left < center && center < gap.right);
+        const hasDitchStep = crossing?.ditch && ditchArt?.naturalWidth;
+        if (crossing && (hasDitchStep || riverProps[platform.type]?.image.naturalWidth || structureArt?.naturalWidth)
+          && (platform.type === 'floating' || platform.type === 'stone')) {
           const collapse = road.collapseTimers.get(index);
           const shaking = collapse !== undefined && collapse < 0.45;
           const lip = left + (shaking ? Math.round(Math.sin(tick * 36)) : 0);
-          drawRiverPlatform(ctx, lip, y, width, platform.type,
-            crossingWaterY(ground, river, tick), tick, Boolean(platform.collapse));
+          if (hasDitchStep) {
+            drawMarshDitchStep(ctx, lip, y, width, ground, Boolean(platform.collapse));
+          } else {
+            drawRiverPlatform(ctx, lip, y, width, platform.type,
+              crossingWaterY(ground, crossing, tick), tick, Boolean(platform.collapse));
+          }
           continue;
         }
         if (drawClimbPlatform(ctx, platform, left, y, width, ground, world.cameraX)) {
@@ -1123,9 +1479,9 @@
         const active = phase < hazard.activeFor;
         const warning = phase >= hazard.period - 0.8;
         const top = ground - (hazard.reach || 24);
-        const texturedThorns = hazard.art === 'thorns' && drawStructure(ctx,
+        const texturedThorns = hazard.art === 'thorns' && drawGroundedStructure(ctx,
           active ? 'thornsActive' : 'thornsIdle',
-          left + width / 2, ground + 1, width, 1, active ? ground - top + 1 : undefined);
+          left + width / 2, ground, width, width - 4, active ? ground - top + 2 : undefined);
         if (!texturedThorns) {
           ctx.fillStyle = active ? hazard.activeColor || config.hazard : warning ? hazard.warningColor || '#e3c16e' : config.hazardMuted;
           ctx.globalAlpha = active ? 0.9 : warning ? 0.72 + (Math.sin(tick * 13) + 1) * 0.12 : 0.52;
@@ -1148,7 +1504,7 @@
           ctx.globalAlpha = 1;
         }
         const signX = left - 17;
-        if (drawStructure(ctx, 'warning', signX, ground + 1, 28)) {
+        if (drawGroundedStructure(ctx, 'warning', signX, ground, 28, 22)) {
           if (warning || active) {
             ctx.fillStyle = active ? '#ee8b55' : '#f7ce75';
             ctx.fillRect(signX - 1, ground - 25, 2, 5);
@@ -1175,7 +1531,7 @@
           const active = index < gate.progress;
           const current = index === gate.progress && gate.progress < gate.levers.length;
           const pulse = 0.65 + (Math.sin(tick * 5 + index) + 1) * 0.14;
-          if (drawStructure(ctx, 'wheel', lx, ground + 1, 35)) {
+          if (drawGroundedStructure(ctx, 'wheel', lx, ground, 35, 29)) {
             ctx.fillStyle = current ? config.accent : active ? '#83d59c' : '#68635a';
             ctx.globalAlpha = current ? pulse : 1;
             ctx.fillRect(lx - 2, ground - 10, 4, 2);
@@ -1217,7 +1573,7 @@
       for (const [index, point] of road.checkpoints.entries()) {
         const sx = screen(point.x);
         if (!onscreen(sx)) continue;
-        if (drawStructure(ctx, 'checkpoint', sx, ground + 1, 40)) {
+        if (drawGroundedStructure(ctx, 'checkpoint', sx, ground, 40, 36)) {
           const lit = index <= road.checkpointIndex;
           const light = ctx.createRadialGradient(sx, ground - 44, 1, sx, ground - 44, 27);
           light.addColorStop(0, lit ? 'rgba(255,157,56,0.23)' : 'rgba(255,157,56,0.09)');
@@ -1267,7 +1623,7 @@
       }
 
       const finalX = screen(config.final.x);
-      if (onscreen(finalX) && !drawStructure(ctx, 'seal', finalX, ground + 1, 64)) {
+      if (onscreen(finalX) && !drawGroundedStructure(ctx, 'seal', finalX, ground, 64, 54)) {
         ctx.fillStyle = config.materials.default.shadow;
         ctx.fillRect(finalX - 18, ground - 6, 36, 7);
         ctx.fillStyle = config.materials.default.body;
@@ -1300,7 +1656,7 @@
       }
 
       const exitX = screen(config.worldWidth - 90);
-      if (onscreen(exitX) && drawStructure(ctx, 'exit', exitX + 14, ground + 1, 43)) {
+      if (onscreen(exitX) && drawGroundedStructure(ctx, 'exit', exitX + 14, ground, 43, 31)) {
         if (road.exitUnlocked) {
           const glow = ctx.createRadialGradient(exitX + 31, ground - 37, 0, exitX + 31, ground - 37, 12);
           glow.addColorStop(0, 'rgba(100,226,211,0.4)');

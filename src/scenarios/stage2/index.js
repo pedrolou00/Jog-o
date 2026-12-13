@@ -1,9 +1,25 @@
 (function () {
   window.K8 = window.K8 || {};
-  K8.Scenarios.register('stage2', K8.Scenarios.makeExpedition({
+  const stage = K8.Scenarios.makeExpedition({
     worldWidth: 6600,
     backdrop: 'src/scenarios/stage2/assets/backdrop.png',
     obstacles: 'src/scenarios/stage2/assets/obstacles.png',
+    shoreline: {
+      trail: 'src/scenarios/stage2/assets/marsh-trail.png',
+      atlas: 'src/scenarios/stage2/assets/marsh-shoreline.png',
+      trailRect: [0, 385, 1678, 550],
+      reeds: [1677, 292, 432, 293],
+      riverProps: {
+        stone: { source: 'src/scenarios/stage2/assets/river-stone.png', rect: [354, 282, 1065, 349] },
+        floating: { source: 'src/scenarios/stage2/assets/river-stump.png', rect: [257, 369, 647, 615] },
+      },
+      ditch: {
+        source: 'src/scenarios/stage2/assets/marsh-ditch.png',
+        bank: [50, 177, 908, 399],
+        step: [1009, 204, 410, 372],
+        floor: [1460, 446, 651, 132],
+      },
+    },
     structures: {
       source: 'src/scenarios/stage2/assets/structures.png',
       bridge: [0, 0, 418, 198],
@@ -40,7 +56,10 @@
       branch: 'src/scenarios/stage2/assets/willow-branch.png',
       ledges: 'src/scenarios/stage2/assets/rock-ledges.png',
       tree: { rect: [0, 59, 340, 245], x: 2088, width: 228, height: 164, anchor: 0.3 },
-      ridge: { rect: [340, 0, 300, 279], x: 3740, width: 196, height: 116 },
+      ridge: {
+        rect: [340, 0, 300, 279], x: 3574,
+        placements: [{ offset: 0, width: 98, height: 64 }, { offset: 148, width: 144, height: 102 }],
+      },
     },
     mapDetail: 'Pântano das Correntes · saltos, comportas e marés',
     nextRegion: 'stage3',
@@ -62,7 +81,22 @@
     ],
     gaps: [
       { left: 835, right: 930, fallText: 'A CORRENTE TE LEVOU · USE A PEDRA E O TRONCO' },
-      { left: 1810, right: 1945 }, { left: 2910, right: 3060 }, { left: 4030, right: 4185 }, { left: 5320, right: 5470 },
+      { left: 1810, right: 1945 },
+      { left: 2910, right: 3060, ditch: true },
+      { left: 3530, right: 3574, rockPit: {
+        left: { slope: [2, 9, 14, 16, 21], face: 1, width: 27, depth: 36 },
+        right: { slope: [4, 6, 11, 17, 18], face: 2, width: 25, depth: 34 },
+      } },
+      { left: 3672, right: 3722, rockPit: {
+        left: { slope: [3, 10, 13, 20, 23], face: 2, width: 33, depth: 44 },
+        right: { slope: [5, 7, 16, 21, 25], face: 0, width: 35, depth: 46 },
+      } },
+      { left: 3866, right: 3912, rockPit: {
+        left: { slope: [5, 8, 17, 21, 26], face: 0, width: 37, depth: 47 },
+        right: { slope: [2, 8, 10, 14, 19], face: 1, width: 29, depth: 38 },
+      } },
+      { left: 4030, right: 4185, ditch: true },
+      { left: 5320, right: 5470 },
     ],
     platforms: [
       { left: 855, right: 877, height: 12, type: 'stone' }, { left: 891, right: 915, height: 22, type: 'floating', motion: { amplitude: 2, speed: 1.8, phase: 0 } },
@@ -71,16 +105,19 @@
       { left: 4050, right: 4072, height: 13, type: 'floating', motion: { amplitude: 3, speed: 2, phase: 2 } }, { left: 4094, right: 4118, height: 24, type: 'stone', collapse: 0.95 }, { left: 4140, right: 4165, height: 12, type: 'floating', motion: { amplitude: 2, speed: 1.7, phase: 0 } },
       { left: 5340, right: 5364, height: 13, type: 'stone' }, { left: 5382, right: 5404, height: 24, type: 'floating', motion: { amplitude: 3, speed: 1.9, phase: 2 } }, { left: 5420, right: 5446, height: 12, type: 'stone', collapse: 0.85 },
       { left: 2255, right: 2300, height: 14, type: 'reed' }, { left: 2320, right: 2356, height: 28, type: 'stone' }, { left: 2550, right: 2582, height: 16, type: 'stone' },
-      { left: 3470, right: 3504, height: 16, type: 'stone', collapse: 0.85 }, { left: 3520, right: 3552, height: 27, type: 'stone', collapse: 0.72 },
+      { left: 3482, right: 3526, height: 16, type: 'ridge' },
       { left: 1992, right: 2042, height: 19, type: 'branch', rootX: 2088 },
       { left: 2050, right: 2106, height: 34, type: 'branch', rootX: 2088 },
       { left: 2114, right: 2170, height: 51, type: 'branch', rootX: 2088 },
       { left: 2180, right: 2226, height: 32, type: 'branch', rootX: 2088 },
-      { left: 3568, right: 3628, height: 18, type: 'ridge' },
-      { left: 3638, right: 3707, height: 34, type: 'ridge' },
-      { left: 3719, right: 3783, height: 24, type: 'ridge' },
-      { left: 3792, right: 3850, height: 44, type: 'ridge' },
-      { left: 3860, right: 3912, height: 28, type: 'ridge' },
+      { left: 3578, right: 3615, height: 17, type: 'ridge' },
+      { left: 3618, right: 3652, height: 29, type: 'ridge' },
+      { left: 3638, right: 3668, height: 21, type: 'ridge' },
+      { left: 3726, right: 3762, height: 16, type: 'ridge' },
+      { left: 3762, right: 3801, height: 30, type: 'ridge' },
+      { left: 3805, right: 3843, height: 43, type: 'ridge' },
+      { left: 3832, right: 3862, height: 24, type: 'ridge' },
+      { left: 3916, right: 3960, height: 18, type: 'ridge' },
     ],
     hazards: [
       { left: 1190, right: 1278, art: 'thorns', period: 4.2, activeFor: 1.25, phase: 0.8, reach: 34, damage: 16, hitText: 'ESPINHOS DO BREJO · PASSE QUANDO AS PONTAS BAIXAREM', particle: '#91a65a' },
@@ -105,5 +142,16 @@
       { x: 5050, kind: 'masked', count: 3, scale: 1.3, banner: 'A PATRULHA DO PÂNTANO AVANÇA!' },
     ],
     final: { trigger: 6080, x: 6280, kind: 'masked', hp: 140, damage: 20, speed: 55, banner: 'GUARDIÃO DO PÂNTANO · DERROTE-O PARA ABRIR A PASSAGEM', rewardBanner: 'O GUARDIÃO CAIU · PEGUE O SELO DA COMPORTA', exitBanner: 'SELO RECOLHIDO · A SAÍDA ESTÁ LIVRE' },
-  }));
+  });
+
+  K8.Scenarios.register('stage2', {
+    ...stage,
+    keepMusicOnRetry: true,
+    enter(context) {
+      stage.enter(context);
+      context.audio?.playScenarioMusic?.(
+        'stage2', 'src/scenarios/stage2/assets/Beneath_the_Toxic_Mire.mp3', { loop: true, volume: 0.26 },
+      );
+    },
+  });
 })();
