@@ -1,13 +1,19 @@
 (function () {
-// Panoramas do bosque, da igreja e do interior do circo.
+// Cenários do Bosque dos Balões e interiores da igreja e do circo.
 window.K8 = window.K8 || {};
 K8.Scenarios = K8.Scenarios || {};
 
 K8.Scenarios.BalloonForestRender = (function () {
   const SCENE_WIDTH = 900;
-  const EXTERIOR_WIDTH = 4800;
+  const EXTERIOR_SCENE_WIDTH = SCENE_WIDTH;
+  const EXTERIOR_WIDTH = 5050;
+  const CHURCH_EXTERIOR_X = 4765;
+  const CHURCH_ENTRANCE_X = 4760;
   const INTERIOR_WIDTH = 1550;
   const CHURCH_INTERIOR_WIDTH = SCENE_WIDTH;
+  const PANORAMA_CROSSFADE = 36;
+  const FLOOR_DEPTH = 22;
+  const BACKGROUND_PARALLAX = 0.16;
   const TREE_SOURCE_Y = 205;
   const TREE_SOURCE_HEIGHT = 1120;
   const TREE_WALK_SOURCE_Y = 340;
@@ -16,19 +22,14 @@ K8.Scenarios.BalloonForestRender = (function () {
   const TREE_WALK_HEIGHT = 205;
   const WALK_CYCLE = [0, 1, 2, 3, 4, 3, 2, 1];
   const exteriorScenes = [
-    { src: 'src/scenarios/balloon_forest/assets/village.jpg', walkLine: 0.76 },
-    { src: 'src/scenarios/balloon_forest/assets/village-to-forest.jpg', walkLine: 0.77 },
-    { src: 'src/scenarios/balloon_forest/assets/forest.jpg', walkLine: 0.78 },
-    { src: 'src/scenarios/balloon_forest/assets/forest-to-lakeside.jpg', walkLine: 0.73 },
-    { src: 'src/scenarios/balloon_forest/assets/lakeside-carnival.jpg', walkLine: 0.68 },
-    { src: 'src/scenarios/balloon_forest/assets/church-exterior.jpg', walkLine: 0.79 },
-    { src: 'src/scenarios/balloon_forest/assets/circus-stage.jpg', walkLine: 0.82 },
+    { src: 'src/scenarios/balloon_forest/assets/forest-path.jpeg', walkLine: 0.78 },
   ];
   const interiorScenes = [
     { src: 'src/scenarios/balloon_forest/assets/circus-interior.jpg', walkLine: 0.84 },
     { src: 'src/scenarios/balloon_forest/assets/pennywise-arena.jpg', walkLine: 0.86 },
   ];
   let exteriorPanorama = null;
+  let exteriorFloorTile = null;
   let interiorPanorama = null;
   let churchPanorama = null;
   const dummyFallSheet = new Image();
@@ -38,6 +39,11 @@ K8.Scenarios.BalloonForestRender = (function () {
   const churchInteriorImage = new Image();
   churchInteriorImage.onload = buildPanoramas;
   churchInteriorImage.src = 'src/scenarios/balloon_forest/assets/church-interior.jpg';
+  const universalFloorImage = new Image();
+  universalFloorImage.onload = buildPanoramas;
+  universalFloorImage.src = 'src/scenarios/balloon_forest/assets/balloon-universal-floor.jpeg';
+  const exteriorPropsSheet = new Image();
+  exteriorPropsSheet.src = 'src/scenarios/balloon_forest/assets/forest-props-sheet.png';
   const treeSheet = new Image();
   const treeFrames = [];
   treeSheet.onload = prepareTreeFrames;
@@ -79,6 +85,7 @@ K8.Scenarios.BalloonForestRender = (function () {
   });
 
   function getExteriorSceneStart(index) {
+    if (exteriorScenes.length < 2) return 0;
     return index * (EXTERIOR_WIDTH - SCENE_WIDTH) / (exteriorScenes.length - 1);
   }
 
@@ -86,11 +93,11 @@ K8.Scenarios.BalloonForestRender = (function () {
     return index * (INTERIOR_WIDTH - SCENE_WIDTH) / (interiorScenes.length - 1);
   }
 
-  function buildPanorama(scenes, sceneImages, worldWidth) {
+  function buildPanorama(scenes, sceneImages, worldWidth, frameWidth = SCENE_WIDTH, floorImage = null, floorEndSceneIndex = 0, clipAtGround = false) {
     const height = K8.CONFIG.HEIGHT;
     const resolution = K8.CONFIG.UI_SCALE || 1;
-    const sceneStep = scenes.length > 1 ? (worldWidth - SCENE_WIDTH) / (scenes.length - 1) : 0;
-    const overlap = SCENE_WIDTH - sceneStep;
+    const sceneStep = scenes.length > 1 ? (worldWidth - frameWidth) / (scenes.length - 1) : 0;
+    const overlap = Math.max(0, frameWidth - sceneStep);
     const strip = document.createElement('canvas');
     strip.width = worldWidth * resolution;
     strip.height = height * resolution;
@@ -101,44 +108,177 @@ K8.Scenarios.BalloonForestRender = (function () {
     scenes.forEach((scene, index) => {
       const image = sceneImages[index];
       const layer = document.createElement('canvas');
-      layer.width = SCENE_WIDTH * resolution;
+      layer.width = frameWidth * resolution;
       layer.height = height * resolution;
       const layerCtx = layer.getContext('2d');
       layerCtx.imageSmoothingEnabled = true;
       layerCtx.imageSmoothingQuality = 'high';
 
       // Mantém proporção e qualidade das fontes e alinha o chão pintado ao jogador.
-      const sceneHeight = SCENE_WIDTH * image.naturalHeight / image.naturalWidth * resolution;
+      const sceneHeight = frameWidth * image.naturalHeight / image.naturalWidth * resolution;
       const sceneY = K8.CONFIG.GROUND_Y * resolution - sceneHeight * scene.walkLine;
-      layerCtx.drawImage(image, 0, sceneY, SCENE_WIDTH * resolution, sceneHeight);
-
-      const fade = layerCtx.createLinearGradient(0, 0, SCENE_WIDTH * resolution, 0);
-      if (index === 0) fade.addColorStop(0, 'rgba(255,255,255,1)');
-      else {
-        fade.addColorStop(0, 'rgba(255,255,255,0)');
-        fade.addColorStop(overlap / SCENE_WIDTH, 'rgba(255,255,255,1)');
+      // Desenha cada panorama inteiro numa única passada, sem deformar suas colunas.
+      if (floorImage || clipAtGround) {
+        layerCtx.save();
+        layerCtx.beginPath();
+        layerCtx.rect(0, 0, frameWidth * resolution, K8.CONFIG.GROUND_Y * resolution);
+        layerCtx.clip();
+        layerCtx.drawImage(image, 0, sceneY, frameWidth * resolution, sceneHeight);
+        layerCtx.restore();
+      } else {
+        layerCtx.drawImage(image, 0, sceneY, frameWidth * resolution, sceneHeight);
       }
-      if (index < scenes.length - 1) {
-        fade.addColorStop((SCENE_WIDTH - overlap) / SCENE_WIDTH, 'rgba(255,255,255,1)');
-        fade.addColorStop(1, 'rgba(255,255,255,0)');
-      } else fade.addColorStop(1, 'rgba(255,255,255,1)');
-      layerCtx.globalCompositeOperation = 'destination-in';
-      layerCtx.fillStyle = fade;
-      layerCtx.fillRect(0, 0, SCENE_WIDTH * resolution, height * resolution);
+
+      // Cada imagem cobre a sobreposição seguinte por completo: corte opaco,
+      // sem gradiente de alpha que deixe uma faixa transparente na emenda.
+      stripCtx.globalCompositeOperation = 'source-over';
       stripCtx.drawImage(layer, Math.round(index * sceneStep * resolution), 0);
     });
+
+    if (floorImage && floorImage.complete && floorImage.naturalWidth > 0 && floorEndSceneIndex > 0) {
+      const floorEndX = scenes.length === 1
+        ? worldWidth
+        : Math.min(worldWidth, floorEndSceneIndex * sceneStep);
+      const floorWidth = frameWidth * resolution;
+      const floorHeight = Math.min(FLOOR_DEPTH * resolution, floorWidth * floorImage.naturalHeight / floorImage.naturalWidth);
+      const floorSourceHeight = Math.min(floorImage.naturalHeight, floorHeight / floorWidth * floorImage.naturalWidth);
+      const floorY = K8.CONFIG.GROUND_Y * resolution;
+      stripCtx.save();
+      stripCtx.beginPath();
+      stripCtx.rect(0, 0, floorEndX * resolution, height * resolution);
+      stripCtx.clip();
+      stripCtx.imageSmoothingEnabled = true;
+      stripCtx.imageSmoothingQuality = 'high';
+      for (let x = 0; x < floorEndX; x += frameWidth) {
+        stripCtx.drawImage(
+          floorImage,
+          0,
+          0,
+          floorImage.naturalWidth,
+          floorSourceHeight,
+          x * resolution,
+          floorY,
+          floorWidth,
+          floorHeight,
+        );
+      }
+      stripCtx.restore();
+    }
     return strip;
   }
 
+  function buildExteriorFloorTile() {
+    const resolution = K8.CONFIG.UI_SCALE || 1;
+    const tile = document.createElement('canvas');
+    tile.width = SCENE_WIDTH * resolution;
+    tile.height = FLOOR_DEPTH * resolution;
+    const tileCtx = tile.getContext('2d');
+    tileCtx.imageSmoothingEnabled = true;
+    tileCtx.imageSmoothingQuality = 'high';
+    const sourceHeight = Math.min(
+      universalFloorImage.naturalHeight,
+      FLOOR_DEPTH / SCENE_WIDTH * universalFloorImage.naturalWidth,
+    );
+    tileCtx.drawImage(
+      universalFloorImage,
+      0,
+      0,
+      universalFloorImage.naturalWidth,
+      sourceHeight,
+      0,
+      0,
+      tile.width,
+      tile.height,
+    );
+    return tile;
+  }
+
   function buildPanoramas() {
-    if (exteriorPanorama || !churchInteriorImage.complete || !churchInteriorImage.naturalWidth || !images.every((image) => image.complete && image.naturalWidth > 0)) return;
-    exteriorPanorama = buildPanorama(exteriorScenes, images.slice(0, exteriorScenes.length), EXTERIOR_WIDTH);
+    if (exteriorPanorama || !churchInteriorImage.complete || !churchInteriorImage.naturalWidth || !universalFloorImage.complete || !universalFloorImage.naturalWidth || !images.every((image) => image.complete && image.naturalWidth > 0)) return;
+    exteriorPanorama = buildPanorama(
+      exteriorScenes,
+      images.slice(0, exteriorScenes.length),
+      SCENE_WIDTH,
+      EXTERIOR_SCENE_WIDTH,
+      null,
+      0,
+      true,
+    );
+    exteriorFloorTile = buildExteriorFloorTile();
     interiorPanorama = buildPanorama(interiorScenes, images.slice(exteriorScenes.length), INTERIOR_WIDTH);
     churchPanorama = buildPanorama(
       [{ src: 'church-interior', walkLine: 0.9 }],
       [churchInteriorImage],
       CHURCH_INTERIOR_WIDTH,
     );
+  }
+
+  const exteriorProps = [
+    // Os objetos ficam nas bordas do caminho, preservando a faixa caminhável.
+    // Os retângulos acompanham os pixels visíveis; a margem transparente da folha
+    // não pode ser confundida com a base dos objetos.
+    { x: 970,  src: [465, 217, 267, 171], width: 170, baseY: 374 }, // tenda com fogo-fátuo
+    { x: 1510, src: [96, 439, 205, 313], width: 132, baseY: 751 }, // torre com gaiolas
+    { x: 2060, src: [54, 834, 304, 286], width: 185, baseY: 1118, groundOffset: 8 }, // casa assombrada
+    { x: 2600, src: [1301, 489, 207, 266], width: 158, baseY: 753, groundOffset: 10 }, // moinho
+    { x: 3160, src: [421, 562, 355, 205], width: 225, baseY: 765, groundOffset: 10 }, // portão do cemitério
+    { x: 3570, src: [874, 513, 245, 243], width: 145, baseY: 752, groundOffset: 8 }, // mausoléu
+    { x: 3930, src: [1303, 931, 186, 181], width: 122, baseY: 1108, groundOffset: 8 }, // poço fantasmagórico
+    { x: 4230, src: [1268, 1230, 247, 249], width: 145, baseY: 1477, groundOffset: 7 }, // árvore das lanternas
+    { x: 4480, src: [56, 1283, 289, 196], width: 145, baseY: 1450 }, // cripta
+    { x: CHURCH_EXTERIOR_X, src: [818, 35, 358, 354], width: 260, baseY: 375 }, // igreja final
+  ];
+
+  function drawExteriorBackground(ctx, world) {
+    const width = K8.CONFIG.WIDTH;
+    const height = K8.CONFIG.HEIGHT;
+    const groundY = K8.CONFIG.GROUND_Y;
+    const parallaxOffset = ((world.cameraX * BACKGROUND_PARALLAX) % SCENE_WIDTH + SCENE_WIDTH) % SCENE_WIDTH;
+    ctx.save();
+    ctx.fillStyle = '#101a21';
+    ctx.fillRect(0, 0, width, groundY);
+    const firstTileX = -parallaxOffset;
+    for (let x = firstTileX, index = 0; x < width; x += SCENE_WIDTH, index++) {
+      const tileX = Math.round(x);
+      if (index % 2 === 0) {
+        ctx.drawImage(exteriorPanorama, tileX, 0, SCENE_WIDTH, height);
+      } else {
+        ctx.save();
+        ctx.translate(tileX + SCENE_WIDTH, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(exteriorPanorama, 0, 0, SCENE_WIDTH, height);
+        ctx.restore();
+      }
+    }
+
+    // O piso acompanha a câmera no mesmo ritmo do jogador; a água permanece livre abaixo.
+    if (exteriorFloorTile) {
+      const floorOffset = -((world.cameraX % SCENE_WIDTH) + SCENE_WIDTH) % SCENE_WIDTH;
+      for (let x = floorOffset; x < width; x += SCENE_WIDTH) {
+        ctx.drawImage(exteriorFloorTile, Math.round(x), groundY, SCENE_WIDTH, FLOOR_DEPTH);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawExteriorProps(ctx, world) {
+    if (!exteriorPropsSheet.complete || !exteriorPropsSheet.naturalWidth) return;
+    const groundY = K8.CONFIG.GROUND_Y;
+    exteriorProps.forEach(({ x, src, width, baseY, groundOffset = 0 }) => {
+      const height = width * src[3] / src[2];
+      const screenX = Math.round(x - world.cameraX - width / 2);
+      const scale = width / src[2];
+      const topY = groundY - (baseY - src[1]) * scale + groundOffset;
+      if (screenX > K8.CONFIG.WIDTH || screenX + width < 0) return;
+      ctx.drawImage(
+        exteriorPropsSheet,
+        src[0], src[1], src[2], src[3],
+        screenX,
+        topY,
+        width,
+        height,
+      );
+    });
   }
 
   function prepareGridFrames(sheet, count, target) {
@@ -368,7 +508,7 @@ K8.Scenarios.BalloonForestRender = (function () {
       width = image.width * scale;
       height = image.height * scale;
       const sceneHeight = SCENE_WIDTH * treeSheet.naturalHeight / treeSheet.naturalWidth;
-      y = K8.CONFIG.GROUND_Y - sceneHeight * exteriorScenes[2].walkLine + TREE_SOURCE_Y * scale;
+      y = K8.CONFIG.GROUND_Y - sceneHeight * exteriorScenes[0].walkLine + TREE_SOURCE_Y * scale;
     }
 
     const shakeX = Math.sin(tick * 24) * (tree.phase === 'awakening' || tree.phase === 'attack' ? 2 : 0);
@@ -602,18 +742,23 @@ K8.Scenarios.BalloonForestRender = (function () {
     if (panorama) {
       ctx.save();
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(
-        panorama,
-        0,
-        0,
-        panorama.width,
-        panorama.height,
-        -Math.round(world.cameraX),
-        0,
-        world.width,
-        K8.CONFIG.HEIGHT,
-      );
-      if (!inside && !churchInside) drawLivingTree(ctx, world, tick, livingTree);
+      if (!inside && !churchInside) {
+        drawExteriorBackground(ctx, world);
+        drawExteriorProps(ctx, world);
+        drawLivingTree(ctx, world, tick, livingTree);
+      } else {
+        ctx.drawImage(
+          panorama,
+          0,
+          0,
+          panorama.width,
+          panorama.height,
+          -Math.round(world.cameraX),
+          0,
+          world.width,
+          K8.CONFIG.HEIGHT,
+        );
+      }
       if (churchInside) drawChurchPriest(ctx, world, tick, churchPriest);
       world.renderEntitiesAndEffects(ctx, tick);
       ctx.restore();
@@ -633,6 +778,8 @@ K8.Scenarios.BalloonForestRender = (function () {
     getExteriorSceneStart,
     getInteriorSceneStart,
     worldWidth: EXTERIOR_WIDTH,
+    churchExteriorX: CHURCH_EXTERIOR_X,
+    churchEntranceX: CHURCH_ENTRANCE_X,
     interiorWorldWidth: INTERIOR_WIDTH,
     churchInteriorWorldWidth: CHURCH_INTERIOR_WIDTH,
   };

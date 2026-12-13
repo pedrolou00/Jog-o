@@ -83,7 +83,18 @@ K8.Game = (function () {
       voiceStage: 0,
       party: (world?.scenario?.companions || [])
         .filter((member) => member && member.hp > 0)
-        .map((member, index) => ({ member, offset: (index + 1) * 25, px: 130 - (index + 1) * 25, py: 300, dir: 1 })),
+        .map((member, index) => ({
+          member,
+          px: 32 + index * 28,
+          py: 300,
+          vx: 0,
+          vy: 0,
+          dir: 1,
+          onGround: true,
+          jumpCooldown: 0.28 + index * 0.16,
+          damageCooldown: 0,
+          active: true,
+        })),
       grounds: [
         [0, 210],
         [278, 490],
@@ -161,14 +172,6 @@ K8.Game = (function () {
     m.vx = move * 145;
     m.px = Math.max(16, m.px + m.vx * dt);
 
-    // Os companheiros também atravessam a ilusão; seguem o herói no percurso
-    // do Mario mantendo os sprites e a vida que tinham no cenário principal.
-    m.party.forEach((follower) => {
-      follower.px = Math.max(16, m.px - follower.offset * m.dir);
-      follower.py = m.py;
-      follower.dir = m.dir;
-    });
-
     if ((keys[K8.UI.Settings.getKey('jump')] || keys['ArrowUp']) && m.onGround) {
       m.vy = -315;
       m.onGround = false;
@@ -235,12 +238,108 @@ K8.Game = (function () {
       }
     }
 
+    // Cada aliado atravessa a ilusão com sua própria física e decisões de salto.
+    m.party.forEach((follower) => updateMarioPartyMember(follower, dt, m));
+
     m.camX = Math.max(0, Math.min(m.levelW - W, m.px - W * 0.36));
 
     if (m.px >= m.flagX) {
       finishMarioGame(true);
     } else if (m.py > H + 24) {
       finishMarioGame(false);
+    }
+  }
+
+  function hurtMarioPartyMember(follower, damage, knockback = -70) {
+    if (!follower?.active || follower.damageCooldown > 0) return;
+    follower.damageCooldown = 0.85;
+    follower.member.hp = Math.max(0, follower.member.hp - damage);
+    follower.vx = knockback;
+    if (follower.member.hp <= 0) {
+      follower.active = false;
+      follower.vx = 0;
+      follower.member.defeatAt = tick;
+    }
+  }
+
+  function updateMarioPartyMember(follower, dt, m) {
+    if (!follower.active || follower.member.hp <= 0) return;
+    follower.damageCooldown = Math.max(0, follower.damageCooldown - dt);
+    follower.jumpCooldown = Math.max(0, follower.jumpCooldown - dt);
+
+    const speed = 112 + follower.member.partyIndex * 7;
+    const groundIndex = m.grounds.findIndex(([left, right]) => follower.px >= left && follower.px <= right);
+    const groundEdge = groundIndex >= 0 && groundIndex < m.grounds.length - 1
+      ? m.grounds[groundIndex][1]
+      : Infinity;
+    const gapAhead = groundEdge - follower.px <= 54;
+    const pipeAhead = m.pipes.some((pipe) => pipe.x + 28 >= follower.px && pipe.x - follower.px <= 50);
+    const goombaAhead = m.goombas.some((goomba) => goomba.alive && goomba.x >= follower.px - 12 && goomba.x - follower.px <= 48);
+    const shouldJump = gapAhead || pipeAhead || goombaAhead;
+
+    follower.dir = 1;
+    follower.vx = Math.min(speed, Math.max(0, follower.vx + speed * dt * 8));
+    if (follower.onGround && shouldJump && follower.jumpCooldown <= 0) {
+      follower.vy = -315;
+      follower.onGround = false;
+      follower.jumpCooldown = 0.62 + follower.member.partyIndex * 0.08;
+    }
+
+    const prevY = follower.py;
+    follower.px = Math.min(m.flagX, follower.px + follower.vx * dt);
+    follower.vy += 680 * dt;
+    follower.py += follower.vy * dt;
+    follower.onGround = false;
+
+    if (m.grounds.some(([left, right]) => follower.px >= left && follower.px <= right) &&
+        prevY <= m.groundY && follower.py >= m.groundY && follower.vy >= 0) {
+      follower.py = m.groundY;
+      follower.vy = 0;
+      follower.onGround = true;
+    }
+    m.platforms.forEach((platform) => {
+      if (follower.px >= platform.x - 6 && follower.px <= platform.x + platform.w + 6 &&
+          prevY <= platform.y && follower.py >= platform.y && follower.vy >= 0) {
+        follower.py = platform.y;
+        follower.vy = 0;
+        follower.onGround = true;
+      }
+    });
+    m.pipes.forEach((pipe) => {
+      const topY = m.groundY - pipe.h;
+      if (follower.px >= pipe.x - 4 && follower.px <= pipe.x + 28 &&
+          prevY <= topY && follower.py >= topY && follower.vy >= 0) {
+        follower.py = topY;
+        follower.vy = 0;
+        follower.onGround = true;
+      }
+      if (pipe.piranha) {
+        const pop = Math.max(0, Math.sin(tick * 2.4 + pipe.phase));
+        if (pop > 0.25 && Math.abs(follower.px - (pipe.x + 12)) < 15 &&
+            follower.py > topY - pop * 20 - 4 && follower.py <= topY + 6) {
+          hurtMarioPartyMember(follower, 18);
+        }
+      }
+    });
+
+    m.goombas.forEach((goomba) => {
+      if (!goomba.alive || Math.abs(follower.px - goomba.x) >= 14 ||
+          Math.abs(follower.py - m.groundY) >= 20 || follower.damageCooldown > 0) return;
+      if (follower.vy > 0 && prevY <= m.groundY - 6) {
+        goomba.alive = false;
+        follower.vy = -230;
+        follower.onGround = false;
+        follower.jumpCooldown = 0.4;
+        K8.Audio.play('marioJump');
+      } else {
+        hurtMarioPartyMember(follower, 14);
+      }
+    });
+
+    if (follower.py > H + 24) {
+      follower.member.hp = 0;
+      follower.active = false;
+      follower.member.defeatAt = tick;
     }
   }
 
@@ -412,10 +511,19 @@ K8.Game = (function () {
     K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + frame, psx, Math.round(m.py), m.dir, 1, 0);
     m.party.forEach((follower) => {
       const member = follower.member;
-      if (!member || member.hp <= 0) return;
-      const followerFrame = Math.abs(m.vx) > 5 ? K8.Sprites.walkFrame(tick, 12, member.partyIndex || 0) : 'idle';
+      if (!follower.active || !member || member.hp <= 0) return;
+      const followerFrame = Math.abs(follower.vx) > 5 ? K8.Sprites.walkFrame(tick, 12, member.partyIndex || 0) : 'idle';
+      const followerX = Math.round(follower.px - cam);
+      const followerY = Math.round(follower.py);
       K8.Sprites.draw(ctx, 'nomad_' + member.char.id + '_' + followerFrame,
-        Math.round(follower.px - cam), Math.round(follower.py), follower.dir, 0.82, 0);
+        followerX, followerY, follower.dir, 0.82, 0);
+      if (member.hp < member.maxHp) {
+        const healthRatio = Math.max(0, member.hp / member.maxHp);
+        ctx.fillStyle = 'rgba(12, 10, 10, 0.82)';
+        ctx.fillRect(followerX - 9, followerY - 34, 18, 3);
+        ctx.fillStyle = healthRatio > 0.35 ? '#4ade80' : '#ef4444';
+        ctx.fillRect(followerX - 8, followerY - 33, Math.round(16 * healthRatio), 1);
+      }
     });
 
     // HUD do mini-game
@@ -1441,6 +1549,10 @@ K8.Game = (function () {
         canvas.style.filter = '';
       }
     }
+    // Clear persistent buffers before drawing: custom scenarios may leave
+    // transparent space under their ground for water or later scenery.
+    sceneCtx.clearRect(0, 0, W, H);
+    ctx.clearRect(0, 0, W, H);
     const shakeX = world.shake > 0 ? (Math.random() - 0.5) * 4 : 0;
     const shakeY = world.shake > 0 ? (Math.random() - 0.5) * 4 : 0;
     sceneCtx.save();
