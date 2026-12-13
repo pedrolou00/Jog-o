@@ -27,6 +27,9 @@ cenário. O núcleo (`core/main.js`) chama os hooks disponíveis:
   `openEquipment()` para abrir a tela compartilhada de escolha de classe.
 - `getPlatformFloor(context)`: informa o topo de plataformas próprias do cenário
   para colisão e aterrissagem.
+- `constrainEnemyX({ previousX, nextX })`: limita o movimento horizontal dos
+  inimigos do percurso. `enemyMeleeVerticalReach` limita a diferença de altura
+  em que eles podem acertar o herói.
 - `afterPlayerUpdate(context)`: roda mecânicas depois do movimento do herói e
   pode retornar `true` para encerrar o quadro após um reinício controlado.
 - `renderForeground(context)`: desenha objetos do cenário sobre o fundo e sob o

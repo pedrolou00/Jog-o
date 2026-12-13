@@ -1867,7 +1867,7 @@ K8.Game = (function () {
           const scenario = world.scenario;
           if (state === 'gameover' && e.code === 'Enter') {
             const retryEntry = scenario?.retryEntry?.({ world, player });
-            if (retryEntry) enterRegion(retryEntry, true);
+            if (retryEntry || retryEntry === 0) enterRegion(retryEntry, true);
             else openWorldMap();
             return;
           }
@@ -1913,7 +1913,7 @@ K8.Game = (function () {
 
       if (state === 'gameover' && e.button === 0 && K8.UI.Menu.endActionHitTest(mx, my)) {
         const retryEntry = world.scenario?.retryEntry?.({ world, player });
-        if (retryEntry) enterRegion(retryEntry, true);
+        if (retryEntry || retryEntry === 0) enterRegion(retryEntry, true);
         else openWorldMap();
         return;
       }
