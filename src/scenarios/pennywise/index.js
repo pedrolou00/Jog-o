@@ -29,6 +29,12 @@ K8.Scenarios.register('pennywise', {
     context.showBanner('DERROTE O CHEFE · ' + context.region.location.toUpperCase(), 3.5);
   },
 
+  retryEntry({ world }) {
+    return world?.boss?.isPennywise && world.boss.hp > 0
+      ? { retryPennywise: true, label: 'VOLTAR À LUTA CONTRA PENNYWISE' }
+      : null;
+  },
+
   onMiniGameResult({ won, world, player, audio, showBanner }) {
     if (won) {
       audio.play('marioWin');

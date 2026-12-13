@@ -46,11 +46,8 @@ K8.Scenarios.register('balloon_forest', {
   priestReturnMusicPending: false,
   priestDialogueClips: [],
   priestDialogueIndex: -1,
-  entranceX(world) {
-    return K8.Scenarios.BalloonForestRender.getExteriorSceneStart(6) + 640;
-  },
   churchEntranceX(world) {
-    return K8.Scenarios.BalloonForestRender.getExteriorSceneStart(5) + 730;
+    return K8.Scenarios.BalloonForestRender.churchEntranceX;
   },
   churchExitX() {
     // A porta da imagem interna fica no arco aberto à esquerda.
@@ -65,8 +62,9 @@ K8.Scenarios.register('balloon_forest', {
 
   enter({ world, player, audio, dialogues, showBanner, entry }) {
     const respawnAtChurch = entry?.respawnAtChurch === true;
+    const respawnAtCircus = entry?.respawnAtCircus === true;
     this.updateMode = 'exclusive';
-    this.entrancePhase = 'outside';
+    this.entrancePhase = respawnAtCircus ? 'inside' : 'outside';
     this.churchPhase = respawnAtChurch ? 'inside' : 'outside';
     this.transitionTimer = 0;
     this.treePhase = 'dormant';
@@ -84,7 +82,9 @@ K8.Scenarios.register('balloon_forest', {
     this.dummyAmbushTriggered = false;
     world.width = respawnAtChurch
       ? K8.Scenarios.BalloonForestRender.churchInteriorWorldWidth
-      : K8.Scenarios.BalloonForestRender.worldWidth;
+      : respawnAtCircus
+        ? K8.Scenarios.BalloonForestRender.interiorWorldWidth
+        : K8.Scenarios.BalloonForestRender.worldWidth;
     world.cameraX = 0;
     world.equipmentX = -10000;
     world.portals.length = 0;
@@ -101,7 +101,8 @@ K8.Scenarios.register('balloon_forest', {
     world.bossArena = null;
     world.isNight = true;
     world.timeOfDay = 0.78;
-    player.x = respawnAtChurch ? 150 : 100;
+    const circusStart = K8.Scenarios.BalloonForestRender.getInteriorSceneStart(1);
+    player.x = respawnAtChurch ? 150 : respawnAtCircus ? circusStart + 290 : 100;
     player.y = K8.CONFIG.GROUND_Y;
     player.dir = 1;
     this.createCompanions(player);
@@ -124,6 +125,24 @@ K8.Scenarios.register('balloon_forest', {
       world.boss = priest;
       audio?.stopScenarioMusic?.('balloon_forest');
       showBanner('VOCÊ RENASCEU · O PADRE DEVORADOR VOLTOU!', 3.5);
+    } else if (respawnAtCircus) {
+      const center = circusStart + 450;
+      const boss = new K8.PennywiseBoss(center);
+      boss.dir = -1;
+      boss.pendingFirstChase = true;
+      boss.speakAndWait('spawn', 5.2);
+      world.bossArena = {
+        id: 'balloon_forest', center: circusStart + 430,
+        minX: 40, maxX: world.width - 80, title: 'Circo dos Balões',
+      };
+      world.boss = boss;
+      world.cameraX = Math.max(0, player.x - K8.CONFIG.CENTER_X);
+      this.updateMode = 'normal';
+      audio?.stopScenarioMusic?.('balloon_forest');
+      audio?.playScenarioMusic?.('pennywise', 'src/engine/audio/pennywise-theme.mp3', { volume: 0.24 });
+      audio?.play?.('pennywiseLaugh');
+      dialogues?.setBossFocus?.(true);
+      showBanner('VOCÊ RENASCEU · ENFRENTE PENNYWISE NOVAMENTE!', 3.5);
     } else {
       audio?.playScenarioMusic?.(
         'balloon_forest',
@@ -135,6 +154,9 @@ K8.Scenarios.register('balloon_forest', {
   },
 
   retryEntry({ world }) {
+    if (this.entrancePhase === 'inside' && world?.boss?.isPennywise && world.boss.hp > 0) {
+      return { respawnAtCircus: true, label: 'VOLTAR À LUTA CONTRA PENNYWISE' };
+    }
     const priest = this.churchPriest;
     const fightInProgress = this.churchPhase === 'inside' &&
       ['transform', 'combat', 'spider_transform', 'spider', 'spider_death'].includes(priest?.phase) &&
@@ -156,7 +178,6 @@ K8.Scenarios.register('balloon_forest', {
         );
       }
     }
-    const entranceX = this.entranceX(world);
     const churchEntranceX = this.churchEntranceX(world);
     if (this.entrancePhase === 'outside' && this.churchPhase === 'outside' &&
         input.interactPressed && Math.abs(player.x - this.toolboxX()) < 78) {
@@ -181,12 +202,6 @@ K8.Scenarios.register('balloon_forest', {
       if (this.churchPriest && this.churchPriest.phase !== 'defeated') {
         this.churchPriest = this.createChurchPriest();
       }
-      audio?.play?.('select');
-    }
-
-    if (this.churchPhase === 'outside' && this.entrancePhase === 'outside' && input.interactPressed && Math.abs(player.x - entranceX) < 110) {
-      this.entrancePhase = 'fadeOut';
-      this.transitionTimer = 0;
       audio?.play?.('select');
     }
 
@@ -252,10 +267,6 @@ K8.Scenarios.register('balloon_forest', {
       player.update(dt, input, world);
     }
 
-    if (this.entrancePhase === 'outside' && this.churchPhase === 'outside' && player.x > entranceX + 70) {
-      player.x = entranceX + 70;
-      player.vx = 0;
-    }
     if (this.churchPhase === 'inside') {
       player.x = Math.max(40, Math.min(world.width - 40, player.x));
       this.updateChurchPriest({ dt, world, player, companions: this.companions, audio, dialogues, showBanner });
@@ -1415,10 +1426,6 @@ K8.Scenarios.register('balloon_forest', {
     const churchEntranceX = this.churchEntranceX(world);
     if (this.churchPhase === 'outside' && this.entrancePhase === 'outside' && Math.abs(player.x - churchEntranceX) < 125) {
       return { x: churchEntranceX, y: K8.CONFIG.GROUND_Y - 26, cost: 0, label: 'Entrar na igreja' };
-    }
-    const entranceX = this.entranceX(world);
-    if (this.entrancePhase === 'outside' && Math.abs(player.x - entranceX) < 125) {
-      return { x: entranceX, y: K8.CONFIG.GROUND_Y - 26, cost: 0, label: 'Entrar no circo' };
     }
     return null;
   },
