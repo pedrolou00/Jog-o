@@ -534,6 +534,7 @@ K8.Game = (function () {
   }
 
   function startNewGame(classIdxOverride, arenaRegion = null, worldWidth, keepScenarioMusic = false) {
+    world?.scenario?.leave?.({ world, player, audio: K8.Audio });
     K8.Audio.setMenuMusicActive(false);
     bossCutsceneElapsed = -1;
     bossCutsceneLine = 0;
@@ -643,6 +644,7 @@ K8.Game = (function () {
     else if (index === 1) openWorldMap();
     else if (index === 2) K8.UI.Settings.setOpen(true);
     else if (index === 3) {
+      world?.scenario?.leave?.({ world, player, audio: K8.Audio });
       K8.Audio.stopBossMusic?.();
       K8.Audio.stopScenarioMusic?.();
       K8.Audio.stopPennywiseTheme?.();
@@ -668,6 +670,7 @@ K8.Game = (function () {
   function openWorldMap(resetSelection = false) {
     if (resetSelection) selectedRegion = 0;
     else {
+      world?.scenario?.leave?.({ world, player, audio: K8.Audio });
       K8.Audio.stopBossMusic?.();
       K8.Audio.stopScenarioMusic?.();
       K8.Audio.stopPennywiseTheme?.();
@@ -1135,7 +1138,8 @@ K8.Game = (function () {
     }
 
     const inBossCutscene = bossCutsceneElapsed >= 0 && world.boss && world.boss.hp > 0;
-    const activeInput = inBossCutscene
+    const inputLocked = inBossCutscene || world.scenario?.lockInput?.({ world, player });
+    const activeInput = inputLocked
       ? { left: false, right: false, sprint: false, attack: false, special: false, interactPressed: false }
       : input;
     const previousX = player.x;
@@ -1144,10 +1148,10 @@ K8.Game = (function () {
       dt, world, player, input: activeInput, previousX, showBanner, audio: K8.Audio, restart: entry => enterRegion(entry, true),
     }) === true) return;
 
-    if (!inBossCutscene && input.interactPressed) {
+    if (!inputLocked && input.interactPressed) {
       tryInteract();
       input.interactPressed = false;
-    } else if (inBossCutscene) {
+    } else if (inputLocked) {
       input.interactPressed = false;
     }
 
@@ -1156,7 +1160,10 @@ K8.Game = (function () {
       ? player.x
       : (world.bossArena?.center ?? player.x);
     const playerCam = clampCam(cameraFocusX - W / 2);
-    if (inBossCutscene) {
+    const scenarioCamera = world.scenario?.getCameraView?.({ world, player });
+    if (Number.isFinite(scenarioCamera?.left)) {
+      world.cameraX = clampCam(scenarioCamera.left);
+    } else if (inBossCutscene) {
       bossCutsceneElapsed += dt;
       if (bossCutsceneLine === 0 && bossCutsceneElapsed >= 0.3) {
         bossCutsceneLine = 1;
@@ -1310,7 +1317,7 @@ K8.Game = (function () {
           world.boss.x = Math.max(minX, Math.min(maxX, world.boss.x));
           player.x = Math.max(minX, Math.min(maxX, player.x));
         }
-      } else {
+      } else if (!world.scenario?.onBossDefeated?.({ world, player, boss: world.boss, audio: K8.Audio, showBanner, emitEvent })) {
         K8.Audio.play('bossDefeat');
         if (K8.Audio.stopBossMusic) K8.Audio.stopBossMusic();
         if (K8.Audio.stopPennywiseTheme) K8.Audio.stopPennywiseTheme();
@@ -1553,8 +1560,11 @@ K8.Game = (function () {
     // transparent space under their ground for water or later scenery.
     sceneCtx.clearRect(0, 0, W, H);
     ctx.clearRect(0, 0, W, H);
-    const shakeX = world.shake > 0 ? (Math.random() - 0.5) * 4 : 0;
-    const shakeY = world.shake > 0 ? (Math.random() - 0.5) * 4 : 0;
+    const scenarioCamera = world.scenario?.getCameraView?.({ world, player });
+    const zoom = scenarioCamera?.zoom ?? GAME_ZOOM;
+    const shake = world.shake > 0 && !scenarioCamera?.fixed;
+    const shakeX = shake ? (Math.random() - 0.5) * 4 : 0;
+    const shakeY = shake ? (Math.random() - 0.5) * 4 : 0;
     sceneCtx.save();
     sceneCtx.translate(shakeX, shakeY);
     const scenarioOwnsWorldRender = typeof world.scenario?.renderWorld === 'function';
@@ -1576,13 +1586,13 @@ K8.Game = (function () {
       world.renderEntitiesAndEffects(sceneCtx, tick);
     }
     sceneCtx.restore();
-    const viewWidth = W / GAME_ZOOM;
-    const viewHeight = H / GAME_ZOOM;
+    const viewWidth = W / zoom;
+    const viewHeight = H / zoom;
     const x = (W - viewWidth) / 2;
-    const y = Math.max(0, Math.min(H - viewHeight, GY - H * 0.81 / GAME_ZOOM));
+    const y = Math.max(0, Math.min(H - viewHeight, GY - H * 0.81 / zoom));
     const scale = K8.CONFIG.UI_SCALE;
     clearPlayerLayer();
-    const density = GAME_ZOOM * playerCanvas.width / W;
+    const density = zoom * playerCanvas.width / W;
     playerCtx.setTransform(density, 0, 0, density, (shakeX - x) * density, (shakeY - y) * density);
     world.scenario?.renderForeground?.({ ctx: playerCtx, world, player, tick });
     player.render(playerCtx, world, tick);
@@ -1593,7 +1603,7 @@ K8.Game = (function () {
       world.renderWaterReflection(sceneCtx, sceneCanvas, tick, { canvas: playerCanvas, x, y, density });
     }
     ctx.drawImage(sceneCanvas, x * scale, y * scale, viewWidth * scale, viewHeight * scale, 0, 0, W, H);
-    K8.UI.HUD.renderWorldOverlays(uiCtx, world, player, getNearbyPrompt(), bannerText, bannerTimer, { x, y, zoom: GAME_ZOOM }, tick);
+    K8.UI.HUD.renderWorldOverlays(uiCtx, world, player, getNearbyPrompt(), bannerText, bannerTimer, { x, y, zoom }, tick);
     if (state === 'pause') K8.UI.Menu.renderPause(uiCtx, pauseSelection);
     if (state === 'equipment') {
       equipmentHistory ??= readEquipment();

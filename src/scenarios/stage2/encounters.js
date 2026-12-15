@@ -36,7 +36,7 @@
         { source: 0, roster: ['masked', 'greedling', 'masked'] },
         { source: 0, roster: ['masked', 'greedling', 'guardian'] },
       ],
-      switches: [760], hint: 'USE O SELO PARA ABRIR A COMPORTA FINAL',
+      switches: [760], hint: 'ACIONE A ÚLTIMA ALAVANCA PARA ABRIR A COMPORTA FINAL',
     },
   ];
 
@@ -66,10 +66,10 @@
       encounterIndex: index,
       levers: arena.switches.map(offset => ({
         x: arena.start + offset, height: 12,
-        ...(index === arenas.length - 1 ? { label: 'Selo da barragem', art: 'seal' } : {}),
+        ...(index === arenas.length - 1 ? { label: 'Última alavanca' } : {}),
       })),
       hint: 'DERROTE TODOS OS INIMIGOS E RESOLVA O MECANISMO',
-      openBanner: index === arenas.length - 1 ? 'SELO ATIVADO · A SAÍDA ESTÁ LIVRE' : 'COMPORTA ABERTA · SIGA EM FRENTE',
+      openBanner: index === arenas.length - 1 ? 'A COMPORTA ABRIU · SIGA ATÉ A ARENA' : 'COMPORTA ABERTA · SIGA EM FRENTE',
     }));
     const arenaSpikes = arenas.flatMap((arena, encounterIndex) => !arena.spikes ? [] : [{
       left: arena.start + arena.spikes[0], right: arena.start + arena.spikes[1],
@@ -77,18 +77,29 @@
       reach: 30, damage: 16, hitText: 'ESPINHOS DO MECANISMO · ESPERE AS PONTAS BAIXAREM',
       particle: config.accent,
     }]);
+    const finalGate = arenaGates[arenaGates.length - 1];
+    const arenaLeft = Math.max(finalGate.x + 850, config.worldWidth + added);
+    const patriotaArena = {
+      gateX: finalGate.x, left: arenaLeft, trigger: arenaLeft + 65, bossX: arenaLeft + 467,
+    };
     const checkpoints = [...config.checkpoints.map(at), ...arenas.map(arena => ({
       x: arena.start + 24, banner: 'PONTO DE CONTROLE · ' + arena.name.toUpperCase(),
-    }))].sort((a, b) => a.x - b.x);
+    })), { x: arenaLeft + 30, banner: 'PONTO DE CONTROLE · ARENA DO PATRIOTA' }].sort((a, b) => a.x - b.x);
 
     return {
       ...config,
       final: null,
       waves: [],
       arenas,
+      patriotaArena,
       checkpoints,
-      worldWidth: config.worldWidth + added,
+      worldWidth: arenaLeft + K8.CONFIG.WIDTH + 40,
       gaps: config.gaps.map(span),
+      hiddenPits: config.hiddenPits.map(span),
+      rockIslands: config.rockIslands.map(island => ({
+        ...span(island),
+        artX: island.artX + shift(island.left) - island.left,
+      })),
       platforms: config.platforms.map(platform => ({
         ...span(platform), ...(platform.rootX === undefined ? {} : { rootX: shift(platform.rootX) }),
       })),
@@ -271,14 +282,75 @@
     showBanner('A PRESSÃO CAIU · VOLTE AO MECANISMO I', 4);
   }
 
+  const pitOpeningTime = 0.32;
+
+  function updateHiddenPits({ dt, world, player, audio, showBanner, restart }) {
+    const route = world.road;
+    const ground = K8.CONFIG.GROUND_Y;
+    if (route.pitFall) {
+      const fall = route.pitFall;
+      fall.elapsed += dt;
+      player.x = fall.x;
+      player.y = ground + (55 + K8.CONFIG.GRAVITY * fall.elapsed / 2) * fall.elapsed;
+      player.vx = 0;
+      player.jumping = true;
+      if (player.y > K8.CONFIG.HEIGHT + 12) {
+        showBanner('O CHÃO DESMORONOU · VOLTANDO AO ÚLTIMO PONTO DE CONTROLE', 3);
+        restart(route.checkpointIndex);
+        return true;
+      }
+      return false;
+    }
+
+    for (const pit of route.hiddenPits) {
+      const inside = player.x > pit.left && player.x < pit.right;
+      const onGround = inside && !player.jumping && player.y >= ground - 2;
+      if (pit.elapsed === null && onGround) {
+        pit.elapsed = 0;
+        world.spawnParticles(player.x, ground + 1, '#8b5634', 8, 54);
+      }
+      if (pit.elapsed === null) continue;
+      const wasOpen = pit.elapsed >= pitOpeningTime;
+      pit.elapsed = Math.min(pitOpeningTime, pit.elapsed + dt);
+      if (pit.elapsed < pitOpeningTime) continue;
+      if (!wasOpen) {
+        world.spawnParticles((pit.left + pit.right) / 2, ground + 2, '#815031', 16, 74);
+        audio?.play('playerHit');
+      }
+      if (onGround) {
+        route.pitFall = { x: player.x, elapsed: 0 };
+        player.jumping = true;
+        break;
+      }
+    }
+    return false;
+  }
+
   K8.Scenarios.makeSwampExpedition = function (base) {
     const config = extendMarsh(base);
     const stage = K8.Scenarios.makeExpedition(config);
+    const patriota = K8.Scenarios.createPatriotaEncounter(config.patriotaArena);
     return {
       ...stage,
+      getCameraView: patriota.getCameraView,
+      lockInput: patriota.lockInput,
+      leave: patriota.leave,
+      onPlayerDefeated: patriota.leave,
+      onBossDefeated: patriota.onBossDefeated,
+      renderScreenOverlay: patriota.renderScreenOverlay,
       enter(context) {
         stage.enter(context);
         const { world, player } = context;
+        const beyondGate = player.x > config.patriotaArena.gateX;
+        world.road.patriota = { phase: 'waiting', approachStarted: beyondGate };
+        if (beyondGate) {
+          context.audio?.stopScenarioMusic?.('stage2');
+          context.audio?.stopScenarioMusic?.('stage2-patriota');
+        } else {
+          context.audio?.playScenarioMusic?.('stage2', 'src/scenarios/stage2/assets/Beneath_the_Toxic_Mire.mp3',
+            { loop: true, volume: 0.26 });
+        }
+        world.road.hiddenPits = config.hiddenPits.map(pit => ({ ...pit, elapsed: null, openingTime: pitOpeningTime }));
         for (const gate of world.road.gates) {
           if (gate.x >= player.x) continue;
           gate.progress = gate.levers.length;
@@ -295,6 +367,8 @@
       },
       afterPlayerUpdate(context) {
         const route = context.world.road;
+        if (updateHiddenPits(context)) return true;
+        if (route.pitFall) return false;
         // Only one encounter can start before the earlier gates have been opened.
         const index = route.encounters.findIndex(state => state.phase !== 'done');
         if (index >= 0 && !route.logFall) updateEncounter(context, route.encounters[index]);
@@ -303,7 +377,7 @@
             hazard.activeFor = route.encounters[hazard.encounterIndex].phase === 'puzzle' ? 1.25 : 0;
           }
         }
-        route.exitUnlocked = route.encounters.every(state => state.phase === 'done' && state.gate.openTime === 1);
+        patriota.update(context);
         return stage.afterPlayerUpdate(context);
       },
       constrainEnemyX({ previousX, nextX, enemy }) {
@@ -311,7 +385,10 @@
         return stage.constrainEnemyX({ previousX, nextX: bounds ? movement(nextX, ...bounds) : nextX });
       },
       renderWorld(context) {
-        stage.renderWorld({ ...context, beforeEntities: () => drawHideouts(context.ctx, context.world, context.tick) });
+        stage.renderWorld({ ...context, beforeEntities: () => {
+          drawHideouts(context.ctx, context.world, context.tick);
+          patriota.renderScenery(context);
+        } });
       },
     };
   };

@@ -516,7 +516,7 @@
       drawBackdrop(ctx, world, tick);
       if (hasMarshShoreline()) {
         const drawGround = shorelineArt?.drawGround ?? drawMarshGround;
-        drawGround(ctx, world.cameraX, K8.CONFIG.GROUND_Y);
+        drawGround(ctx, world.cameraX, K8.CONFIG.GROUND_Y, tick, world.road);
       } else if (config.riverCrossings) {
         // Leave the animated water layer visible through the gaps in the terrain.
         ctx.save();
@@ -1471,6 +1471,7 @@
         const left = screen(bounds.left);
         const width = bounds.width;
         if (!onscreen(left + width / 2) || road.collapsed.has(index)) continue;
+        if (platform.partOfIsland && shorelineArt?.hasRockIslandArt?.()) continue;
         const y = ground - platformHeight(platform, road);
         const center = bounds.left + width / 2;
         const crossing = config.riverCrossings && config.gaps.find(gap => gap.left < center && center < gap.right);

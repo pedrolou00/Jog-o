@@ -23,7 +23,7 @@
     const groves=[
       [132,0,141], [362,1,122], [682,2,130],
       [1054,1,124], [1523,0,146], [1717,2,107],
-      [2401,1,137], [2490,2,102], [3266,0,140],
+      [2401,1,137], [2490,2,102], [3325,0,140],
       [3990,1,106], [4248,2,114], [4383,1,140],
       [4845,2,124], [5092,0,144], [5533,1,115],
       [5967,0,153], [6170,1,131], [6460,2,137],
@@ -43,8 +43,27 @@
         return placed;
       });
     platforms.push(log);
+    const [entry, middleGap, exit] = gaps.filter(gap => gap.rockPit);
+    const rockIslands = [
+      { left: entry.right, right: middleGap.left, rect: [0, 0, 740, 720],
+        lip: [102, 614], steps: [[148, 319, 420], [375, 574, 346]] },
+      { left: middleGap.right, right: exit.left, rect: [763, 0, 979, 725],
+        lip: [853, 1680], steps: [[948, 1143, 399], [1194, 1379, 324], [1443, 1665, 229]] },
+      { left: exit.right, right: exit.right + 45, rect: [1748, 0, 330, 718],
+        lip: [1831, 2078], steps: [[1883, 2070, 422]], joinsTrail: true },
+    ].map(island => {
+      const [lipLeft, lipRight] = island.lip;
+      const scale = (island.right - island.left) / (lipRight - lipLeft);
+      const worldX = x => island.left + (x - lipLeft) * scale;
+      for (const [left, right, top] of island.steps) {
+        platforms.push({ left: worldX(left), right: worldX(right),
+          height: (520 - top) * scale, type: 'ridge', partOfIsland: true });
+      }
+      return { ...island, scale, artX: worldX(island.rect[0]) };
+    });
     return {...config,
-      worldWidth:project(config.worldWidth),gaps,platforms,groves,
+      worldWidth:project(config.worldWidth),gaps,platforms,groves,rockIslands,
+      hiddenPits:config.hiddenPits.map(span),
       hazards:config.hazards.map(span),checkpoints:config.checkpoints.map(at),
       gates:config.gates.map(gate=>({...at(gate),levers:gate.levers.map(at)})),
       climbScenery:{...config.climbScenery,tree:at(tree),ridge:{...at(ridge),placements:ridge.placements.map(piece=>(
@@ -112,7 +131,7 @@
       tree: { rect: [0, 59, 340, 245], x: 2088, width: 228, height: 164, anchor: 0.3 },
       ridge: {
         rect: [340, 0, 300, 279], x: 3574,
-        placements: [{ offset: 0, width: 98, height: 64 }, { offset: 148, width: 144, height: 102 }],
+        placements: [],
       },
     },
     mapDetail: 'Pântano das Correntes · quatro confrontos e comportas',
@@ -132,6 +151,11 @@
       { x: 1390, banner: 'FOGUEIRA DO BREJO · PONTO DE CONTROLE ATIVADO' },
       { x: 3150, banner: 'POSTO DA COMPORTA · PROGRESSO SALVO' },
       { x: 4940, banner: 'MARGEM SECA · ÚLTIMO PONTO DE CONTROLE' },
+    ],
+    hiddenPits: [
+      { left: 553, right: 637 },
+      { left: 3200, right: 3290 },
+      { left: 5120, right: 5212 },
     ],
     gaps: [
       { left: 835, right: 930, fallText: 'A CORRENTE TE LEVOU · USE A PEDRA E O TRONCO' },
@@ -164,14 +188,6 @@
       { left: 2050, right: 2106, height: 34, type: 'branch', rootX: 2088 },
       { left: 2114, right: 2170, height: 51, type: 'branch', rootX: 2088 },
       { left: 2180, right: 2226, height: 32, type: 'branch', rootX: 2088 },
-      { left: 3578, right: 3615, height: 17, type: 'ridge' },
-      { left: 3618, right: 3652, height: 29, type: 'ridge' },
-      { left: 3638, right: 3668, height: 21, type: 'ridge' },
-      { left: 3726, right: 3762, height: 16, type: 'ridge' },
-      { left: 3762, right: 3801, height: 30, type: 'ridge' },
-      { left: 3805, right: 3843, height: 43, type: 'ridge' },
-      { left: 3832, right: 3862, height: 24, type: 'ridge' },
-      { left: 3916, right: 3960, height: 18, type: 'ridge' },
     ],
     hazards: [
       { left: 1190, right: 1278, art: 'thorns', period: 4.2, activeFor: 1.25, phase: 0.8, reach: 34, damage: 16, hitText: 'ESPINHOS DO BREJO · PASSE QUANDO AS PONTAS BAIXAREM', particle: '#91a65a' },
@@ -191,11 +207,5 @@
   K8.Scenarios.register('stage2', {
     ...stage,
     keepMusicOnRetry: true,
-    enter(context) {
-      stage.enter(context);
-      context.audio?.playScenarioMusic?.(
-        'stage2', 'src/scenarios/stage2/assets/Beneath_the_Toxic_Mire.mp3', { loop: true, volume: 0.26 },
-      );
-    },
   });
 })();
