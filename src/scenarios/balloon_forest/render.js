@@ -12,8 +12,10 @@ K8.Scenarios.BalloonForestRender = (function () {
   const INTERIOR_WIDTH = 1550;
   const CHURCH_INTERIOR_WIDTH = SCENE_WIDTH;
   const PANORAMA_CROSSFADE = 36;
-  const FLOOR_DEPTH = 22;
-  const BACKGROUND_PARALLAX = 0.16;
+  // A margem exposta acompanha a altura vista na Fase 2 e ainda deixa espaço
+  // livre abaixo para a camada de água do Bosque.
+  const FLOOR_DEPTH = 31;
+  const BACKGROUND_PARALLAX = 0.12;
   const TREE_SOURCE_Y = 205;
   const TREE_SOURCE_HEIGHT = 1120;
   const TREE_WALK_SOURCE_Y = 340;
@@ -214,18 +216,6 @@ K8.Scenarios.BalloonForestRender = (function () {
   }
 
   const exteriorProps = [
-    // Os objetos ficam nas bordas do caminho, preservando a faixa caminhável.
-    // Os retângulos acompanham os pixels visíveis; a margem transparente da folha
-    // não pode ser confundida com a base dos objetos.
-    { x: 970,  src: [465, 217, 267, 171], width: 170, baseY: 374 }, // tenda com fogo-fátuo
-    { x: 1510, src: [96, 439, 205, 313], width: 132, baseY: 751 }, // torre com gaiolas
-    { x: 2060, src: [54, 834, 304, 286], width: 185, baseY: 1118, groundOffset: 8 }, // casa assombrada
-    { x: 2600, src: [1301, 489, 207, 266], width: 158, baseY: 753, groundOffset: 10 }, // moinho
-    { x: 3160, src: [421, 562, 355, 205], width: 225, baseY: 765, groundOffset: 10 }, // portão do cemitério
-    { x: 3570, src: [874, 513, 245, 243], width: 145, baseY: 752, groundOffset: 8 }, // mausoléu
-    { x: 3930, src: [1303, 931, 186, 181], width: 122, baseY: 1108, groundOffset: 8 }, // poço fantasmagórico
-    { x: 4230, src: [1268, 1230, 247, 249], width: 145, baseY: 1477, groundOffset: 7 }, // árvore das lanternas
-    { x: 4480, src: [56, 1283, 289, 196], width: 145, baseY: 1450 }, // cripta
     { x: CHURCH_EXTERIOR_X, src: [818, 35, 358, 354], width: 260, baseY: 375 }, // igreja final
   ];
 
