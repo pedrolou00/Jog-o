@@ -53,7 +53,7 @@ function moveEnemy(enemy, world, distance) {
   const previousX = enemy.x;
   const nextX = previousX + distance;
   enemy.x = enemy.routeEnemy
-    ? (world.scenario?.constrainEnemyX?.({ previousX, nextX }) ?? nextX)
+    ? (world.scenario?.constrainEnemyX?.({ previousX, nextX, enemy }) ?? nextX)
     : nextX;
   return enemy.x !== previousX;
 }

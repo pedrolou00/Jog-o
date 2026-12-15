@@ -101,7 +101,11 @@ K8.Player.prototype.update = function (dt, input, world) {
     return;
   }
 
-  const startFloor = world.scenario?.getPlatformFloor?.({ world, x: this.x, previousY: this.y }) ?? GY;
+  const startFloor = world.scenario?.getPlatformFloor?.({ world, x: this.x, previousY: this.y, grounded: !this.jumping }) ?? GY;
+  // Follow the surface of a bobbing platform before checking whether the hero can jump.
+  if (!this.jumping && this.stunTimer <= 0 && startFloor < GY && Math.abs(this.y - startFloor) <= 2) {
+    this.y = startFloor;
+  }
 
   // Atordoado / lancado para cima pelo golpe no chao do Comandante
   if (this.stunTimer > 0 || (this.y < startFloor && !this.jumping)) {

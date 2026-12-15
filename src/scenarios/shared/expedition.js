@@ -130,7 +130,7 @@
       return { left: center - width / 2, right: center + width / 2, width };
     }
 
-    function getPlatformFloor({ world, x, previousY }) {
+    function getPlatformFloor({ world, x, previousY, grounded }) {
       const route = world.road;
       if (!route) return K8.CONFIG.GROUND_Y;
       let floor = K8.CONFIG.GROUND_Y;
@@ -138,7 +138,8 @@
         const bounds = platformBounds(platform);
         if (route.collapsed.has(index) || x < bounds.left || x > bounds.right) continue;
         const top = K8.CONFIG.GROUND_Y - platformHeight(platform, route);
-        if (previousY <= top + 1) floor = Math.min(floor, top);
+        const tolerance = platform.motion && grounded ? 2 : 1;
+        if (previousY <= top + tolerance) floor = Math.min(floor, top);
       }
       return floor;
     }
@@ -161,15 +162,16 @@
       if (!route || route.logFall) return null;
       const ground = K8.CONFIG.GROUND_Y;
       for (const gate of route.gates) {
-        if (gate.progress >= gate.levers.length) continue;
+        if (gate.sealed || gate.progress >= gate.levers.length) continue;
         for (const [leverIndex, lever] of gate.levers.entries()) {
           if (leverIndex < gate.progress || Math.abs(player.x - lever.x) > 38 || player.jumping) continue;
           return {
             x: lever.x,
             y: ground - 55,
             cost: 0,
-            label: 'Alavanca ' + ['I', 'II', 'III'][leverIndex],
+            label: lever.label ?? ('Alavanca ' + ['I', 'II', 'III'][leverIndex]),
             action() {
+              if (gate.sealed) return;
               if (leverIndex !== gate.progress) {
                 showBanner('SEQUÊNCIA ERRADA · PROCURE O MECANISMO ' + (gate.progress + 1), 3);
                 audio?.play('error');
@@ -337,7 +339,7 @@
       }
 
       const final = config.final;
-      if (!route.guardian && player.x >= final.trigger) {
+      if (final && !route.guardian && player.x >= final.trigger) {
         const enemy = new K8.Enemy(final.kind, final.x, 1, 1, true);
         enemy.routeEnemy = true;
         enemy.maxHp = final.hp;
@@ -350,12 +352,12 @@
         audio?.play('bossSpawn');
         showBanner(final.banner, 5);
       }
-      if (route.guardian && route.guardian.hp <= 0 && !route.reward) {
+      if (final && route.guardian && route.guardian.hp <= 0 && !route.reward) {
         route.reward = { x: route.guardian.x, collected: false };
         world.spawnParticles(route.reward.x, ground - 18, config.accent, 24, 120);
         showBanner(final.rewardBanner, 5);
       }
-      if (route.reward && !route.reward.collected && Math.abs(player.x - route.reward.x) < 15) {
+      if (final && route.reward && !route.reward.collected && Math.abs(player.x - route.reward.x) < 15) {
         route.reward.collected = true;
         route.exitUnlocked = true;
         world.spawnParticles(route.reward.x, ground - 18, '#f4d27a', 12, 72);
@@ -510,7 +512,7 @@
       ctx.restore();
     }
 
-    function drawBackground({ ctx, world, player, tick }) {
+    function drawBackground({ ctx, world, player, tick, beforeEntities }) {
       drawBackdrop(ctx, world, tick);
       if (hasMarshShoreline()) {
         const drawGround = shorelineArt?.drawGround ?? drawMarshGround;
@@ -533,6 +535,7 @@
         world.renderStructures(ctx, tick);
       }
       drawClimbScenery(ctx, world.cameraX, K8.CONFIG.GROUND_Y);
+      beforeEntities?.();
       world.renderEntitiesAndEffects(ctx, tick);
     }
 
@@ -784,8 +787,9 @@
         ctx.fillStyle = '#fff0c7';
         ctx.font = 'bold 7px monospace';
         ctx.textAlign = 'center';
-        const label = open && config.walkThroughGates && gate.openTime < 1 ? 'ABRINDO' : open
-          ? 'ABERTO' : `E · ${Math.min(gate.progress + 1, gate.levers.length)}/${gate.levers.length}`;
+        const label = gate.sealed ? 'RESTAM ' + gate.combatRemaining
+          : open && config.walkThroughGates && gate.openTime < 1 ? 'ABRINDO'
+            : open ? 'ABERTO' : gate.timerLabel ?? `E · ${Math.min(gate.progress + 1, gate.levers.length)}/${gate.levers.length}`;
         ctx.fillText(label, sx, ground - artH - 8);
         return;
       }
@@ -1581,7 +1585,7 @@
           const active = index < gate.progress;
           const current = index === gate.progress && gate.progress < gate.levers.length;
           const pulse = 0.65 + (Math.sin(tick * 5 + index) + 1) * 0.14;
-          if (drawGroundedStructure(ctx, 'wheel', lx, ground, 35, 29)) {
+          if (drawGroundedStructure(ctx, lever.art ?? 'wheel', lx, ground, 35, 29)) {
             shorelineArt?.drawPlantsAtBase(ctx, lx, ground, 14, 23);
             ctx.fillStyle = current ? config.accent : active ? '#83d59c' : '#68635a';
             ctx.globalAlpha = current ? pulse : 1;
@@ -1674,7 +1678,7 @@
         }
       }
 
-      const finalX = screen(config.final.x);
+      const finalX = config.final ? screen(config.final.x) : -Infinity;
       if (onscreen(finalX) && !drawGroundedStructure(ctx, 'seal', finalX, ground, 64, 54)) {
         ctx.fillStyle = config.materials.default.shadow;
         ctx.fillRect(finalX - 18, ground - 6, 36, 7);
