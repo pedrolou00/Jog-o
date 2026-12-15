@@ -38,6 +38,7 @@ import '../scenarios/stage1/index.js';
 import '../scenarios/camp/index.js';
 import '../scenarios/shared/expedition.js';
 import '../scenarios/stage2/marsh_art.js';
+import '../scenarios/stage2/patriota.js';
 import '../scenarios/stage2/encounters.js';
 import '../scenarios/stage2/index.js';
 import '../scenarios/stage3/index.js';

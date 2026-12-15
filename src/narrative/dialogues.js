@@ -24,7 +24,7 @@ K8.Dialogues = (function () {
   let bossFocus = false;
 
   function isBossClip(key) {
-    return key.startsWith('commander/') || key.startsWith('pennywise/') || key.startsWith('isaac/');
+    return key.startsWith('commander/') || key.startsWith('pennywise/') || key.startsWith('isaac/') || key.startsWith('patriota/');
   }
 
   function isCommanderSpeaking() {
@@ -231,6 +231,14 @@ K8.Dialogues = (function () {
     playPennywiseVoice: (name, onEnd) => playClip('pennywise/' + name + '.mp3', 0.95, onEnd),
     playIsaacIntro: (onEnd) => playClip('isaac/intro.m4a', 0.95, onEnd),
     playIsaacWhistle: (onEnd) => playClip('isaac/whistle.mp3', 0.9, onEnd),
+    playPatriotaVoice: (name) => playClip('patriota/' + name + '.mp3', 0.90),
+    stopPatriotaVoice() {
+      for (const [key, clip] of clips) {
+        if (!key.startsWith('patriota/')) continue;
+        clip.pause();
+        clip.currentTime = 0;
+      }
+    },
     getIsaacIntroTime: () => clips.get('isaac/intro.m4a')?.currentTime || 0,
     stopIsaacIntro() {
       const clip = clips.get('isaac/intro.m4a');

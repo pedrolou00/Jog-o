@@ -7,6 +7,130 @@
     const integratedDitch = new Image();
     integratedDitch.src = 'src/scenarios/stage2/assets/integrated-ditch.png';
     const ditchShoulder = 39;
+    const islandArt = new Image();
+    islandArt.src = 'src/scenarios/stage2/assets/root-island-formations.png';
+    const hasRockIslandArt = () => islandArt.naturalWidth > 0;
+    let texturedIslandArt;
+    let trailJoinArt;
+    const collapseArt = new Image();
+    collapseArt.src = 'src/scenarios/stage2/assets/hidden-pit-animation.png';
+    let collapseFrames;
+
+    function drawHiddenPits(ctx, pits, camera, ground) {
+      if (!collapseArt.naturalWidth) return;
+      const frameWidth = 248;
+      const frameHeight = 110;
+      for (const pit of pits) {
+        const left = Math.round(pit.left - camera);
+        const width = pit.right - pit.left;
+        if (pit.elapsed === null || left > K8.CONFIG.WIDTH || left + width < 0) continue;
+        if (!collapseFrames) {
+          collapseFrames = Array.from({ length: 9 }, (_, index) => {
+            const frame = document.createElement('canvas');
+            frame.width = frameWidth;
+            frame.height = frameHeight;
+            const paint = frame.getContext('2d');
+            paint.drawImage(collapseArt, (index % 3) * frameWidth, Math.floor(index / 3) * frameHeight,
+              frameWidth, frameHeight, 0, 0, frameWidth, frameHeight);
+            const edge = paint.createLinearGradient(0, 0, frameWidth, 0);
+            edge.addColorStop(0, 'transparent');
+            edge.addColorStop(0.085, '#000');
+            edge.addColorStop(0.915, '#000');
+            edge.addColorStop(1, 'transparent');
+            paint.globalCompositeOperation = 'destination-in';
+            paint.fillStyle = edge;
+            paint.fillRect(0, 0, frameWidth, frameHeight);
+            return frame;
+          });
+        }
+        const progress = Math.min(1, pit.elapsed / pit.openingTime);
+        const index = Math.min(8, Math.floor(progress * 9));
+        const open = progress === 1;
+        const y = ground - (open ? 2 : 0);
+        const cropTop = open ? 12 : 0;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(collapseFrames[index], 0, cropTop, frameWidth, frameHeight - cropTop,
+          left - 12, y, width + 24, Math.min(65, (width + 24) * 0.5));
+        ctx.restore();
+      }
+    }
+
+    function getTexturedIslandArt() {
+      if (texturedIslandArt) return texturedIslandArt;
+
+      const art = document.createElement('canvas');
+      art.width = islandArt.naturalWidth;
+      art.height = islandArt.naturalHeight;
+      const paint = art.getContext('2d');
+      paint.filter = 'saturate(0.73) brightness(0.90) sepia(0.07)';
+      paint.drawImage(islandArt, 0, 0);
+      paint.filter = 'none';
+
+      const terrain = document.createElement('canvas');
+      terrain.width = art.width;
+      terrain.height = art.height;
+      const detail = terrain.getContext('2d');
+      detail.imageSmoothingEnabled = false;
+      const [trailX, trailY, trailWidth] = config.shoreline.trailRect;
+      const trailTop = 519;
+      const textureWidth = 1410;
+      const textureDepth = 210;
+      for (let x = 0; x < terrain.width; x += textureWidth) {
+        detail.drawImage(marshTrail, trailX, trailY, trailWidth, 265,
+          x, trailTop, textureWidth, textureDepth);
+      }
+      const blend = detail.createLinearGradient(0, trailTop, 0, trailTop + textureDepth);
+      blend.addColorStop(0, 'transparent');
+      blend.addColorStop(0.045, 'rgba(0,0,0,0.91)');
+      blend.addColorStop(0.18, 'rgba(0,0,0,0.80)');
+      blend.addColorStop(0.37, 'rgba(0,0,0,0.35)');
+      blend.addColorStop(0.62, 'rgba(0,0,0,0.14)');
+      blend.addColorStop(1, 'transparent');
+      detail.globalCompositeOperation = 'destination-in';
+      detail.fillStyle = blend;
+      detail.fillRect(0, trailTop, terrain.width, textureDepth);
+      paint.globalCompositeOperation = 'source-atop';
+      paint.drawImage(terrain, 0, 0);
+
+      texturedIslandArt = art;
+      return art;
+    }
+
+    function drawRockIslands(ctx, camera, ground, tick) {
+      const art = getTexturedIslandArt();
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      for (const [index, island] of config.rockIslands.entries()) {
+        const [sx, sy, sw, sh] = island.rect;
+        const { scale } = island;
+        const x = Math.round(island.artX - camera);
+        const y = Math.round(ground - 520 * scale);
+        const width = Math.round(sw * scale);
+        const height = Math.round(sh * scale);
+        if (x + width < 0 || x > K8.CONFIG.WIDTH) continue;
+        drawShoreRipples(ctx, x + width * 0.5, y + height - 2, width * 0.82, tick, index);
+        if (!island.joinsTrail) {
+          ctx.drawImage(art, sx, sy, sw, sh, x, y, width, height);
+          continue;
+        }
+        if (!trailJoinArt) {
+          trailJoinArt = document.createElement('canvas');
+          trailJoinArt.width = sw;
+          trailJoinArt.height = sh;
+          const join = trailJoinArt.getContext('2d');
+          join.drawImage(art, sx, sy, sw, sh, 0, 0, sw, sh);
+          const fade = join.createLinearGradient(sw - 50, 0, sw, 0);
+          fade.addColorStop(0, '#000');
+          fade.addColorStop(1, 'transparent');
+          join.globalCompositeOperation = 'destination-in';
+          join.fillStyle = fade;
+          join.fillRect(0, 0, sw, sh);
+        }
+        ctx.drawImage(trailJoinArt, x, y, width, height);
+      }
+      ctx.restore();
+    }
 
     function drawIntegratedDitch(ctx, left, right, top, bottom) {
       const width = right - left + ditchShoulder * 2;
@@ -288,7 +412,7 @@
       ctx.restore();
     }
 
-    function drawMarshPlants(ctx, camera, ground) {
+    function drawMarshPlants(ctx, camera, ground, openPits) {
       const viewWidth = K8.CONFIG.WIDTH;
       const spacing = 13;
       const foliage = ['grass', 'fern', 'grass', 'thicket', 'fern', 'flowers', 'thicket'];
@@ -306,6 +430,8 @@
         const x = index * spacing + 2 + (noise >>> 7) % 9;
         if (x >= config.worldWidth) continue;
         if (config.gaps.some(gap => x > gap.left - 35 && x < gap.right + 35)) continue;
+        if (hasRockIslandArt() && config.rockIslands.some(island => x >= island.left && x < island.right)) continue;
+        if (openPits.some(pit => x > pit.left - 12 && x < pit.right + 12)) continue;
 
         let room = 1;
         for (const { x: prop, clear } of props) {
@@ -333,6 +459,7 @@
       }
       for (const [index, gap] of config.gaps.entries()) {
         if (gap.right < camera - 58 || gap.left > camera + viewWidth + 58) continue;
+        if (gap.rockPit && hasRockIslandArt()) continue;
         for (const [lip, direction] of [[gap.left, 1], [gap.right, -1]]) {
           const x = lip - camera;
           const variant = gap.ditch || gap.rockPit ? 'fern' : index % 2 ? 'reeds' : 'thicket';
@@ -347,12 +474,13 @@
       ctx.restore();
     }
 
-    function drawMarshGround(ctx, camera, ground) {
+    function drawMarshGround(ctx, camera, ground, tick, route) {
       const viewWidth = K8.CONFIG.WIDTH;
       const top = ground - 2;
       const bottom = K8.CONFIG.HEIGHT + 2;
       const tileHeight = bottom - top;
       const bankWidth = 48;
+      const rockIslands = hasRockIslandArt() ? config.rockIslands : [];
       const screen = x => Math.round(x - camera);
       const [trailX, trailY, trailWidth, trailHeight] = config.shoreline.trailRect;
       const tileWidth = Math.round(tileHeight * trailWidth / trailHeight);
@@ -362,6 +490,7 @@
 
       for (const gap of config.gaps) {
         if (!gap.rockPit && !gap.ditch) continue;
+        if (gap.rockPit && rockIslands.length) continue;
         const left = screen(gap.left);
         const right = screen(gap.right);
         if (right < -62 || left > viewWidth + 62) continue;
@@ -403,6 +532,7 @@
         soil.restore();
       }
       for (const [index, gap] of config.gaps.entries()) {
+        if (gap.rockPit && rockIslands.length) continue;
         const left = screen(gap.left);
         const right = screen(gap.right);
         const reach = gap.rockPit ? 144 : 168;
@@ -430,8 +560,26 @@
           eraseMarshGap(soil, left, right, tileHeight, gap);
         }
       }
+      if (rockIslands.length) {
+        const [first, , last] = rockIslands;
+        const entryGap = config.gaps.find(gap => gap.rockPit && gap.right === first.left);
+        // Erase the old soil from inside the approach gap, beneath the island's overhang.
+        const left = screen(entryGap ? (entryGap.left + entryGap.right) / 2 : first.left);
+        const right = screen(last.left);
+        soil.fillRect(left, 0, right - left, tileHeight);
+        const seamEnd = screen(last.right) - 8;
+        const join = soil.createLinearGradient(right, 0, seamEnd, 0);
+        join.addColorStop(0, '#000');
+        join.addColorStop(0.65, '#000');
+        join.addColorStop(1, 'transparent');
+        soil.fillStyle = join;
+        soil.fillRect(right, 0, seamEnd - right, tileHeight);
+      }
       soil.restore();
       ctx.drawImage(marshSoilLayer, 0, top, viewWidth, tileHeight);
+      if (rockIslands.length) drawRockIslands(ctx, camera, ground, tick);
+      const hiddenPits = route?.hiddenPits ?? [];
+      drawHiddenPits(ctx, hiddenPits, camera, ground);
       drawSwampGroves(ctx, camera, ground);
       const drawReeds = (x, y, width, direction) => {
         const height = Math.round(width * 0.68);
@@ -465,7 +613,7 @@
         }
       }
       if (marshPlants.naturalWidth) {
-        drawMarshPlants(ctx, camera, ground);
+        drawMarshPlants(ctx, camera, ground, hiddenPits.filter(pit => pit.elapsed >= pit.openingTime));
       } else {
         const decorSpacing = 107;
         for (let index = Math.floor((camera - 40) / decorSpacing);
@@ -650,6 +798,6 @@
       return true;
     }
 
-    return { drawGround: drawMarshGround, drawPlantsAtBase: drawMarshPlantsAtBase, drawDitchStep: drawMarshDitchStep, drawRollingLog };
+    return { drawGround: drawMarshGround, drawPlantsAtBase: drawMarshPlantsAtBase, drawDitchStep: drawMarshDitchStep, drawRollingLog, hasRockIslandArt };
   };
 })();
