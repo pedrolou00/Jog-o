@@ -47,14 +47,13 @@
       worldWidth:project(config.worldWidth),gaps,platforms,groves,
       hazards:config.hazards.map(span),checkpoints:config.checkpoints.map(at),
       gates:config.gates.map(gate=>({...at(gate),levers:gate.levers.map(at)})),
-      waves:config.waves.map(at),final:{...at(config.final),trigger:project(config.final.trigger)},
       climbScenery:{...config.climbScenery,tree:at(tree),ridge:{...at(ridge),placements:ridge.placements.map(piece=>(
         {...piece,offset:project(ridge.x+piece.offset)-project(ridge.x)}
       ))}},
     };
   }
 
-  const stage = K8.Scenarios.makeExpedition(layoutMarsh({
+  const stage = K8.Scenarios.makeSwampExpedition(layoutMarsh({
     createShorelineArt: K8.Scenarios.createSwampArt,
     worldWidth: 6600,
     backdrop: 'src/scenarios/stage2/assets/backdrop.png',
@@ -116,7 +115,7 @@
         placements: [{ offset: 0, width: 98, height: 64 }, { offset: 148, width: 144, height: 102 }],
       },
     },
-    mapDetail: 'Pântano das Correntes · saltos, comportas e marés',
+    mapDetail: 'Pântano das Correntes · quatro confrontos e comportas',
     nextRegion: 'stage3',
     intro: 'FASE 2 · CRUZE O PÂNTANO E ABRA AS COMPORTAS',
     completeBanner: 'PÂNTANO ATRAVESSADO · A VILA SITIADA ESTÁ ADIANTE',
@@ -187,16 +186,6 @@
       { x: 2700, width: 34, height: 58, levers: [{ x: 2280, height: 14 }, { x: 2580, height: 16 }], hint: 'A COMPORTA ESTÁ TRAVADA · ACIONE OS DOIS VOLANTES NA ORDEM', openBanner: 'COMPORTA ABERTA · A CORRENTE BAIXOU' },
       { x: 4700, width: 38, height: 62, levers: [{ x: 4310, height: 12 }, { x: 4480, height: 25 }, { x: 4630, height: 12 }], hint: 'TRÊS TRAVAS DE RAIZ · SIGA AS MARCAS DA MARGEM', openBanner: 'TRAVAS LIBERADAS · SIGA PELOS TRONCOS' },
     ],
-    waves: [
-      { x: 650, kind: 'greedling', count: 1, banner: 'SAQUEADORES NO PÂNTANO · PRIMEIRO COMBATE' },
-      { x: 968, kind: 'greedling', count: 2, scale: 1.05, banner: 'SAQUEADORES TOMARAM A OUTRA MARGEM!' },
-      { x: 1530, kind: 'greedling', count: 2, scale: 1.15, banner: 'EMBOSCADA ENTRE OS JUNCOS!' },
-      { x: 2350, kind: 'masked', count: 2, scale: 1.1, banner: 'EMBOSCADA DEPOIS DO SALGUEIRO!' },
-      { x: 3220, kind: 'masked', count: 2, scale: 1.2, banner: 'GUARDAS DA COMPORTA · NÃO FIQUE CERCADO' },
-      { x: 4735, kind: 'masked', count: 2, scale: 1.2, banner: 'REFORÇOS NA SAÍDA DA COMPORTA!' },
-      { x: 5050, kind: 'masked', count: 3, scale: 1.3, banner: 'A PATRULHA DO PÂNTANO AVANÇA!' },
-    ],
-    final: { trigger: 6080, x: 6280, kind: 'masked', hp: 140, damage: 20, speed: 55, banner: 'GUARDIÃO DO PÂNTANO · DERROTE-O PARA ABRIR A PASSAGEM', rewardBanner: 'O GUARDIÃO CAIU · PEGUE O SELO DA COMPORTA', exitBanner: 'SELO RECOLHIDO · A SAÍDA ESTÁ LIVRE' },
   }));
 
   K8.Scenarios.register('stage2', {
