@@ -15,6 +15,47 @@ K8.Scenarios.BalloonForestRender = (function () {
   const FLOOR_DEPTH = 31;
   // Começa no topo contínuo da terra, sem incluir o fundo preto da arte fonte.
   const FLOOR_SOURCE_Y = 395;
+  const PIT_WORLD_X = 100;
+  const PIT_SOURCE_TOP = 373;
+  const PIT_SOURCE_GAP_LEFT = 475;
+  const PIT_SOURCE_GAP_RIGHT = 1200;
+  const PIT_SOURCE_EDGE_PAD = 90;
+  const PIT_GAP_EXTRA_WIDTH = 350;
+  const BALLOON_PLATFORM_COUNT = 5;
+  const BALLOON_PLATFORM_HALF_WIDTH = 21;
+  const BALLOON_PLATFORM_HEIGHT = 20;
+  const DRY_GRASS_SPACING = 20;
+  const DRY_GRASS_SPRITES = [
+    [110, 110, 420, 320],
+    [640, 100, 420, 330],
+    [1195, 45, 390, 385],
+    [50, 650, 500, 190],
+    [635, 525, 400, 330],
+    [1100, 520, 520, 330],
+  ];
+  const CRIMSON_TREE_VARIANTS = [
+    { rect: [34, 35, 726, 660], anchor: 0.39 },
+    { rect: [760, 23, 671, 677], anchor: 0.49 },
+    { rect: [1472, 41, 656, 659], anchor: 0.54 },
+  ];
+  const CRIMSON_GROVES = [
+    { x: 1500, variant: 0, height: 180, flip: false },
+    { x: 1720, variant: 2, height: 166, flip: true },
+    { x: 1940, variant: 1, height: 194, flip: false },
+    { x: 2160, variant: 0, height: 160, flip: true },
+    { x: 2380, variant: 2, height: 184, flip: false },
+    { x: 2600, variant: 1, height: 172, flip: true },
+    { x: 2820, variant: 0, height: 198, flip: false },
+    { x: 3040, variant: 2, height: 164, flip: true },
+    { x: 3260, variant: 1, height: 178, flip: false },
+    { x: 3480, variant: 0, height: 186, flip: true },
+    { x: 3700, variant: 2, height: 168, flip: false },
+    { x: 3920, variant: 1, height: 192, flip: true },
+    { x: 4140, variant: 0, height: 174, flip: false },
+    { x: 4360, variant: 2, height: 182, flip: true },
+  ];
+  const CRYPT_TUNNEL_X = (CRIMSON_GROVES[0].x + CRIMSON_GROVES[1].x) / 2;
+  const CRYPT_STONE_SHIFT = 82;
   const BACKGROUND_SOURCE_WIDTH = 0.6;
   const BACKGROUND_SOURCE_Y = 0.23;
   const TREE_SOURCE_Y = 205;
@@ -42,11 +83,39 @@ K8.Scenarios.BalloonForestRender = (function () {
   const churchInteriorImage = new Image();
   churchInteriorImage.onload = buildPanoramas;
   churchInteriorImage.src = 'src/scenarios/balloon_forest/assets/church-interior.jpg';
+  const churchExteriorImage = new Image();
+  churchExteriorImage.onload = buildPanoramas;
+  churchExteriorImage.src = 'src/scenarios/balloon_forest/assets/church-exterior.png';
   const exteriorFloorImage = new Image();
   exteriorFloorImage.onload = buildPanoramas;
   exteriorFloorImage.src = 'src/scenarios/balloon_forest/assets/forest-ground.png';
-  const exteriorPropsSheet = new Image();
-  exteriorPropsSheet.src = 'src/scenarios/balloon_forest/assets/forest-props-sheet.png';
+  const pitImage = new Image();
+  pitImage.src = 'src/scenarios/balloon_forest/assets/balloon-forest-pit-lake.png';
+  const redBalloonImage = new Image();
+  redBalloonImage.src = 'src/scenarios/balloon_forest/assets/red-balloon-platform.png';
+  const dryGrassImage = new Image();
+  dryGrassImage.src = 'src/scenarios/balloon_forest/assets/dry-grass.png';
+  const crimsonGrovesImage = new Image();
+  crimsonGrovesImage.src = 'src/scenarios/balloon_forest/assets/crimson-groves.png';
+  const saveTorchImage = new Image();
+  saveTorchImage.src = 'src/scenarios/balloon_forest/assets/haunted-save-torch.png';
+  const fearSignImage = new Image();
+  fearSignImage.src = 'src/scenarios/balloon_forest/assets/fear-warning-sign.png';
+  const cryptTunnelImage = new Image();
+  cryptTunnelImage.src = 'src/scenarios/balloon_forest/assets/crypt-tunnel.png';
+  const cryptSealStoneImage = new Image();
+  cryptSealStoneImage.src = 'src/scenarios/balloon_forest/assets/crypt-seal-stone.png';
+  const bloodRainImage = new Image();
+  bloodRainImage.src = 'src/scenarios/balloon_forest/assets/blood-rain-sheet.png';
+  const skeletonHandImage = new Image();
+  skeletonHandImage.src = 'src/scenarios/balloon_forest/assets/skeleton-hand-sheet.png';
+  const BLOOD_DROP_SPRITES = [
+    [94, 78, 14, 31], [164, 30, 25, 90], [389, 73, 29, 64],
+    [496, 29, 47, 248], [691, 30, 24, 120], [835, 43, 37, 140],
+    [994, 190, 44, 225], [1157, 260, 56, 92], [1280, 30, 63, 355],
+    [1450, 142, 40, 110], [341, 311, 46, 230], [900, 426, 50, 170],
+    [1000, 746, 43, 193], [1404, 655, 37, 131], [700, 375, 19, 62],
+  ];
   const treeSheet = new Image();
   const treeFrames = [];
   treeSheet.onload = prepareTreeFrames;
@@ -196,7 +265,7 @@ K8.Scenarios.BalloonForestRender = (function () {
   }
 
   function buildPanoramas() {
-    if (exteriorPanorama || !churchInteriorImage.complete || !churchInteriorImage.naturalWidth || !exteriorFloorImage.complete || !exteriorFloorImage.naturalWidth || !images.every((image) => image.complete && image.naturalWidth > 0)) return;
+    if (exteriorPanorama || !churchInteriorImage.complete || !churchInteriorImage.naturalWidth || !churchExteriorImage.complete || !churchExteriorImage.naturalWidth || !exteriorFloorImage.complete || !exteriorFloorImage.naturalWidth || !images.every((image) => image.complete && image.naturalWidth > 0)) return;
     exteriorPanorama = buildPanorama(
       exteriorScenes,
       images.slice(0, exteriorScenes.length),
@@ -215,9 +284,8 @@ K8.Scenarios.BalloonForestRender = (function () {
     );
   }
 
-  const exteriorProps = [
-    { x: CHURCH_EXTERIOR_X, src: [818, 35, 358, 354], width: 260, baseY: 375 }, // igreja final
-  ];
+  const CHURCH_DRAW_WIDTH = 400;
+  const CHURCH_SOURCE_FOOT_Y = 958;
 
   function drawExteriorBackground(ctx, world) {
     const width = K8.CONFIG.WIDTH;
@@ -233,9 +301,21 @@ K8.Scenarios.BalloonForestRender = (function () {
     const sourceX = Math.round((source.naturalWidth - sourceWidth) * progress);
     ctx.save();
     ctx.fillStyle = '#101a21';
-    ctx.fillRect(0, 0, width, groundY);
+    ctx.fillRect(0, 0, width, K8.CONFIG.HEIGHT);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
+    // Estende a mesma faixa do panorama abaixo da linha de caminhada. Assim,
+    // o vão revela o fundo contínuo, com o mesmo recorte e movimento lateral.
+    const remainingSourceHeight = source.naturalHeight - sourceY;
+    const extendedHeight = width * remainingSourceHeight / sourceWidth;
+    ctx.drawImage(source,
+      sourceX, sourceY, sourceWidth, remainingSourceHeight,
+      0, 0, width, extendedHeight);
+    if (extendedHeight < K8.CONFIG.HEIGHT) {
+      ctx.drawImage(source,
+        sourceX, source.naturalHeight - 1, sourceWidth, 1,
+        0, extendedHeight, width, K8.CONFIG.HEIGHT - extendedHeight);
+    }
     ctx.drawImage(source,
       sourceX, sourceY, sourceWidth, sourceHeight,
       0, 0, width, groundY);
@@ -245,6 +325,17 @@ K8.Scenarios.BalloonForestRender = (function () {
       const tileWidth = exteriorFloorTile.width / (K8.CONFIG.UI_SCALE || 1);
       const tileHeight = exteriorFloorTile.height / (K8.CONFIG.UI_SCALE || 1);
       const floorOffset = -((world.cameraX % tileWidth) + tileWidth) % tileWidth;
+      const pitScale = tileHeight / (exteriorFloorImage.naturalHeight - FLOOR_SOURCE_Y);
+      const gapLeft = PIT_WORLD_X + PIT_SOURCE_GAP_LEFT * pitScale - world.cameraX;
+      const gapRight = gapLeft + (PIT_SOURCE_GAP_RIGHT - PIT_SOURCE_GAP_LEFT) * pitScale + PIT_GAP_EXTRA_WIDTH;
+      ctx.save();
+      if (pitImage.complete && pitImage.naturalWidth && gapRight > 0 && gapLeft < width) {
+        const clip = new Path2D();
+        clip.rect(0, groundY - 2, Math.max(0, gapLeft), K8.CONFIG.HEIGHT - groundY + 2);
+        clip.rect(Math.min(width, gapRight), groundY - 2,
+          Math.max(0, width - Math.min(width, gapRight)), K8.CONFIG.HEIGHT - groundY + 2);
+        ctx.clip(clip);
+      }
       for (let x = floorOffset, tile = Math.floor(world.cameraX / tileWidth); x < width; x += tileWidth, tile++) {
         const tileX = Math.round(x);
         if (tile % 2 === 0) {
@@ -257,28 +348,363 @@ K8.Scenarios.BalloonForestRender = (function () {
           ctx.restore();
         }
       }
+      ctx.restore();
+    }
+
+    if (pitImage.complete && pitImage.naturalWidth) {
+      const tileHeight = K8.CONFIG.HEIGHT - groundY + 2;
+      const scale = tileHeight / (exteriorFloorImage.naturalHeight - FLOOR_SOURCE_Y);
+      const drawHeight = pitImage.naturalHeight * scale;
+      const screenX = PIT_WORLD_X - world.cameraX;
+      const screenY = groundY - PIT_SOURCE_TOP * scale;
+      const lipLeft = PIT_WORLD_X + (PIT_SOURCE_GAP_LEFT - PIT_SOURCE_EDGE_PAD) * scale - world.cameraX;
+      const sourceGapWidth = PIT_SOURCE_GAP_RIGHT - PIT_SOURCE_GAP_LEFT;
+      const scaledLeftWidth = PIT_SOURCE_GAP_LEFT * scale;
+      const scaledGapWidth = sourceGapWidth * scale + PIT_GAP_EXTRA_WIDTH;
+      const scaledRightWidth = (pitImage.naturalWidth - PIT_SOURCE_GAP_RIGHT) * scale;
+      const lipRight = screenX + scaledLeftWidth + scaledGapWidth + PIT_SOURCE_EDGE_PAD * scale;
+      if (lipRight > 0 && lipLeft < width) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(Math.max(0, lipLeft), groundY - 2,
+          Math.max(0, Math.min(width, lipRight) - Math.max(0, lipLeft)), K8.CONFIG.HEIGHT - groundY + 2);
+        ctx.clip();
+        ctx.drawImage(pitImage, 0, 0, PIT_SOURCE_GAP_LEFT, pitImage.naturalHeight,
+          screenX, screenY, scaledLeftWidth, drawHeight);
+        ctx.drawImage(pitImage, PIT_SOURCE_GAP_LEFT, 0, sourceGapWidth, pitImage.naturalHeight,
+          screenX + scaledLeftWidth, screenY, scaledGapWidth, drawHeight);
+        ctx.drawImage(pitImage, PIT_SOURCE_GAP_RIGHT, 0, pitImage.naturalWidth - PIT_SOURCE_GAP_RIGHT, pitImage.naturalHeight,
+          screenX + scaledLeftWidth + scaledGapWidth, screenY, scaledRightWidth, drawHeight);
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function getPitGapBounds() {
+    const ground = K8.CONFIG.GROUND_Y;
+    if (!exteriorFloorImage.complete || !exteriorFloorImage.naturalHeight) {
+      return { left: PIT_WORLD_X + 165, right: PIT_WORLD_X + 615 };
+    }
+    const floorTileHeight = K8.CONFIG.HEIGHT - ground + 2;
+    const scale = floorTileHeight / (exteriorFloorImage.naturalHeight - FLOOR_SOURCE_Y);
+    const left = PIT_WORLD_X + PIT_SOURCE_GAP_LEFT * scale;
+    return {
+      left,
+      right: left + (PIT_SOURCE_GAP_RIGHT - PIT_SOURCE_GAP_LEFT) * scale + PIT_GAP_EXTRA_WIDTH,
+    };
+  }
+
+  function getSaveTorchX() {
+    return getPitGapBounds().right + 630;
+  }
+
+  function getFearSignX() {
+    return getPitGapBounds().right + 76;
+  }
+
+  function drawGroundedDecoration(ctx, world, image, x, width, height, glow = false) {
+    if (!image.complete || !image.naturalWidth) return;
+    const ground = K8.CONFIG.GROUND_Y;
+    const screenX = Math.round(x - world.cameraX);
+    if (screenX < -width || screenX > K8.CONFIG.WIDTH + width) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (glow) {
+      const aura = ctx.createRadialGradient(screenX, ground - height * 0.34, 2,
+        screenX, ground - height * 0.34, width * 0.9);
+      aura.addColorStop(0, 'rgba(255, 108, 28, 0.25)');
+      aura.addColorStop(1, 'rgba(255, 65, 20, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(screenX - width, ground - height, width * 2, height);
+    }
+    ctx.drawImage(image, screenX - width / 2, ground - height, width, height);
+    ctx.restore();
+  }
+
+  function drawFearSign(ctx, world) {
+    drawGroundedDecoration(ctx, world, fearSignImage, getFearSignX(), 110, 126);
+  }
+
+  function drawCryptTunnel(ctx, world) {
+    drawGroundedDecoration(ctx, world, cryptTunnelImage, CRYPT_TUNNEL_X, 180, 88);
+  }
+
+  function drawCryptSealStone(ctx, world, progress = 0) {
+    const shift = Math.max(0, Math.min(1, progress)) * CRYPT_STONE_SHIFT;
+    drawGroundedDecoration(ctx, world, cryptSealStoneImage, CRYPT_TUNNEL_X + shift, 76, 56);
+  }
+
+  function drawCryptStonePrompt(ctx, world, progress = 0, inReach = false) {
+    if (progress >= 1) return;
+    const x = Math.round(CRYPT_TUNNEL_X - world.cameraX);
+    const y = K8.CONFIG.GROUND_Y - 86;
+    if (x < -100 || x > K8.CONFIG.WIDTH + 100) return;
+    const pushes = Math.min(20, Math.round(progress * 20));
+    const label = inReach ? `E · EMPURRAR ${pushes}/20` : `PASSAGEM SELADA ${pushes}/20`;
+    ctx.save();
+    ctx.font = 'bold 11px monospace';
+    const boxWidth = Math.max(100, ctx.measureText(label).width + 20);
+    ctx.fillStyle = 'rgba(8, 8, 12, 0.88)';
+    ctx.strokeStyle = inReach ? '#f5c542' : 'rgba(174, 160, 145, 0.75)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - boxWidth / 2, y - 15, boxWidth, 25, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = inReach ? '#ffe38b' : '#ddd1c2';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y - 2);
+    const barWidth = 72;
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(x - barWidth / 2, y + 14, barWidth, 4);
+    ctx.fillStyle = '#d34b3e';
+    ctx.fillRect(x - barWidth / 2, y + 14, Math.round(barWidth * Math.max(0, Math.min(1, progress))), 4);
+    ctx.restore();
+  }
+
+  function drawSaveTorch(ctx, world, active = false) {
+    if (!saveTorchImage.complete || !saveTorchImage.naturalWidth) return;
+    const width = 48;
+    const height = 104;
+    const screenX = Math.round(getSaveTorchX() - world.cameraX);
+    if (screenX < -width || screenX > K8.CONFIG.WIDTH + width) return;
+    ctx.save();
+    if (active) {
+      const ground = K8.CONFIG.GROUND_Y;
+      const aura = ctx.createRadialGradient(screenX, ground - height * 0.72, 2,
+        screenX, ground - height * 0.72, 54);
+      aura.addColorStop(0, 'rgba(255, 135, 45, 0.42)');
+      aura.addColorStop(1, 'rgba(255, 75, 20, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(screenX - 56, ground - height - 56, 112, height + 56);
+    }
+    drawGroundedDecoration(ctx, world, saveTorchImage, getSaveTorchX(), width, height);
+    ctx.restore();
+  }
+
+  function drawBloodRain(ctx, world, elapsed = 0) {
+    if (!bloodRainImage.complete || !bloodRainImage.naturalWidth) return;
+    const width = K8.CONFIG.WIDTH;
+    const height = K8.CONFIG.HEIGHT;
+    const ground = K8.CONFIG.GROUND_Y;
+    const { left: pitLeft, right: pitRight } = getPitGapBounds();
+    const balloons = getMovingBalloons(elapsed);
+    const dropCount = 76;
+    const random = (seed) => (Math.imul(seed ^ 0x5bd1e995, 2654435761) >>> 0) / 4294967296;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.92;
+    for (let index = 0; index < dropCount; index++) {
+      const screenX = Math.floor(random(index + 11) * width);
+      const worldX = world.cameraX + screenX;
+      const sprite = BLOOD_DROP_SPRITES[Math.floor(random(index + 97) * BLOOD_DROP_SPRITES.length)];
+      const dropHeight = 7 + Math.floor(random(index + 307) * 10);
+      const dropWidth = Math.min(5, Math.max(2, Math.round(dropHeight * sprite[2] / sprite[3])));
+      let surfaceY = ground;
+
+      if (worldX >= pitLeft && worldX <= pitRight) {
+        const balloon = balloons.find((platform) =>
+          screenX >= platform.left - world.cameraX && screenX <= platform.right - world.cameraX);
+        surfaceY = balloon ? balloon.y - 2 : Math.min(height - 10, ground + 66);
+      }
+
+      const speed = 330 + random(index + 521) * 210;
+      const resetDistance = surfaceY + dropHeight + 120;
+      const cycleDuration = resetDistance / speed;
+      const distance = ((elapsed + random(index + 733) * cycleDuration) % cycleDuration) * speed;
+      const dropY = -dropHeight + distance;
+      if (dropY + dropHeight < surfaceY) {
+        ctx.drawImage(bloodRainImage,
+          sprite[0], sprite[1], sprite[2], sprite[3],
+          screenX, Math.round(dropY), dropWidth, dropHeight);
+      } else if (dropY < surfaceY + 24) {
+        // Um pequeno respingo marca o contato, depois a gota reaparece no alto.
+        const splashSize = 2 + Math.floor(random(index + 941) * 3);
+        ctx.fillStyle = 'rgba(156, 27, 35, 0.8)';
+        ctx.fillRect(screenX - 1, Math.round(surfaceY), splashSize, 1);
+        ctx.fillRect(screenX + 1, Math.round(surfaceY - 1), 1, 1);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawGroundHand(ctx, world, hand, elapsed = 0) {
+    if (!hand || !skeletonHandImage.complete || !skeletonHandImage.naturalWidth) return;
+    const frameSize = 508;
+    const frameCount = Math.floor(skeletonHandImage.naturalWidth / frameSize);
+    const progress = hand.phase === 'holding' ? 1 : Math.min(1, hand.timer / 0.62);
+    const frame = Math.min(frameCount - 1, Math.floor(progress * frameCount));
+    const drawWidth = 42;
+    const drawHeight = 42;
+    const x = Math.round(hand.x - world.cameraX);
+    const ground = K8.CONFIG.GROUND_Y;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(skeletonHandImage,
+      frame * frameSize, 0, frameSize, frameSize,
+      x - drawWidth / 2, ground - drawHeight + 9, drawWidth, drawHeight);
+    if (hand.phase === 'holding') {
+      const pulse = 1 + Math.sin(elapsed * 7) * 0.035;
+      const promptY = ground - 78;
+      ctx.translate(x, promptY);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = 'rgba(8, 10, 14, 0.92)';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-75, -16, 150, 32, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff7d6';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`APERTE E · ${hand.escapePresses}/10`, 0, 1);
+    }
+    ctx.restore();
+  }
+
+  function getMovingBalloons(elapsed = 0) {
+    const { left, right } = getPitGapBounds();
+    const usableWidth = Math.max(0, right - left - BALLOON_PLATFORM_HALF_WIDTH * 2 - 18);
+    return Array.from({ length: BALLOON_PLATFORM_COUNT }, (_, index) => {
+      const spacing = BALLOON_PLATFORM_COUNT > 1 ? usableWidth / (BALLOON_PLATFORM_COUNT - 1) : 0;
+      const x = left + BALLOON_PLATFORM_HALF_WIDTH + 9 + spacing * index;
+      const bob = Math.sin(elapsed * 1.45 + index * 1.35) * 14;
+      return {
+        x,
+        left: x - BALLOON_PLATFORM_HALF_WIDTH,
+        right: x + BALLOON_PLATFORM_HALF_WIDTH,
+        y: K8.CONFIG.GROUND_Y - BALLOON_PLATFORM_HEIGHT + bob,
+        bob,
+      };
+    });
+  }
+
+  function getPlatformFloor({ x, previousY, elapsed = 0 } = {}) {
+    const ground = K8.CONFIG.GROUND_Y;
+    const { left, right } = getPitGapBounds();
+    if (x < left || x > right) return ground;
+    for (const balloon of getMovingBalloons(elapsed)) {
+      if (x < balloon.left || x > balloon.right || previousY > balloon.y + 20) continue;
+      return balloon.y;
+    }
+    // Sem uma plataforma sob os pés, o jogador continua caindo até o lago.
+    return ground + 360;
+  }
+
+  function drawMovingBalloons(ctx, world, elapsed = 0) {
+    if (!redBalloonImage.complete || !redBalloonImage.naturalWidth) return;
+    const { left, right } = getPitGapBounds();
+    const ground = K8.CONFIG.GROUND_Y;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(Math.round(left - world.cameraX), ground - 150,
+      Math.max(0, Math.round(right - left)), K8.CONFIG.HEIGHT - ground + 160);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = false;
+    for (const balloon of getMovingBalloons(elapsed)) {
+      const width = 40;
+      const height = 106;
+      const screenX = Math.round(balloon.x - world.cameraX);
+      const top = Math.round(balloon.y - 2);
+      ctx.drawImage(redBalloonImage, screenX - width / 2, top, width, height);
+      // Brilho discreto sob o balão para destacá-lo contra a água escura.
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(screenX, balloon.y + 3, 12, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawDryGrass(ctx, world) {
+    if (!dryGrassImage.complete || !dryGrassImage.naturalWidth) return;
+    const camera = world.cameraX;
+    const viewWidth = K8.CONFIG.WIDTH;
+    const ground = K8.CONFIG.GROUND_Y;
+    const { left: gapLeft, right: gapRight } = getPitGapBounds();
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    function place(index, x, size, spriteIndex, direction = 1) {
+      const [sx, sy, sw, sh] = DRY_GRASS_SPRITES[spriteIndex];
+      const height = Math.max(3, Math.round(size * sh / sw));
+      const screenX = Math.round(x - camera);
+      if (screenX < -size || screenX > viewWidth + size) return;
+      ctx.save();
+      ctx.translate(screenX, ground + 2);
+      ctx.scale(direction, 1);
+      ctx.drawImage(dryGrassImage, sx, sy, sw, sh,
+        -Math.round(size / 2), -height, size, height);
+      ctx.restore();
+    }
+
+    const first = Math.max(0, Math.floor((camera - 60) / DRY_GRASS_SPACING));
+    const last = Math.ceil((camera + viewWidth + 60) / DRY_GRASS_SPACING);
+    for (let index = first; index <= last; index++) {
+      const noise = Math.imul(index ^ 0x25a, 2654435761) >>> 0;
+      const x = index * DRY_GRASS_SPACING + 7 + (noise >>> 8) % 23;
+      if (x > EXTERIOR_WIDTH || (noise % 9) === 0) continue;
+      if (x > gapLeft - 34 && x < gapRight + 34) continue;
+      if (Math.abs(x - 190) < 58) continue;
+      if (Math.abs(x - CHURCH_EXTERIOR_X) < 230) continue;
+      const sprite = (noise >>> 13) % DRY_GRASS_SPRITES.length;
+      const size = 22 + (noise >>> 18) % 20;
+      place(index, x, size, sprite, noise & 2 ? 1 : -1);
+      if ((noise >>> 5) % 2 === 0) {
+        place(index, x + (noise & 1 ? 12 : -12), 17 + (noise >>> 23) % 11,
+          (sprite + 3) % DRY_GRASS_SPRITES.length, noise & 4 ? -1 : 1);
+      }
+    }
+
+    // Pequenas touceiras marcam as bordas do vão, como na vegetação da Fase 2.
+    place(-1, gapLeft - 16, 31, 0, -1);
+    place(-2, gapLeft - 34, 25, 3, 1);
+    place(-3, gapRight + 16, 31, 0, 1);
+    place(-4, gapRight + 34, 25, 3, -1);
+    ctx.restore();
+  }
+
+  function drawCrimsonGroves(ctx, world) {
+    if (!crimsonGrovesImage.complete || !crimsonGrovesImage.naturalWidth) return;
+    const camera = world.cameraX;
+    const ground = K8.CONFIG.GROUND_Y;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    for (const grove of CRIMSON_GROVES) {
+      const screenX = grove.x - camera;
+      const { rect, anchor } = CRIMSON_TREE_VARIANTS[grove.variant];
+      const width = Math.round(grove.height * rect[2] / rect[3]);
+      if (screenX < -width || screenX > K8.CONFIG.WIDTH + width) continue;
+      ctx.save();
+      ctx.translate(Math.round(screenX), ground + 4);
+      ctx.scale(grove.flip ? -1 : 1, 1);
+      ctx.drawImage(crimsonGrovesImage, ...rect,
+        -Math.round(width * anchor), -grove.height, width, grove.height);
+      ctx.restore();
     }
     ctx.restore();
   }
 
   function drawExteriorProps(ctx, world) {
-    if (!exteriorPropsSheet.complete || !exteriorPropsSheet.naturalWidth) return;
+    if (!churchExteriorImage.complete || !churchExteriorImage.naturalWidth) return;
     const groundY = K8.CONFIG.GROUND_Y;
-    exteriorProps.forEach(({ x, src, width, baseY, groundOffset = 0 }) => {
-      const height = width * src[3] / src[2];
-      const screenX = Math.round(x - world.cameraX - width / 2);
-      const scale = width / src[2];
-      const topY = groundY - (baseY - src[1]) * scale + groundOffset;
-      if (screenX > K8.CONFIG.WIDTH || screenX + width < 0) return;
-      ctx.drawImage(
-        exteriorPropsSheet,
-        src[0], src[1], src[2], src[3],
-        screenX,
-        topY,
-        width,
-        height,
-      );
-    });
+    const width = CHURCH_DRAW_WIDTH;
+    const scale = width / churchExteriorImage.naturalWidth;
+    const height = churchExteriorImage.naturalHeight * scale;
+    const screenX = Math.round(CHURCH_EXTERIOR_X - world.cameraX - width / 2);
+    const topY = Math.round(groundY - CHURCH_SOURCE_FOOT_Y * scale);
+    if (screenX > K8.CONFIG.WIDTH || screenX + width < 0) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(churchExteriorImage, screenX, topY, width, height);
   }
 
   function prepareGridFrames(sheet, count, target) {
@@ -737,14 +1163,21 @@ K8.Scenarios.BalloonForestRender = (function () {
     }
   }
 
-  function render({ ctx, world, tick, inside = false, churchInside = false, livingTree = null, churchPriest = null }) {
+  function render({ ctx, world, tick, inside = false, churchInside = false, livingTree = null, churchPriest = null, balloonElapsed = 0 }) {
     const panorama = churchInside ? churchPanorama : inside ? interiorPanorama : exteriorPanorama;
     if (panorama) {
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       if (!inside && !churchInside) {
         drawExteriorBackground(ctx, world);
+        drawCrimsonGroves(ctx, world);
+        drawDryGrass(ctx, world);
+        drawMovingBalloons(ctx, world, balloonElapsed);
         drawExteriorProps(ctx, world);
+        drawFearSign(ctx, world);
+        drawSaveTorch(ctx, world, world.balloonForestCheckpointActive);
+        drawCryptTunnel(ctx, world);
+        drawCryptSealStone(ctx, world, world.cryptStoneProgress);
         drawLivingTree(ctx, world, tick, livingTree);
       } else {
         ctx.drawImage(
@@ -761,6 +1194,7 @@ K8.Scenarios.BalloonForestRender = (function () {
       }
       if (churchInside) drawChurchPriest(ctx, world, tick, churchPriest);
       world.renderEntitiesAndEffects(ctx, tick);
+      if (!inside && !churchInside) drawBloodRain(ctx, world, balloonElapsed);
       ctx.restore();
       return;
     }
@@ -775,8 +1209,16 @@ K8.Scenarios.BalloonForestRender = (function () {
   return {
     render,
     drawFallingDummies,
+    drawGroundHand,
     getExteriorSceneStart,
     getInteriorSceneStart,
+    getPitGapBounds,
+    getCryptTunnelX: () => CRYPT_TUNNEL_X,
+    drawCryptStonePrompt,
+    getSaveTorchX,
+    getFearSignX,
+    getMovingBalloons,
+    getPlatformFloor,
     worldWidth: EXTERIOR_WIDTH,
     churchExteriorX: CHURCH_EXTERIOR_X,
     churchEntranceX: CHURCH_ENTRANCE_X,

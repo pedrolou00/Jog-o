@@ -41,6 +41,13 @@ K8.Scenarios.register('balloon_forest', {
   companions: [],
   fallingDummies: [],
   dummyAmbushTriggered: false,
+  checkpointActive: false,
+  checkpointPromptShown: false,
+  cryptStoneProgress: 0,
+  cryptStonePushCount: 20,
+  balloonElapsed: 0,
+  handGrab: null,
+  handTrapSpots: [],
   priestIntroDuration: 48,
   priestReturnMusicTimer: 0,
   priestReturnMusicPending: false,
@@ -56,6 +63,23 @@ K8.Scenarios.register('balloon_forest', {
   toolboxX() {
     return 190;
   },
+  createGroundHandSpots(world, startX) {
+    const render = K8.Scenarios.BalloonForestRender;
+    const ground = K8.CONFIG.GROUND_Y;
+    const { right: pitRight } = render.getPitGapBounds();
+    const cryptX = render.getCryptTunnelX();
+    const saveTorchX = render.getSaveTorchX();
+    const start = Math.max(pitRight + 120, startX + 75);
+    const end = this.churchEntranceX(world) - 260;
+    const spots = [];
+    for (let x = start + Math.random() * 45; x < end; x += 150 + Math.random() * 75) {
+      const candidateX = Math.round(x + (Math.random() - 0.5) * 60);
+      const onGround = render.getPlatformFloor({ x: candidateX, previousY: ground }) === ground;
+      const nearLandmark = Math.abs(candidateX - cryptX) < 175 || Math.abs(candidateX - saveTorchX) < 85;
+      if (onGround && !nearLandmark) spots.push({ x: candidateX, used: false });
+    }
+    return spots;
+  },
   livingTreeX() {
     return this.treeX || (K8.Scenarios.BalloonForestRender.getExteriorSceneStart(2) + 450);
   },
@@ -63,6 +87,11 @@ K8.Scenarios.register('balloon_forest', {
   enter({ world, player, audio, dialogues, showBanner, entry }) {
     const respawnAtChurch = entry?.respawnAtChurch === true;
     const respawnAtCircus = entry?.respawnAtCircus === true;
+    const respawnAtCheckpoint = entry?.respawnAtCheckpoint === true;
+    const retrying = respawnAtChurch || respawnAtCircus || respawnAtCheckpoint;
+    this.cryptStoneProgress = retrying ? this.cryptStoneProgress : 0;
+    this.checkpointActive = respawnAtCheckpoint;
+    this.checkpointPromptShown = false;
     this.updateMode = 'exclusive';
     this.entrancePhase = respawnAtCircus ? 'inside' : 'outside';
     this.churchPhase = respawnAtChurch ? 'inside' : 'outside';
@@ -79,13 +108,18 @@ K8.Scenarios.register('balloon_forest', {
     this.churchPriest = this.createChurchPriest();
     this.companions = [];
     this.fallingDummies = [];
-    this.dummyAmbushTriggered = false;
+    this.dummyAmbushTriggered = respawnAtCheckpoint;
+    this.balloonElapsed = 0;
+    this.handGrab = null;
+    this.handTrapSpots = [];
     world.width = respawnAtChurch
       ? K8.Scenarios.BalloonForestRender.churchInteriorWorldWidth
       : respawnAtCircus
         ? K8.Scenarios.BalloonForestRender.interiorWorldWidth
         : K8.Scenarios.BalloonForestRender.worldWidth;
     world.cameraX = 0;
+    world.balloonForestCheckpointActive = this.checkpointActive;
+    world.cryptStoneProgress = this.cryptStoneProgress;
     world.equipmentX = -10000;
     world.portals.length = 0;
     world.enemies.length = 0;
@@ -102,7 +136,12 @@ K8.Scenarios.register('balloon_forest', {
     world.isNight = true;
     world.timeOfDay = 0.78;
     const circusStart = K8.Scenarios.BalloonForestRender.getInteriorSceneStart(1);
-    player.x = respawnAtChurch ? 150 : respawnAtCircus ? circusStart + 290 : 100;
+    const torchX = K8.Scenarios.BalloonForestRender.getSaveTorchX();
+    player.x = respawnAtChurch ? 150 : respawnAtCircus ? circusStart + 290 : respawnAtCheckpoint ? torchX - 82 : 100;
+    if (!respawnAtChurch && !respawnAtCircus) {
+      this.handTrapSpots = this.createGroundHandSpots(world, player.x);
+    }
+    if (respawnAtCheckpoint) world.cameraX = Math.max(0, player.x - K8.CONFIG.CENTER_X);
     player.y = K8.CONFIG.GROUND_Y;
     player.dir = 1;
     this.createCompanions(player);
@@ -143,6 +182,13 @@ K8.Scenarios.register('balloon_forest', {
       audio?.play?.('pennywiseLaugh');
       dialogues?.setBossFocus?.(true);
       showBanner('VOCÊ RENASCEU · ENFRENTE PENNYWISE NOVAMENTE!', 3.5);
+    } else if (respawnAtCheckpoint) {
+      audio?.playScenarioMusic?.(
+        'balloon_forest',
+        'src/scenarios/balloon_forest/assets/the-organists-cursed-waltz.mp3',
+        { loop: true, volume: 0.24 },
+      );
+      showBanner('VOCÊ RENASCEU NA TOCHA ASSOMBRADA', 3.5);
     } else {
       audio?.playScenarioMusic?.(
         'balloon_forest',
@@ -161,11 +207,20 @@ K8.Scenarios.register('balloon_forest', {
     const fightInProgress = this.churchPhase === 'inside' &&
       ['transform', 'combat', 'spider_transform', 'spider', 'spider_death'].includes(priest?.phase) &&
       (world?.boss === priest || priest.phase === 'transform');
-    return fightInProgress ? { respawnAtChurch: true, label: 'RENASCER NA IGREJA' } : null;
+    if (fightInProgress) return { respawnAtChurch: true, label: 'RENASCER NA IGREJA' };
+    if (this.checkpointActive && this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
+      return { respawnAtCheckpoint: true, label: 'RENASCER NA TOCHA ASSOMBRADA' };
+    }
+    return null;
   },
 
   update({ dt, world, player, input, width, audio, dialogues, showBanner, emitEvent, openEquipment }) {
+    if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
+      this.balloonElapsed += dt;
+    }
+    this.updateScenarioParticles(dt, world);
     this.updateFallingDummies(dt, world, player);
+    const handGrabbed = this.updateGroundHand(dt, { world, player, input, audio });
     if (this.priestReturnMusicPending) {
       this.priestReturnMusicTimer = Math.max(0, this.priestReturnMusicTimer - dt);
       if (this.priestReturnMusicTimer === 0) {
@@ -179,6 +234,20 @@ K8.Scenarios.register('balloon_forest', {
       }
     }
     const churchEntranceX = this.churchEntranceX(world);
+    const cryptTunnelX = K8.Scenarios.BalloonForestRender.getCryptTunnelX();
+    const nearCryptStone = this.entrancePhase === 'outside' && this.churchPhase === 'outside' &&
+      this.cryptStoneProgress < 1 && Math.abs(player.x - cryptTunnelX) <= 78;
+    if (nearCryptStone && input.interactPressed) {
+      this.cryptStoneProgress = Math.min(1, this.cryptStoneProgress + 1 / this.cryptStonePushCount);
+      world.cryptStoneProgress = this.cryptStoneProgress;
+      input.interactPressed = false;
+      if (this.cryptStoneProgress >= 1) {
+        audio?.play?.('build');
+        showBanner('A PASSAGEM DA CRIPTA FOI ABERTA', 3.5);
+      } else {
+        audio?.play?.('select');
+      }
+    }
     if (this.entrancePhase === 'outside' && this.churchPhase === 'outside' &&
         input.interactPressed && Math.abs(player.x - this.toolboxX()) < 78) {
       input.interactPressed = false;
@@ -263,9 +332,26 @@ K8.Scenarios.register('balloon_forest', {
       }
     } else if (this.churchPhase === 'inside' && this.churchPriest?.phase === 'intro') {
       player.vx = 0;
-    } else {
+    } else if (!handGrabbed) {
       player.update(dt, input, world);
     }
+
+    if (this.entrancePhase === 'outside' && this.churchPhase === 'outside' &&
+        this.cryptStoneProgress < 1 && player.x > cryptTunnelX - 44) {
+      player.x = cryptTunnelX - 44;
+      player.vx = 0;
+    }
+    player.pushingCart = nearCryptStone && this.cryptStoneProgress < 1;
+    if (player.pushingCart) {
+      player.dir = 1;
+      player.vx = 0;
+      player.pushDistance = (player.pushDistance || 0) + dt * 46;
+    }
+    world.cryptStonePromptInReach = nearCryptStone;
+    world.cryptStoneProgress = this.cryptStoneProgress;
+
+    this.recoverPlayerFromLake(player, showBanner);
+    this.updateSaveCheckpoint({ player, audio, showBanner, world });
 
     if (this.churchPhase === 'inside') {
       player.x = Math.max(40, Math.min(world.width - 40, player.x));
@@ -336,6 +422,13 @@ K8.Scenarios.register('balloon_forest', {
   },
 
   onKeyDown({ event }) {
+    if (this.handGrab?.phase === 'holding' && K8.UI?.Settings?.matches?.('interact', event.code)) {
+      if (!event.repeat) {
+        this.handGrab.escapePresses = Math.min(10, this.handGrab.escapePresses + 1);
+        event.preventDefault();
+      }
+      return true;
+    }
     if (this.churchPriest?.phase === 'intro' &&
         (event.code === 'Escape' || K8.UI?.Settings?.matches?.('dialogue', event.code))) {
       event.preventDefault();
@@ -359,6 +452,117 @@ K8.Scenarios.register('balloon_forest', {
         companion.partyAttackCd = Math.random() * 0.5;
         return companion;
       });
+  },
+
+  getPlatformFloor({ world, x, previousY }) {
+    if (this.entrancePhase !== 'outside' || this.churchPhase !== 'outside') return K8.CONFIG.GROUND_Y;
+    return K8.Scenarios.BalloonForestRender.getPlatformFloor({
+      world,
+      x,
+      previousY,
+      elapsed: this.balloonElapsed,
+    });
+  },
+
+  updateScenarioParticles(dt, world) {
+    for (let index = world.particles.length - 1; index >= 0; index--) {
+      const particle = world.particles[index];
+      particle.life -= dt;
+      particle.vy += 220 * dt;
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      if (particle.life <= 0) world.particles.splice(index, 1);
+    }
+  },
+
+  updateGroundHand(dt, { world, player, input, audio }) {
+    const outside = this.entrancePhase === 'outside' && this.churchPhase === 'outside';
+    const ground = K8.CONFIG.GROUND_Y;
+    if (!outside) {
+      this.handGrab = null;
+      return false;
+    }
+
+    if (this.handGrab?.phase === 'holding') {
+      player.x = this.handGrab.x - 10;
+      player.y = ground;
+      player.vx = 0;
+      player.vy = 0;
+      player.jumping = false;
+      player.pushingCart = false;
+      if (this.handGrab.escapePresses >= 10) {
+        this.handGrab = null;
+        audio?.play?.('select');
+        return false;
+      }
+      return true;
+    }
+
+    const grounded = !player.jumping && Math.abs(player.y - ground) < 5;
+    if (this.handGrab?.phase === 'emerging') {
+      this.handGrab.timer += dt;
+      if (grounded && this.handGrab.timer >= 0.52 && Math.abs(player.x - this.handGrab.x) < 120) {
+        this.handGrab.phase = 'holding';
+        this.handGrab.timer = 0;
+        this.handGrab.escapePresses = 0;
+        this.handGrab.trap.used = true;
+        player.x = this.handGrab.x - 10;
+        player.vx = 0;
+        player.vy = 0;
+        player.jumping = false;
+        return true;
+      }
+      if (this.handGrab.timer >= 2.8) {
+        this.handGrab.trap.used = true;
+        this.handGrab = null;
+      }
+      return false;
+    }
+
+    if (!grounded || Math.abs(player.vx) < 18 || player.x >= this.churchEntranceX(world) - 250) return false;
+    let nextTrap = this.handTrapSpots.find((trap) => !trap.used);
+    while (nextTrap && player.x > nextTrap.x + 100) {
+      nextTrap.used = true;
+      nextTrap = this.handTrapSpots.find((trap) => !trap.used);
+    }
+    if (!nextTrap || player.x < nextTrap.x - 105 || player.x > nextTrap.x + 75) return false;
+    this.handGrab = { x: nextTrap.x, phase: 'emerging', timer: 0, trap: nextTrap };
+    return false;
+  },
+
+  recoverPlayerFromLake(player, showBanner) {
+    if (this.entrancePhase !== 'outside' || this.churchPhase !== 'outside') return;
+    const { left, right } = K8.Scenarios.BalloonForestRender.getPitGapBounds();
+    if (player.x < left || player.x > right || player.y < K8.CONFIG.GROUND_Y + 120) return;
+    player.hp = Math.max(1, player.hp - Math.round(player.maxHp * 0.18));
+    player.x = left - 34;
+    player.y = K8.CONFIG.GROUND_Y;
+    player.vx = 0;
+    player.vy = 0;
+    player.jumping = false;
+    player.invuln = Math.max(player.invuln || 0, 0.9);
+    showBanner('VOCÊ CAIU NO LAGO · VOLTANDO À MARGEM', 2.5);
+  },
+
+  shouldCompanionJump(companion, targetX) {
+    if (companion.jumping || Math.abs(targetX - companion.x) < 38) return false;
+    const render = K8.Scenarios.BalloonForestRender;
+    const { left, right } = render.getPitGapBounds();
+    const direction = Math.sign(targetX - companion.x);
+    const balloons = render.getMovingBalloons(this.balloonElapsed);
+    const current = balloons.find((balloon) =>
+      companion.x >= balloon.left - 2 && companion.x <= balloon.right + 2 &&
+      Math.abs(companion.y - balloon.y) < 3);
+    if (direction > 0) {
+      if (companion.x >= left - 30 && companion.x <= right - 24) {
+        return !current || companion.x >= current.x - 8;
+      }
+      return companion.x < left && companion.x >= left - 34;
+    }
+    if (companion.x <= right + 30 && companion.x >= left + 24) {
+      return !current || companion.x <= current.x + 8;
+    }
+    return companion.x > right && companion.x <= right + 34;
   },
 
   updateCompanions({ dt, world, player }) {
@@ -422,7 +626,7 @@ K8.Scenarios.register('balloon_forest', {
           left,
           right,
           sprint: Math.abs(targetX - companion.x) > 100,
-          jumpPressed: false,
+          jumpPressed: this.shouldCompanionJump(companion, targetX),
           attack,
           special: useSpecial,
           ultimatePressed: useUltimate,
@@ -439,6 +643,34 @@ K8.Scenarios.register('balloon_forest', {
           projectile.life = Math.max(projectile.life || 0, impactTime + 0.08);
         }
       }
+    });
+
+    if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
+      const { left, right } = K8.Scenarios.BalloonForestRender.getPitGapBounds();
+      this.companions.forEach((companion) => {
+        if (companion.y < K8.CONFIG.GROUND_Y + 120 || companion.x < left || companion.x > right) return;
+        companion.x = player.x - player.dir * (48 + companion.partyIndex * 28);
+        companion.y = K8.CONFIG.GROUND_Y;
+        companion.vx = 0;
+        companion.vy = 0;
+        companion.jumping = false;
+      });
+    }
+
+    const cryptTunnelX = K8.Scenarios.BalloonForestRender.getCryptTunnelX();
+    this.companions.forEach((companion) => {
+      const closeToCrypt = this.entrancePhase === 'outside' && this.churchPhase === 'outside' &&
+        this.cryptStoneProgress < 1 && companion.x >= cryptTunnelX - 190 && companion.x <= cryptTunnelX + 55;
+      companion.pushingCart = closeToCrypt;
+      if (!closeToCrypt) return;
+      if (companion.x > cryptTunnelX - 66) {
+        companion.x = cryptTunnelX - 66 - companion.partyIndex * 28;
+        companion.vx = 0;
+      }
+      companion.y = K8.CONFIG.GROUND_Y;
+      companion.jumping = false;
+      companion.dir = 1;
+      companion.pushDistance = (companion.pushDistance || 0) + dt * 46;
     });
 
     if (this.updateMode === 'exclusive') this.updateCompanionProjectiles(dt, world);
@@ -545,9 +777,16 @@ K8.Scenarios.register('balloon_forest', {
     }
   },
 
-  renderForeground({ ctx, world, tick }) {
+  renderForeground({ ctx, world, tick, player }) {
     if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
+      K8.Scenarios.BalloonForestRender.drawGroundHand(
+        ctx, world, this.handGrab, this.balloonElapsed,
+      );
       K8.Scenarios.BalloonForestRender.drawFallingDummies(ctx, world, tick, this.fallingDummies);
+      K8.Scenarios.BalloonForestRender.drawCryptStonePrompt(
+        ctx, world, this.cryptStoneProgress,
+        Math.abs(player.x - K8.Scenarios.BalloonForestRender.getCryptTunnelX()) <= 78,
+      );
     }
     if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
       const x = Math.round(this.toolboxX() - world.cameraX);
@@ -602,11 +841,31 @@ K8.Scenarios.register('balloon_forest', {
       });
   },
 
+  updateSaveCheckpoint({ player, audio, showBanner, world }) {
+    if (this.entrancePhase !== 'outside' || this.churchPhase !== 'outside') return;
+    const torchX = K8.Scenarios.BalloonForestRender.getSaveTorchX();
+    if (this.dummyAmbushTriggered && this.fallingDummies.length === 0 &&
+        Math.abs(player.x - torchX) < 30 && !this.checkpointActive) {
+      this.checkpointActive = true;
+      world.balloonForestCheckpointActive = true;
+      this.checkpointPromptShown = false;
+      audio?.play?.('build');
+      showBanner('TOCHA ASSOMBRADA · PROGRESSO SALVO', 4);
+      return;
+    }
+    if (this.dummyAmbushTriggered && this.fallingDummies.length > 0 &&
+        Math.abs(player.x - torchX) < 42 && !this.checkpointPromptShown) {
+      this.checkpointPromptShown = true;
+      showBanner('DERROTE OS BONECOS PARA SALVAR O PROGRESSO', 3);
+    }
+  },
+
   spawnFallingDummies(world) {
     if (this.dummyAmbushTriggered) return;
     this.dummyAmbushTriggered = true;
-    const center = this.livingTreeX();
-    const spread = 245;
+    const { right } = K8.Scenarios.BalloonForestRender.getPitGapBounds();
+    const center = right + 325;
+    const spread = 190;
     this.fallingDummies = Array.from({ length: 8 }, (_, index) => ({
       id: `balloon-forest-dummy-${index}`,
       x: center - spread + (spread * 2 * index / 7) + (index % 2 ? 14 : -14),
@@ -633,8 +892,9 @@ K8.Scenarios.register('balloon_forest', {
   },
 
   updateFallingDummies(dt, world, player) {
+    const { right: pitRight } = K8.Scenarios.BalloonForestRender.getPitGapBounds();
     if (!this.dummyAmbushTriggered && this.entrancePhase === 'outside' && this.churchPhase === 'outside' &&
-        Math.abs(player.x - this.livingTreeX()) <= 285) {
+        player.x >= pitRight + 45) {
       this.spawnFallingDummies(world);
     }
     if (!this.fallingDummies?.length) return;
@@ -844,6 +1104,7 @@ K8.Scenarios.register('balloon_forest', {
         timer: this.treeTimer,
         facing: Math.sign(context.player.x - this.livingTreeX()) || 1,
       },
+      balloonElapsed: this.balloonElapsed,
     });
   },
 
