@@ -12,10 +12,11 @@ K8.Scenarios.BalloonForestRender = (function () {
   const INTERIOR_WIDTH = 1550;
   const CHURCH_INTERIOR_WIDTH = SCENE_WIDTH;
   const PANORAMA_CROSSFADE = 36;
-  // A margem exposta acompanha a altura vista na Fase 2 e ainda deixa espaço
-  // livre abaixo para a camada de água do Bosque.
   const FLOOR_DEPTH = 31;
-  const BACKGROUND_PARALLAX = 0.12;
+  // Começa no topo contínuo da terra, sem incluir o fundo preto da arte fonte.
+  const FLOOR_SOURCE_Y = 395;
+  const BACKGROUND_SOURCE_WIDTH = 0.6;
+  const BACKGROUND_SOURCE_Y = 0.23;
   const TREE_SOURCE_Y = 205;
   const TREE_SOURCE_HEIGHT = 1120;
   const TREE_WALK_SOURCE_Y = 340;
@@ -24,7 +25,7 @@ K8.Scenarios.BalloonForestRender = (function () {
   const TREE_WALK_HEIGHT = 205;
   const WALK_CYCLE = [0, 1, 2, 3, 4, 3, 2, 1];
   const exteriorScenes = [
-    { src: 'src/scenarios/balloon_forest/assets/forest-path.jpeg', walkLine: 0.78 },
+    { src: 'src/scenarios/balloon_forest/assets/forest-ruins-night.png', walkLine: 0.78 },
   ];
   const interiorScenes = [
     { src: 'src/scenarios/balloon_forest/assets/circus-interior.jpg', walkLine: 0.84 },
@@ -41,9 +42,9 @@ K8.Scenarios.BalloonForestRender = (function () {
   const churchInteriorImage = new Image();
   churchInteriorImage.onload = buildPanoramas;
   churchInteriorImage.src = 'src/scenarios/balloon_forest/assets/church-interior.jpg';
-  const universalFloorImage = new Image();
-  universalFloorImage.onload = buildPanoramas;
-  universalFloorImage.src = 'src/scenarios/balloon_forest/assets/balloon-universal-floor.jpeg';
+  const exteriorFloorImage = new Image();
+  exteriorFloorImage.onload = buildPanoramas;
+  exteriorFloorImage.src = 'src/scenarios/balloon_forest/assets/forest-ground.png';
   const exteriorPropsSheet = new Image();
   exteriorPropsSheet.src = 'src/scenarios/balloon_forest/assets/forest-props-sheet.png';
   const treeSheet = new Image();
@@ -171,21 +172,20 @@ K8.Scenarios.BalloonForestRender = (function () {
 
   function buildExteriorFloorTile() {
     const resolution = K8.CONFIG.UI_SCALE || 1;
+    const tileHeight = K8.CONFIG.HEIGHT - K8.CONFIG.GROUND_Y + 2;
+    const sourceHeight = exteriorFloorImage.naturalHeight - FLOOR_SOURCE_Y;
+    const tileWidth = Math.round(tileHeight * exteriorFloorImage.naturalWidth / sourceHeight);
     const tile = document.createElement('canvas');
-    tile.width = SCENE_WIDTH * resolution;
-    tile.height = FLOOR_DEPTH * resolution;
+    tile.width = tileWidth * resolution;
+    tile.height = tileHeight * resolution;
     const tileCtx = tile.getContext('2d');
     tileCtx.imageSmoothingEnabled = true;
     tileCtx.imageSmoothingQuality = 'high';
-    const sourceHeight = Math.min(
-      universalFloorImage.naturalHeight,
-      FLOOR_DEPTH / SCENE_WIDTH * universalFloorImage.naturalWidth,
-    );
     tileCtx.drawImage(
-      universalFloorImage,
+      exteriorFloorImage,
       0,
-      0,
-      universalFloorImage.naturalWidth,
+      FLOOR_SOURCE_Y,
+      exteriorFloorImage.naturalWidth,
       sourceHeight,
       0,
       0,
@@ -196,7 +196,7 @@ K8.Scenarios.BalloonForestRender = (function () {
   }
 
   function buildPanoramas() {
-    if (exteriorPanorama || !churchInteriorImage.complete || !churchInteriorImage.naturalWidth || !universalFloorImage.complete || !universalFloorImage.naturalWidth || !images.every((image) => image.complete && image.naturalWidth > 0)) return;
+    if (exteriorPanorama || !churchInteriorImage.complete || !churchInteriorImage.naturalWidth || !exteriorFloorImage.complete || !exteriorFloorImage.naturalWidth || !images.every((image) => image.complete && image.naturalWidth > 0)) return;
     exteriorPanorama = buildPanorama(
       exteriorScenes,
       images.slice(0, exteriorScenes.length),
@@ -221,31 +221,41 @@ K8.Scenarios.BalloonForestRender = (function () {
 
   function drawExteriorBackground(ctx, world) {
     const width = K8.CONFIG.WIDTH;
-    const height = K8.CONFIG.HEIGHT;
     const groundY = K8.CONFIG.GROUND_Y;
-    const parallaxOffset = ((world.cameraX * BACKGROUND_PARALLAX) % SCENE_WIDTH + SCENE_WIDTH) % SCENE_WIDTH;
+    const source = images[0];
+    const sourceWidth = Math.round(source.naturalWidth * BACKGROUND_SOURCE_WIDTH);
+    const sourceHeight = Math.min(source.naturalHeight,
+      Math.round(sourceWidth * groundY / width));
+    const sourceY = Math.max(0, Math.min(source.naturalHeight - sourceHeight,
+      Math.round(source.naturalHeight * BACKGROUND_SOURCE_Y)));
+    const maxCamera = Math.max(1, world.width - width);
+    const progress = Math.max(0, Math.min(1, world.cameraX / maxCamera));
+    const sourceX = Math.round((source.naturalWidth - sourceWidth) * progress);
     ctx.save();
     ctx.fillStyle = '#101a21';
     ctx.fillRect(0, 0, width, groundY);
-    const firstTileX = -parallaxOffset;
-    for (let x = firstTileX, index = 0; x < width; x += SCENE_WIDTH, index++) {
-      const tileX = Math.round(x);
-      if (index % 2 === 0) {
-        ctx.drawImage(exteriorPanorama, tileX, 0, SCENE_WIDTH, height);
-      } else {
-        ctx.save();
-        ctx.translate(tileX + SCENE_WIDTH, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(exteriorPanorama, 0, 0, SCENE_WIDTH, height);
-        ctx.restore();
-      }
-    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source,
+      sourceX, sourceY, sourceWidth, sourceHeight,
+      0, 0, width, groundY);
 
-    // O piso acompanha a câmera no mesmo ritmo do jogador; a água permanece livre abaixo.
+    // Repete a faixa escavada como na Fase 2, da linha de caminhada até a base da tela.
     if (exteriorFloorTile) {
-      const floorOffset = -((world.cameraX % SCENE_WIDTH) + SCENE_WIDTH) % SCENE_WIDTH;
-      for (let x = floorOffset; x < width; x += SCENE_WIDTH) {
-        ctx.drawImage(exteriorFloorTile, Math.round(x), groundY, SCENE_WIDTH, FLOOR_DEPTH);
+      const tileWidth = exteriorFloorTile.width / (K8.CONFIG.UI_SCALE || 1);
+      const tileHeight = exteriorFloorTile.height / (K8.CONFIG.UI_SCALE || 1);
+      const floorOffset = -((world.cameraX % tileWidth) + tileWidth) % tileWidth;
+      for (let x = floorOffset, tile = Math.floor(world.cameraX / tileWidth); x < width; x += tileWidth, tile++) {
+        const tileX = Math.round(x);
+        if (tile % 2 === 0) {
+          ctx.drawImage(exteriorFloorTile, tileX, groundY - 2, tileWidth, tileHeight);
+        } else {
+          ctx.save();
+          ctx.translate(tileX + tileWidth, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(exteriorFloorTile, 0, groundY - 2, tileWidth, tileHeight);
+          ctx.restore();
+        }
       }
     }
     ctx.restore();
