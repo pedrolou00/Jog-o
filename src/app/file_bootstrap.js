@@ -45,6 +45,7 @@
     'src/scenarios/stage1/index.js',
     'src/scenarios/camp/index.js',
     'src/scenarios/shared/expedition.js',
+    'src/scenarios/stage2/marsh_art.js',
     'src/scenarios/stage2/index.js',
     'src/scenarios/stage3/index.js',
     'src/scenarios/stage4/index.js',

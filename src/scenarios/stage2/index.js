@@ -1,6 +1,61 @@
 (function () {
   window.K8 = window.K8 || {};
-  const stage = K8.Scenarios.makeExpedition({
+  function layoutMarsh(config) {
+    const extraGapWidths={835:74,1810:46,2910:40,3530:15,3672:17,3866:16,5320:46};
+    const project=x=>{
+      let extra=0;
+      for(const gap of config.gaps){
+        if(x<=gap.left)break;
+        extra+=Math.min(1,(x-gap.left)/(gap.right-gap.left))*(extraGapWidths[gap.left]??0);
+      }
+      return x+Math.round(extra);
+    };
+    const at=item=>({...item,x:project(item.x)});
+    const span=item=>({...item,left:project(item.left),right:project(item.right)});
+    const pad=platform=>{
+      const center=(platform.left+platform.right)/2;
+      const delta=project(center)-center;
+      const result={...platform,left:platform.left+delta,right:platform.right+delta};
+      if(platform.rootX!==undefined)result.rootX=project(platform.rootX);
+      return result;
+    };
+    const {tree,ridge}=config.climbScenery;
+    const groves=[
+      [132,0,141], [362,1,122], [682,2,130],
+      [1054,1,124], [1523,0,146], [1717,2,107],
+      [2401,1,137], [2490,2,102], [3266,0,140],
+      [3990,1,106], [4248,2,114], [4383,1,140],
+      [4845,2,124], [5092,0,144], [5533,1,115],
+      [5967,0,153], [6170,1,131], [6460,2,137],
+    ].map(([x,variant,height], index)=>({x:project(x),variant,height,flip:index%3===2}));
+    const crossing=config.gaps[6];
+    const gaps=config.gaps.map(span);
+    gaps[2]={...gaps[2],integratedDitch:true};
+    gaps[6]={...gaps[6],ditch:false};
+    const middle=Math.round((gaps[6].left+gaps[6].right)/2);
+    const log={type:'rollingLog',left:middle-39,right:middle+39,height:13,balanceSeconds:1.65};
+    const firstDitch=config.gaps[2];
+    const platforms=config.platforms
+      .filter(platform=>platform.left<crossing.left||platform.right>crossing.right)
+      .map(platform=>{
+        const placed=pad(platform);
+        if(platform.left>=firstDitch.left&&platform.right<=firstDitch.right) delete placed.motion;
+        return placed;
+      });
+    platforms.push(log);
+    return {...config,
+      worldWidth:project(config.worldWidth),gaps,platforms,groves,
+      hazards:config.hazards.map(span),checkpoints:config.checkpoints.map(at),
+      gates:config.gates.map(gate=>({...at(gate),levers:gate.levers.map(at)})),
+      waves:config.waves.map(at),final:{...at(config.final),trigger:project(config.final.trigger)},
+      climbScenery:{...config.climbScenery,tree:at(tree),ridge:{...at(ridge),placements:ridge.placements.map(piece=>(
+        {...piece,offset:project(ridge.x+piece.offset)-project(ridge.x)}
+      ))}},
+    };
+  }
+
+  const stage = K8.Scenarios.makeExpedition(layoutMarsh({
+    createShorelineArt: K8.Scenarios.createSwampArt,
     worldWidth: 6600,
     backdrop: 'src/scenarios/stage2/assets/backdrop.png',
     obstacles: 'src/scenarios/stage2/assets/obstacles.png',
@@ -142,7 +197,7 @@
       { x: 5050, kind: 'masked', count: 3, scale: 1.3, banner: 'A PATRULHA DO PÂNTANO AVANÇA!' },
     ],
     final: { trigger: 6080, x: 6280, kind: 'masked', hp: 140, damage: 20, speed: 55, banner: 'GUARDIÃO DO PÂNTANO · DERROTE-O PARA ABRIR A PASSAGEM', rewardBanner: 'O GUARDIÃO CAIU · PEGUE O SELO DA COMPORTA', exitBanner: 'SELO RECOLHIDO · A SAÍDA ESTÁ LIVRE' },
-  });
+  }));
 
   K8.Scenarios.register('stage2', {
     ...stage,

@@ -33,6 +33,8 @@
     const ditchArt = config.shoreline?.ditch ? new Image() : null;
     if (ditchArt) ditchArt.src = config.shoreline.ditch.source;
     let ditchBankTexture = null;
+    const shorelineArt = config.createShorelineArt?.(config, { marshTrail, marshShore, riverProps, drawShoreRipples });
+    const rollingLog = config.platforms.find(platform => platform.balanceSeconds);
 
     function drawStructure(ctx, name, x, y, width, anchor = 1, renderHeight) {
       const rect = config.structures?.[name];
@@ -106,6 +108,10 @@
         exitUnlocked: false,
         complete: false,
       };
+      if (rollingLog) {
+        world.road.logRoll = 0;
+        world.road.logFall = null;
+      }
       world.road.tutorialElapsed = 0;
       world.road.startMessageShown = Boolean(checkpoint);
       showBanner(checkpoint ? checkpoint.banner : 'A/D MOVER · ESPAÇO PULAR · J ATACAR · E ACIONAR MECANISMOS', 5);
@@ -152,7 +158,7 @@
 
     function getInteractionPrompt({ world, player, showBanner, audio }) {
       const route = world.road;
-      if (!route) return null;
+      if (!route || route.logFall) return null;
       const ground = K8.CONFIG.GROUND_Y;
       for (const gate of route.gates) {
         if (gate.progress >= gate.levers.length) continue;
@@ -191,6 +197,33 @@
         enemy.routeEnemy = true;
         world.enemies.push(enemy);
       }
+    }
+
+    function updateRollingLog(dt, world, player, showBanner, audio) {
+      const route = world.road;
+      const ground = K8.CONFIG.GROUND_Y;
+      if (route.logFall) {
+        const fall = route.logFall;
+        fall.elapsed += dt;
+        player.x = fall.x;
+        player.y = fall.y + 38 * fall.elapsed + 90 * fall.elapsed * fall.elapsed;
+        player.jumping = true;
+        if (fall.elapsed >= 0.48) player.hp = 0;
+        return;
+      }
+
+      const { left, right } = platformBounds(rollingLog);
+      const top = ground - platformHeight(rollingLog, route);
+      const standing = !player.jumping && player.x >= left && player.x <= right && Math.abs(player.y - top) < 2;
+      route.logRoll = standing ? route.logRoll + dt : Math.max(0, route.logRoll - dt * 0.9);
+      if (route.logRoll < rollingLog.balanceSeconds) return;
+
+      route.logFall = { x: player.x, y: player.y, elapsed: 0 };
+      player.jumping = true;
+      player.vy = 38;
+      world.spawnParticles(player.x, ground + 2, config.accent, 12, 70);
+      audio?.play('playerHit');
+      showBanner('O TRONCO GIROU · VOCÊ CAIU NA ÁGUA', 3);
     }
 
     function update({ dt, world, player, input, previousX, showBanner, audio, restart }) {
@@ -265,6 +298,8 @@
         const resisting = (gust.push > 0 && input?.left) || (gust.push < 0 && input?.right);
         player.x += gust.push * dt * (resisting ? 0.28 : 1);
       }
+
+      if (rollingLog) updateRollingLog(dt, world, player, showBanner, audio);
 
       // Water and ravines punish missed jumps; return to the last lit checkpoint.
       const gap = config.gaps.find(item => player.x > item.left && player.x < item.right);
@@ -466,6 +501,8 @@
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       draw(tree, tree.x - camera - tree.width * tree.anchor, tree.width, tree.height);
+      shorelineArt?.drawPlantsAtBase(ctx, tree.x - camera, ground, 26, 31);
+      shorelineArt?.drawPlantsAtBase(ctx, tree.x - camera + 30, ground, 15, 20);
       ctx.globalAlpha = 0.85;
       for (const { offset, width, height } of ridge.placements) {
         draw(ridge, ridge.x + offset - camera, width, height);
@@ -476,7 +513,8 @@
     function drawBackground({ ctx, world, player, tick }) {
       drawBackdrop(ctx, world, tick);
       if (hasMarshShoreline()) {
-        drawMarshGround(ctx, world.cameraX, K8.CONFIG.GROUND_Y);
+        const drawGround = shorelineArt?.drawGround ?? drawMarshGround;
+        drawGround(ctx, world.cameraX, K8.CONFIG.GROUND_Y);
       } else if (config.riverCrossings) {
         // Leave the animated water layer visible through the gaps in the terrain.
         ctx.save();
@@ -1432,6 +1470,7 @@
         const y = ground - platformHeight(platform, road);
         const center = bounds.left + width / 2;
         const crossing = config.riverCrossings && config.gaps.find(gap => gap.left < center && center < gap.right);
+        if (platform.type === 'rollingLog' && shorelineArt?.drawRollingLog(ctx, left, y, width, road.logRoll, tick)) continue;
         const hasDitchStep = crossing?.ditch && ditchArt?.naturalWidth;
         if (crossing && (hasDitchStep || riverProps[platform.type]?.image.naturalWidth || structureArt?.naturalWidth)
           && (platform.type === 'floating' || platform.type === 'stone')) {
@@ -1439,7 +1478,9 @@
           const shaking = collapse !== undefined && collapse < 0.45;
           const lip = left + (shaking ? Math.round(Math.sin(tick * 36)) : 0);
           if (hasDitchStep) {
-            drawMarshDitchStep(ctx, lip, y, width, ground, Boolean(platform.collapse));
+            if (!shorelineArt?.drawDitchStep(ctx, lip, y, width, ground, (index + 1) % 3)) {
+              drawMarshDitchStep(ctx, lip, y, width, ground, Boolean(platform.collapse));
+            }
           } else {
             drawRiverPlatform(ctx, lip, y, width, platform.type,
               crossingWaterY(ground, crossing, tick), tick, Boolean(platform.collapse));
@@ -1505,6 +1546,7 @@
         }
         const signX = left - 17;
         if (drawGroundedStructure(ctx, 'warning', signX, ground, 28, 22)) {
+          shorelineArt?.drawPlantsAtBase(ctx, signX, ground, 8, 17);
           if (warning || active) {
             ctx.fillStyle = active ? '#ee8b55' : '#f7ce75';
             ctx.fillRect(signX - 1, ground - 25, 2, 5);
@@ -1520,11 +1562,19 @@
         ctx.font = 'bold 9px monospace';
         ctx.textAlign = 'center';
         ctx.fillText('!', signX + 2, ground - 33);
+        shorelineArt?.drawPlantsAtBase(ctx, signX, ground, 8, 17);
       }
 
       for (const gate of road.gates) {
         const sx = screen(gate.x);
-        if (onscreen(sx)) drawGate(ctx, sx, gate, ground);
+        if (onscreen(sx)) {
+          drawGate(ctx, sx, gate, ground);
+          if (shorelineArt) {
+            const postOffset = config.walkThroughGates ? 36 : Math.round(gate.width / 2 + 8);
+            shorelineArt.drawPlantsAtBase(ctx, sx - postOffset, ground, 11, 19);
+            shorelineArt.drawPlantsAtBase(ctx, sx + postOffset, ground, 11, 22);
+          }
+        }
         for (const [index, lever] of gate.levers.entries()) {
           const lx = screen(lever.x);
           if (!onscreen(lx)) continue;
@@ -1532,6 +1582,7 @@
           const current = index === gate.progress && gate.progress < gate.levers.length;
           const pulse = 0.65 + (Math.sin(tick * 5 + index) + 1) * 0.14;
           if (drawGroundedStructure(ctx, 'wheel', lx, ground, 35, 29)) {
+            shorelineArt?.drawPlantsAtBase(ctx, lx, ground, 14, 23);
             ctx.fillStyle = current ? config.accent : active ? '#83d59c' : '#68635a';
             ctx.globalAlpha = current ? pulse : 1;
             ctx.fillRect(lx - 2, ground - 10, 4, 2);
@@ -1563,6 +1614,7 @@
           ctx.font = 'bold 8px monospace';
           ctx.textAlign = 'center';
           ctx.fillText(['I', 'II', 'III'][index], lx, ground - 40);
+          shorelineArt?.drawPlantsAtBase(ctx, lx, ground, 14, 23);
           if (current) {
             ctx.fillStyle = 'rgba(255,223,133,0.28)';
             ctx.fillRect(lx - 19, ground - 47, 38, 2);
