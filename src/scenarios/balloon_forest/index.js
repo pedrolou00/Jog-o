@@ -40,6 +40,7 @@ K8.Scenarios.register('balloon_forest', {
   churchPriest: null,
   companions: [],
   fallingDummies: [],
+  skeletons: [],
   dummyAmbushTriggered: false,
   checkpointActive: false,
   checkpointPromptShown: false,
@@ -72,16 +73,93 @@ K8.Scenarios.register('balloon_forest', {
     const start = Math.max(pitRight + 120, startX + 75);
     const end = this.churchEntranceX(world) - 260;
     const spots = [];
-    for (let x = start + Math.random() * 45; x < end; x += 150 + Math.random() * 75) {
-      const candidateX = Math.round(x + (Math.random() - 0.5) * 60);
+    for (let x = start + Math.random() * 35; x < end; x += 80 + Math.random() * 50) {
+      const candidateX = Math.round(x + (Math.random() - 0.5) * 42);
       const onGround = render.getPlatformFloor({ x: candidateX, previousY: ground }) === ground;
       const nearLandmark = Math.abs(candidateX - cryptX) < 175 || Math.abs(candidateX - saveTorchX) < 85;
-      if (onGround && !nearLandmark) spots.push({ x: candidateX, used: false });
+      if (onGround && !nearLandmark) {
+        spots.push({
+          x: candidateX,
+          phase: 'waiting',
+          timer: 0,
+          spawnDelay: 0.2 + Math.random() * 4.2,
+          stayDuration: 2.7 + Math.random() * 0.6,
+          escapePresses: 0,
+        });
+      }
     }
     return spots;
   },
   livingTreeX() {
     return this.treeX || (K8.Scenarios.BalloonForestRender.getExteriorSceneStart(2) + 450);
+  },
+
+  createGraveSkeletons() {
+    return K8.Scenarios.BalloonForestRender.getGravestonePlacements().map((grave, index) => ({
+      x: grave.x + (index % 2 ? -18 : 18),
+      phase: 'buried',
+      timer: 0,
+      emergeDuration: 0.9 + Math.random() * 0.25,
+      enemy: null,
+    }));
+  },
+
+  spawnGraveSkeleton(world, skeleton) {
+    const enemy = new K8.Enemy('masked', skeleton.x, -1, 1, true);
+    enemy.balloonSkeleton = true;
+    enemy.routeEnemy = true;
+    enemy.balloonSkeletonAnchorX = skeleton.x;
+    enemy.balloonSkeletonPhase = 'emerging';
+    enemy.balloonSkeletonProgress = 0;
+    enemy.maxHp = 76;
+    enemy.hp = enemy.maxHp;
+    enemy.speed = 48;
+    enemy.damage = 16;
+    enemy.atkCd = 0.65;
+    // A arte será desenhada no layer de cenário, logo acima do chão e abaixo
+    // dos jogadores; o renderizador comum mantém apenas o estado de combate.
+    enemy.renderCustom = () => {};
+    skeleton.enemy = enemy;
+    skeleton.phase = 'emerging';
+    skeleton.timer = skeleton.emergeDuration;
+    world.enemies.push(enemy);
+    world.spawnParticles(skeleton.x, K8.CONFIG.GROUND_Y - 3, '#9b8b70', 5, 28);
+  },
+
+  updateGraveSkeletons(dt, world, player) {
+    if (this.entrancePhase !== 'outside' || this.churchPhase !== 'outside') return;
+    this.skeletons.forEach((skeleton) => {
+      if (skeleton.phase === 'buried') {
+        const nearbyMember = [player, ...this.companions].some((member) =>
+          member && member.hp > 0 && !member.eaten && Math.abs(member.x - skeleton.x) <= 340);
+        if (nearbyMember) this.spawnGraveSkeleton(world, skeleton);
+        return;
+      }
+      if (skeleton.phase === 'emerging') {
+        skeleton.timer = Math.max(0, skeleton.timer - dt);
+        skeleton.enemy.balloonSkeletonProgress = 1 - skeleton.timer / skeleton.emergeDuration;
+        if (skeleton.timer <= 0) {
+          skeleton.phase = 'alive';
+          skeleton.enemy.balloonSkeletonPhase = 'alive';
+        }
+        return;
+      }
+      if (skeleton.phase !== 'alive' || !skeleton.enemy) return;
+      if (skeleton.enemy.hp <= 0) {
+        skeleton.phase = 'dead';
+        const enemyIndex = world.enemies.indexOf(skeleton.enemy);
+        if (enemyIndex >= 0) world.enemies.splice(enemyIndex, 1);
+        world.spawnParticles(skeleton.x, K8.CONFIG.GROUND_Y - 16, '#a99a7e', 9, 58);
+        return;
+      }
+      skeleton.enemy.update(dt, world, player);
+    });
+  },
+
+  constrainEnemyX({ previousX, nextX, enemy }) {
+    if (!enemy.balloonSkeleton) return nextX;
+    return Math.max(enemy.balloonSkeletonAnchorX - 520,
+      Math.min(enemy.balloonSkeletonAnchorX + 520, nextX));
   },
 
   enter({ world, player, audio, dialogues, showBanner, entry }) {
@@ -108,6 +186,7 @@ K8.Scenarios.register('balloon_forest', {
     this.churchPriest = this.createChurchPriest();
     this.companions = [];
     this.fallingDummies = [];
+    this.skeletons = this.createGraveSkeletons();
     this.dummyAmbushTriggered = respawnAtCheckpoint;
     this.balloonElapsed = 0;
     this.handGrab = null;
@@ -370,6 +449,7 @@ K8.Scenarios.register('balloon_forest', {
       this.updatePlayerProjectiles(dt, world);
     }
     this.updateDummyCombat(dt, world, player);
+    this.updateGraveSkeletons(dt, world, player);
 
     if (world.boss?.isPennywise) world.boss.companions = this.companions;
 
@@ -475,7 +555,7 @@ K8.Scenarios.register('balloon_forest', {
     }
   },
 
-  updateGroundHand(dt, { world, player, input, audio }) {
+  updateGroundHand(dt, { world, player, audio }) {
     const outside = this.entrancePhase === 'outside' && this.churchPhase === 'outside';
     const ground = K8.CONFIG.GROUND_Y;
     if (!outside) {
@@ -483,14 +563,47 @@ K8.Scenarios.register('balloon_forest', {
       return false;
     }
 
+    const viewLeft = world.cameraX - 60;
+    const viewRight = world.cameraX + K8.CONFIG.WIDTH + 60;
+    this.handTrapSpots.forEach((trap) => {
+      if (trap.x < viewLeft || trap.x > viewRight) return;
+      if (trap.phase === 'waiting') {
+        trap.timer += dt;
+        if (trap.timer >= trap.spawnDelay) {
+          trap.phase = 'emerging';
+          trap.timer = 0;
+        }
+      } else if (trap.phase === 'emerging') {
+        trap.timer += dt;
+        if (trap.timer >= 0.82) {
+          trap.phase = 'idle';
+          trap.timer = 0;
+        }
+      } else if (trap.phase === 'idle') {
+        trap.timer += dt;
+        if (trap.timer >= trap.stayDuration) {
+          trap.phase = 'retreating';
+          trap.timer = 0;
+        }
+      } else if (trap.phase === 'retreating') {
+        trap.timer += dt;
+        if (trap.timer >= 0.82) {
+          trap.phase = 'gone';
+          trap.timer = 0;
+        }
+      }
+    });
+
     if (this.handGrab?.phase === 'holding') {
-      player.x = this.handGrab.x - 10;
+      player.x = this.handGrab.caughtX;
       player.y = ground;
       player.vx = 0;
       player.vy = 0;
       player.jumping = false;
       player.pushingCart = false;
       if (this.handGrab.escapePresses >= 10) {
+        this.handGrab.phase = 'retreating';
+        this.handGrab.timer = 0;
         this.handGrab = null;
         audio?.play?.('select');
         return false;
@@ -499,34 +612,20 @@ K8.Scenarios.register('balloon_forest', {
     }
 
     const grounded = !player.jumping && Math.abs(player.y - ground) < 5;
-    if (this.handGrab?.phase === 'emerging') {
-      this.handGrab.timer += dt;
-      if (grounded && this.handGrab.timer >= 0.52 && Math.abs(player.x - this.handGrab.x) < 120) {
-        this.handGrab.phase = 'holding';
-        this.handGrab.timer = 0;
-        this.handGrab.escapePresses = 0;
-        this.handGrab.trap.used = true;
-        player.x = this.handGrab.x - 10;
+    if (grounded) {
+      const trap = this.handTrapSpots.find((spot) =>
+        spot.phase === 'idle' && Math.abs(player.x - spot.x) <= 8);
+      if (trap) {
+        trap.phase = 'holding';
+        trap.escapePresses = 0;
+        trap.caughtX = player.x;
+        this.handGrab = trap;
         player.vx = 0;
         player.vy = 0;
-        player.jumping = false;
+        player.pushingCart = false;
         return true;
       }
-      if (this.handGrab.timer >= 2.8) {
-        this.handGrab.trap.used = true;
-        this.handGrab = null;
-      }
-      return false;
     }
-
-    if (!grounded || Math.abs(player.vx) < 18 || player.x >= this.churchEntranceX(world) - 250) return false;
-    let nextTrap = this.handTrapSpots.find((trap) => !trap.used);
-    while (nextTrap && player.x > nextTrap.x + 100) {
-      nextTrap.used = true;
-      nextTrap = this.handTrapSpots.find((trap) => !trap.used);
-    }
-    if (!nextTrap || player.x < nextTrap.x - 105 || player.x > nextTrap.x + 75) return false;
-    this.handGrab = { x: nextTrap.x, phase: 'emerging', timer: 0, trap: nextTrap };
     return false;
   },
 
@@ -746,6 +845,9 @@ K8.Scenarios.register('balloon_forest', {
       const crossedDummy = this.fallingDummies.find((dummy) => dummy.hp > 0 && dummy.landed &&
         Math.max(startX, projectile.x) >= dummy.x - 18 && Math.min(startX, projectile.x) <= dummy.x + 18 &&
         Math.max(startY, projectile.y) >= dummy.y - 68 && Math.min(startY, projectile.y) <= dummy.y + 4);
+      const crossedSkeleton = world.enemies.find((enemy) => enemy.balloonSkeleton && enemy.hp > 0 &&
+        Math.max(startX, projectile.x) >= enemy.x - 18 && Math.min(startX, projectile.x) <= enemy.x + 18 &&
+        Math.max(startY, projectile.y) >= enemy.y - 58 && Math.min(startY, projectile.y) <= enemy.y + 4);
 
       if (crossedBoss) {
         if (boss.takeDamage(projectile.damage, world)) {
@@ -757,6 +859,12 @@ K8.Scenarios.register('balloon_forest', {
         crossedDummy.hitFlash = 0.14;
         world.spawnParticles(projectile.x, projectile.y, '#fde047', 5, 62);
         world.addText(crossedDummy.x, crossedDummy.y - 42, `-${projectile.damage}`, '#fca5a5');
+        world.projectiles.splice(i, 1);
+      } else if (crossedSkeleton) {
+        crossedSkeleton.hp = Math.max(0, crossedSkeleton.hp - projectile.damage);
+        crossedSkeleton.hitFlash = 0.14;
+        world.spawnParticles(projectile.x, projectile.y, '#fde047', 5, 62);
+        world.addText(crossedSkeleton.x, crossedSkeleton.y - 42, `-${projectile.damage}`, '#fca5a5');
         world.projectiles.splice(i, 1);
       } else if (impact) {
         if (projectile.aoe && boss && Math.abs(projectile.x - boss.x) <= projectile.aoe + 30 && boss.takeDamage(projectile.damage, world)) {
@@ -771,6 +879,13 @@ K8.Scenarios.register('balloon_forest', {
             world.addText(dummy.x, dummy.y - 42, `-${projectile.damage}`, '#fca5a5');
             world.spawnParticles(dummy.x, dummy.y - 20, '#fde047', 6, 68);
           });
+          world.enemies.forEach((enemy) => {
+            if (!enemy.balloonSkeleton || enemy.hp <= 0 || Math.abs(projectile.x - enemy.x) > projectile.aoe + 18) return;
+            enemy.hp = Math.max(0, enemy.hp - projectile.damage);
+            enemy.hitFlash = 0.14;
+            world.addText(enemy.x, enemy.y - 42, `-${projectile.damage}`, '#fca5a5');
+            world.spawnParticles(enemy.x, enemy.y - 20, '#fde047', 6, 68);
+          });
         }
         world.projectiles.splice(i, 1);
       }
@@ -779,10 +894,12 @@ K8.Scenarios.register('balloon_forest', {
 
   renderForeground({ ctx, world, tick, player }) {
     if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
-      K8.Scenarios.BalloonForestRender.drawGroundHand(
-        ctx, world, this.handGrab, this.balloonElapsed,
-      );
       K8.Scenarios.BalloonForestRender.drawFallingDummies(ctx, world, tick, this.fallingDummies);
+      this.skeletons
+        .filter((skeleton) => ['emerging', 'alive'].includes(skeleton.phase) && skeleton.enemy?.hp > 0)
+        .forEach((skeleton) => K8.Scenarios.BalloonForestRender.drawSkeletonEnemy(
+          ctx, world, tick, skeleton.enemy,
+        ));
       K8.Scenarios.BalloonForestRender.drawCryptStonePrompt(
         ctx, world, this.cryptStoneProgress,
         Math.abs(player.x - K8.Scenarios.BalloonForestRender.getCryptTunnelX()) <= 78,
@@ -839,6 +956,15 @@ K8.Scenarios.register('balloon_forest', {
         ctx.lineWidth = 1;
         ctx.strokeRect(x - 16, y, 32, 5);
       });
+  },
+
+  renderAfterPlayer({ ctx, world, player }) {
+    if (this.entrancePhase !== 'outside' || this.churchPhase !== 'outside') return;
+    this.handTrapSpots
+      .filter((hand) => ['emerging', 'idle', 'holding', 'retreating'].includes(hand.phase))
+      .forEach((hand) => K8.Scenarios.BalloonForestRender.drawGroundHand(
+        ctx, world, hand, this.balloonElapsed,
+      ));
   },
 
   updateSaveCheckpoint({ player, audio, showBanner, world }) {

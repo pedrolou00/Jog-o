@@ -55,6 +55,14 @@ K8.Scenarios.BalloonForestRender = (function () {
     { x: 4360, variant: 2, height: 182, flip: true },
   ];
   const CRYPT_TUNNEL_X = (CRIMSON_GROVES[0].x + CRIMSON_GROVES[1].x) / 2;
+  const GRAVESTONE_PLACEMENTS = CRIMSON_GROVES.slice(0, -1).flatMap((tree, index) => {
+    if (Math.random() > 0.76) return [];
+    const nextTree = CRIMSON_GROVES[index + 1];
+    const x = Math.round((tree.x + nextTree.x) / 2 + (Math.random() - 0.5) * 72);
+    if (Math.abs(x - CRYPT_TUNNEL_X) < 145) return [];
+    const height = 48 + Math.random() * 15;
+    return [{ x, height, width: height * 764 / 700 }];
+  });
   const CRYPT_STONE_SHIFT = 82;
   const BACKGROUND_SOURCE_WIDTH = 0.6;
   const BACKGROUND_SOURCE_Y = 0.23;
@@ -95,6 +103,8 @@ K8.Scenarios.BalloonForestRender = (function () {
   redBalloonImage.src = 'src/scenarios/balloon_forest/assets/red-balloon-platform.png';
   const dryGrassImage = new Image();
   dryGrassImage.src = 'src/scenarios/balloon_forest/assets/dry-grass.png';
+  const gravestoneImage = new Image();
+  gravestoneImage.src = 'src/scenarios/balloon_forest/assets/gothic-gravestone.png';
   const crimsonGrovesImage = new Image();
   crimsonGrovesImage.src = 'src/scenarios/balloon_forest/assets/crimson-groves.png';
   const saveTorchImage = new Image();
@@ -109,6 +119,10 @@ K8.Scenarios.BalloonForestRender = (function () {
   bloodRainImage.src = 'src/scenarios/balloon_forest/assets/blood-rain-sheet.png';
   const skeletonHandImage = new Image();
   skeletonHandImage.src = 'src/scenarios/balloon_forest/assets/skeleton-hand-sheet.png';
+  const undeadSkeletonSheet = new Image();
+  const undeadSkeletonFrames = [];
+  undeadSkeletonSheet.onload = prepareUndeadSkeletonFrames;
+  undeadSkeletonSheet.src = 'src/scenarios/balloon_forest/assets/skeleton-undead.png';
   const BLOOD_DROP_SPRITES = [
     [94, 78, 14, 31], [164, 30, 25, 90], [389, 73, 29, 64],
     [496, 29, 47, 248], [691, 30, 24, 120], [835, 43, 37, 140],
@@ -536,20 +550,24 @@ K8.Scenarios.BalloonForestRender = (function () {
     if (!hand || !skeletonHandImage.complete || !skeletonHandImage.naturalWidth) return;
     const frameSize = 508;
     const frameCount = Math.floor(skeletonHandImage.naturalWidth / frameSize);
-    const progress = hand.phase === 'holding' ? 1 : Math.min(1, hand.timer / 0.62);
+    const progress = hand.phase === 'emerging'
+      ? Math.min(1, hand.timer / 0.82)
+      : hand.phase === 'retreating'
+        ? 1 - Math.min(1, hand.timer / 0.82)
+        : 1;
     const frame = Math.min(frameCount - 1, Math.floor(progress * frameCount));
-    const drawWidth = 42;
-    const drawHeight = 42;
+    const drawWidth = 28;
+    const drawHeight = 28;
     const x = Math.round(hand.x - world.cameraX);
     const ground = K8.CONFIG.GROUND_Y;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(skeletonHandImage,
       frame * frameSize, 0, frameSize, frameSize,
-      x - drawWidth / 2, ground - drawHeight + 9, drawWidth, drawHeight);
+      x - drawWidth / 2, ground - drawHeight + 1, drawWidth, drawHeight);
     if (hand.phase === 'holding') {
       const pulse = 1 + Math.sin(elapsed * 7) * 0.035;
-      const promptY = ground - 78;
+      const promptY = ground - 66;
       ctx.translate(x, promptY);
       ctx.scale(pulse, pulse);
       ctx.fillStyle = 'rgba(8, 10, 14, 0.92)';
@@ -693,6 +711,13 @@ K8.Scenarios.BalloonForestRender = (function () {
     ctx.restore();
   }
 
+  function drawGravestones(ctx, world) {
+    if (!gravestoneImage.complete || !gravestoneImage.naturalWidth) return;
+    for (const grave of GRAVESTONE_PLACEMENTS) {
+      drawGroundedDecoration(ctx, world, gravestoneImage, grave.x, grave.width, grave.height);
+    }
+  }
+
   function drawExteriorProps(ctx, world) {
     if (!churchExteriorImage.complete || !churchExteriorImage.naturalWidth) return;
     const groundY = K8.CONFIG.GROUND_Y;
@@ -721,6 +746,56 @@ K8.Scenarios.BalloonForestRender = (function () {
       frameCtx.drawImage(sheet, frame * frameWidth, 0, frameWidth, frameHeight, 0, 0, canvas.width, canvas.height);
       target.push(canvas);
     }
+  }
+
+  function prepareUndeadSkeletonFrames() {
+    undeadSkeletonFrames.length = 0;
+    const columns = 4;
+    const rows = 4;
+    const frameWidth = undeadSkeletonSheet.naturalWidth / columns;
+    const frameHeight = undeadSkeletonSheet.naturalHeight / rows;
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const frame = document.createElement('canvas');
+        frame.width = Math.ceil(frameWidth);
+        frame.height = Math.ceil(frameHeight);
+        frame.getContext('2d').drawImage(undeadSkeletonSheet,
+          column * frameWidth, row * frameHeight, frameWidth, frameHeight,
+          0, 0, frame.width, frame.height);
+        undeadSkeletonFrames.push(frame);
+      }
+    }
+  }
+
+  function drawSkeletonEnemy(ctx, world, tick, enemy) {
+    if (!undeadSkeletonFrames.length) return;
+    const x = Math.round(enemy.x - world.cameraX);
+    const ground = Math.round(enemy.y);
+    const walkingFrames = [4, 5, 6, 7];
+    const attackFrames = [12, 13, 14, 15];
+    const sequence = enemy.attackAnimation > 0 ? attackFrames : enemy.walking ? walkingFrames : [0, 1, 0, 1];
+    const cadence = enemy.attackAnimation > 0 ? 9 : enemy.walking ? (enemy.running ? 11 : 7) : 2.5;
+    let frameIndex = sequence[Math.floor(tick * cadence + (enemy.id || 0)) % sequence.length];
+    if (enemy.attackAnimation > 0) {
+      frameIndex = attackFrames[Math.min(3, Math.floor((0.38 - enemy.attackAnimation) * 10))];
+    } else if (enemy.turnTimer > 0) {
+      frameIndex = [0, 1, 2, 3][Math.min(3, Math.floor((0.22 - enemy.turnTimer) * 18))];
+    }
+    const image = undeadSkeletonFrames[frameIndex];
+    const width = 62;
+    const height = 66;
+    const emerge = enemy.balloonSkeletonPhase === 'emerging'
+      ? Math.max(0, Math.min(1, enemy.balloonSkeletonProgress || 0))
+      : 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - width / 2 - 2, ground - height - 2, width + 4, height + 4);
+    ctx.clip();
+    ctx.globalAlpha = 0.55 + emerge * 0.45;
+    ctx.translate(x, ground);
+    ctx.scale(enemy.dir || 1, 1);
+    ctx.drawImage(image, -width / 2, -height * emerge, width, height);
+    ctx.restore();
   }
 
   function prepareDummyFallFrames() {
@@ -1171,6 +1246,7 @@ K8.Scenarios.BalloonForestRender = (function () {
       if (!inside && !churchInside) {
         drawExteriorBackground(ctx, world);
         drawCrimsonGroves(ctx, world);
+        drawGravestones(ctx, world);
         drawDryGrass(ctx, world);
         drawMovingBalloons(ctx, world, balloonElapsed);
         drawExteriorProps(ctx, world);
@@ -1219,6 +1295,8 @@ K8.Scenarios.BalloonForestRender = (function () {
     getFearSignX,
     getMovingBalloons,
     getPlatformFloor,
+    getGravestonePlacements: () => GRAVESTONE_PLACEMENTS.map((grave) => ({ ...grave })),
+    drawSkeletonEnemy,
     worldWidth: EXTERIOR_WIDTH,
     churchExteriorX: CHURCH_EXTERIOR_X,
     churchEntranceX: CHURCH_ENTRANCE_X,
