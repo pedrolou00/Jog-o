@@ -41,6 +41,8 @@
     'src/scenarios/balloon_forest/render.js',
     'src/scenarios/balloon_forest/index.js',
     'src/game/saves/runtime.js',
+    'src/scenarios/stage1/hideouts.js',
+    'src/scenarios/stage1/final_encounter.js',
     'src/scenarios/stage1/systems.js',
     'src/scenarios/stage1/render.js',
     'src/scenarios/stage1/index.js',

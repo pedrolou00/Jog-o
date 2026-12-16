@@ -69,6 +69,7 @@
       exitX: 5040,
       guardian: null,
       dagger: null,
+      daggerAward: null,
       daggerCollected: false,
       carts: [435, 2550, 2916],
       rubbleCrossing: {
@@ -120,16 +121,17 @@
         .filter(x => !saved || x >= saved.x)
         .map(x => ({ x, collected: false })),
       buildings: [
-        { x: 800, name: 'stall', height: 54 },
-        { x: 1550, name: 'tavern', height: 104 },
         { x: 1735, name: 'checkpoint', height: 82 },
       ],
     };
     for (const puzzle of road.puzzles) puzzle.lift = puzzle.progress === puzzle.levers.length ? 1 : 0;
+    const hideouts = Object.values(K8.Scenarios.Stage1Hideouts.buildings);
     world.trees = world.trees.filter(tree => !tree.towerSite &&
+      !hideouts.some(({ x }) => Math.abs(x - tree.x) < 43) &&
       !road.rivers.some(({ left, right }) => tree.x >= left - 12 && tree.x <= right + 12));
     world.buildingSites = [
       ...road.buildings.map(({ x }) => [x, 62]),
+      ...hideouts.map(({ x }) => [x, 57]),
       ...checkpoints.map(({ x }) => [x, 19]),
       ...road.carts.map(x => [x, 26]),
       [road.rubbleCrossing.cartX, 26], [(road.rubbleCrossing.left + road.rubbleCrossing.right) / 2, 28],
@@ -219,34 +221,6 @@
     }
   }
 
-  function updateFinalEncounter({ world, player, audio, showBanner }) {
-    const road = world.road;
-    const ground = K8.CONFIG.GROUND_Y;
-    if (!road.guardian && player.x >= 4690) {
-      road.guardian = new K8.Enemy('masked', 4788, 1, 1, true);
-      road.guardian.hp = road.guardian.maxHp = 76;
-      road.guardian.damage = 15;
-      world.enemies.push(road.guardian);
-      showBanner('GUARDIÃO DA ESTRADA · DERROTE-O PARA CONSEGUIR A ADAGA', 6);
-    }
-    if (!road.guardian || road.daggerCollected) return;
-    if (road.guardian.hp > 0) {
-      road.guardian.x = Math.max(4738, road.guardian.x);
-      return;
-    }
-    if (!road.dagger) {
-      road.dagger = { x: Math.min(road.exitX - 35, Math.max(4745, road.guardian.x)) };
-      showBanner('ADAGA CAÍDA · APROXIME-SE PARA PEGAR', 8);
-    }
-    if (Math.abs(player.x - road.dagger.x) > 13 || Math.abs(player.y - ground) > 6) return;
-    player.equipStarterDagger();
-    road.daggerCollected = true;
-    road.dagger = null;
-    saveRoad(player.char.id, road.checkpoint, true);
-    audio.play('victory');
-    showBanner('ADAGA EQUIPADA · A SAÍDA ESTÁ LIVRE', 6);
-  }
-
   function updateRoad({ world, player, input, previousX, restart, showBanner, audio, dt }) {
     if (player.hp <= 0) return;
     const ground = K8.CONFIG.GROUND_Y;
@@ -304,7 +278,7 @@
         break;
       case 'road':
         if (player.x >= 660) {
-          world.enemies.push(new K8.Enemy('greedling', 805, 1, 1, true));
+          K8.Scenarios.Stage1Hideouts.spawn(world, 'stall', new K8.Enemy('greedling', 805, 1, 1, true));
           advance('firstFight', 'DERROTE A CRIATURA NA ESTRADA');
         }
         break;
@@ -314,7 +288,9 @@
       case 'village':
         if (player.x >= 1370) {
           world.villagers.push(new K8.Villager('idle', 1515));
-          for (const x of [1550, 1600]) world.enemies.push(new K8.Enemy('greedling', x, 1, 1, true));
+          for (const delay of [0, 0.65]) {
+            K8.Scenarios.Stage1Hideouts.spawn(world, 'storehouse', new K8.Enemy('greedling', 1595, 1, 1, true), delay);
+          }
           advance('secondFight', 'DEFENDA O POSTO · DERROTE OS DOIS INVASORES');
         }
         break;
@@ -336,8 +312,8 @@
     }
 
     if (road.lesson !== 'exit') return;
-    updateFinalEncounter({ world, player, audio, showBanner });
-    if (!road.complete && road.daggerCollected && player.x >= road.exitX) {
+    K8.Scenarios.Stage1FinalEncounter.update({ world, player, audio, showBanner, dt, saveRoad });
+    if (!road.complete && road.daggerCollected && road.guardian?.hp <= 0 && player.x >= road.exitX) {
       road.complete = true;
       saveRoad(player.char.id, -1);
     }

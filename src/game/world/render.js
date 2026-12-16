@@ -1718,7 +1718,40 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
   }
 };
 
-// Reflexo na agua (efeito assinatura de Kingdom: New Lands!)
+function blendWaterBank(ctx, canvas, world, waterTop, width, tick) {
+  const density = canvas.width / width;
+  const damp = ctx.createLinearGradient(0, waterTop - 7, 0, waterTop + 9);
+  damp.addColorStop(0, 'rgba(21,29,36,0)');
+  damp.addColorStop(0.27, 'rgba(21,29,36,0.12)');
+  damp.addColorStop(0.45, 'rgba(21,29,36,0.33)');
+  damp.addColorStop(0.68, 'rgba(21,29,36,0.19)');
+  damp.addColorStop(1, 'rgba(21,29,36,0)');
+  ctx.fillStyle = damp;
+  ctx.fillRect(0, waterTop - 7, width, 16);
+
+  const scroll = Math.round(world.cameraX);
+  const first = Math.floor(scroll / 6);
+  const opacity = [0.79, 0.58, 0.39, 0.22, 0.09];
+  const strips = opacity.map(() => new Path2D());
+  for (let tile = first; tile * 6 < scroll + width; tile++) {
+    const contour = Math.round(2.9 + Math.sin(tile * 0.59) * 1.17
+      + Math.sin(tile * 1.7 + tick * 0.72) * 0.85);
+    for (let row = 0; row < contour && row < strips.length; row++) {
+      strips[row].rect(tile * 6 - scroll, waterTop - row - 1, 6, 1);
+    }
+  }
+  strips.forEach((strip, row) => {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = opacity[row];
+    ctx.clip(strip);
+    ctx.drawImage(canvas, 0, (waterTop + row) * density, canvas.width, density,
+      0, waterTop - row - 1, width, 1);
+    ctx.restore();
+  });
+}
+
+// Reflexo na água.
 K8.World.prototype.renderWaterReflection = function (ctx, mainCanvas, tick, foreground) {
   const W = K8.CONFIG.WIDTH;
   const H = K8.CONFIG.HEIGHT;
@@ -1744,9 +1777,13 @@ K8.World.prototype.renderWaterReflection = function (ctx, mainCanvas, tick, fore
   }
   wc.restore();
 
+  const edge = this.scenario?.waterReflectionEdge;
+  const showEdge = edge !== false && edge !== 'soft';
   // A borda fixa cobre a junção com o cenário quando a câmera treme.
-  ctx.fillStyle = this.isNight ? '#1d1d23' : '#372a26';
-  ctx.fillRect(0, waterTop - 2, W, 2);
+  if (showEdge) {
+    ctx.fillStyle = this.isNight ? '#1d1d23' : '#372a26';
+    ctx.fillRect(0, waterTop - 2, W, 2);
+  }
   ctx.fillStyle = this.isNight ? '#081221' : '#123654';
   ctx.fillRect(0, waterTop, W, waterH);
 
@@ -1759,9 +1796,11 @@ K8.World.prototype.renderWaterReflection = function (ctx, mainCanvas, tick, fore
   }
   ctx.restore();
 
-  // Linha de margem iluminada e brilhos na agua
+  if (edge === 'soft') blendWaterBank(ctx, mainCanvas, this, waterTop, W, tick);
+
+  // Linha de margem iluminada e brilhos na água.
   ctx.fillStyle = this.isNight ? 'rgba(148,163,184,0.2)' : 'rgba(255,255,255,0.28)';
-  ctx.fillRect(0, waterTop, W, 1);
+  if (showEdge) ctx.fillRect(0, waterTop, W, 1);
   for (let i = 0; i < 16; i++) {
     const rx = Math.round(((i * 73 + tick * 12) % W));
     const ry = waterTop + 4 + (i * 11) % (waterH - 8);

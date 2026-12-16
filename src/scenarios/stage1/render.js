@@ -1,6 +1,6 @@
 (function () {
   const assets = Object.fromEntries(
-    ['checkpoint', 'tavern', 'stall', 'rubble', 'cart', 'campfire', 'firewood-simple', 'flame-cycle', 'river', 'waterfall', 'bridge', 'sign', 'scaffold', 'pillar', 'gate', 'lever'].map(name => {
+    ['checkpoint', 'rubble', 'cart', 'campfire', 'firewood-simple', 'flame-cycle', 'creek', 'bridge', 'sign', 'scaffold', 'pillar', 'gate', 'lever'].map(name => {
       const image = new Image();
       image.src = 'src/scenarios/stage1/assets/' + name + '.png';
       return [name, image];
@@ -10,48 +10,71 @@
   const construction = new Image();
   construction.src = 'src/visuals/art/construction-refined.png';
 
-  function drawCreekWaterfall(ctx, image, x, ground, width) {
-    if (!image.naturalWidth || !image.naturalHeight) return;
-    const top = ground + 5;
-    const height = K8.CONFIG.HEIGHT - top;
-    // Use only the water curtain: the existing bridge piers and terrain frame
-    // every gap, so generated side rocks cannot collide with their silhouettes.
-    const sourceX = Math.round(image.naturalWidth * 0.22);
-    const sourceWidth = Math.round(image.naturalWidth * 0.56);
-    const sourceY = Math.round(image.naturalHeight * 0.105);
-    const sourceHeight = image.naturalHeight - sourceY;
-    ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, x, top, width, height);
+  function drawCreekRapids(ctx, image, left, ground, width) {
+    if (!image.naturalWidth) return;
+    const sourceWidth = image.naturalWidth;
+    const sourceHeight = image.naturalHeight;
+    const leftSlice = Math.round(sourceWidth * 0.295);
+    const rightSlice = Math.round(sourceWidth * 0.714);
+    const bankWidth = 48;
+    const overlap = 4;
+    const top = ground - 8;
+    const height = 34;
+    const channelLeft = left - overlap;
+    const channelWidth = width + overlap * 2;
+    const sectionCount = channelWidth >= 135 ? 3 : 1;
+
+    ctx.drawImage(image, 0, 0, leftSlice, sourceHeight, channelLeft - bankWidth, top, bankWidth, height);
+    for (let section = 0; section < sectionCount; section++) {
+      const from = Math.round(channelLeft + channelWidth * section / sectionCount);
+      const to = Math.round(channelLeft + channelWidth * (section + 1) / sectionCount);
+      const mirrored = section % 2 === 1;
+      ctx.save();
+      ctx.translate(mirrored ? to : from, top);
+      if (mirrored) ctx.scale(-1, 1);
+      ctx.drawImage(image, leftSlice, 0, rightSlice - leftSlice, sourceHeight, 0, 0, to - from, height);
+      ctx.restore();
+    }
+    ctx.drawImage(image, rightSlice, 0, sourceWidth - rightSlice, sourceHeight,
+      channelLeft + channelWidth, top, bankWidth, height);
+  }
+
+  let bridgeAtWater;
+  function drawCreekBridge(ctx, x, ground, direction, planks) {
+    const image = assets.bridge;
+    if (!image.naturalWidth) return;
+    if (!bridgeAtWater) {
+      const tile = document.createElement('canvas');
+      tile.width = image.naturalWidth;
+      tile.height = image.naturalHeight;
+      const paint = tile.getContext('2d');
+      paint.drawImage(image, 0, 0);
+      const submerged = paint.createLinearGradient(0, tile.height * 0.66, 0, tile.height);
+      submerged.addColorStop(0, 'rgba(27,45,53,0)');
+      submerged.addColorStop(1, 'rgba(27,45,53,0.68)');
+      paint.globalCompositeOperation = 'source-atop';
+      paint.fillStyle = submerged;
+      paint.fillRect(0, 0, tile.width, tile.height);
+      bridgeAtWater = tile;
+    }
+    const tile = bridgeAtWater;
+    const stoneEnd = Math.round(tile.width * 0.31);
+    const bracesEnd = Math.round(tile.width * 0.68);
+    const middle = 15 + planks;
+    // Keep stone footings and the splintered end at the same scale on every crossing.
+    ctx.save();
+    ctx.translate(x, ground);
+    ctx.scale(direction, 1);
+    ctx.drawImage(tile, 0, 0, stoneEnd, tile.height, -56, -9, 20, 28);
+    ctx.drawImage(tile, stoneEnd, 0, bracesEnd - stoneEnd, tile.height, -36, -9, middle, 28);
+    ctx.drawImage(tile, bracesEnd, 0, tile.width - bracesEnd, tile.height, planks - 21, -9, 21, 28);
+    ctx.restore();
   }
 
   function renderRoadScenery({ ctx, world, tick }) {
     const ground = K8.CONFIG.GROUND_Y;
     const width = K8.CONFIG.WIDTH;
-    const underTop = ground + 22;
-    const under = ctx.createLinearGradient(0, underTop, 0, K8.CONFIG.HEIGHT);
-    under.addColorStop(0, '#382a2d');
-    under.addColorStop(0.45, '#29252d');
-    under.addColorStop(1, '#171b25');
-    ctx.fillStyle = under;
-    ctx.fillRect(0, underTop, width, K8.CONFIG.HEIGHT - underTop);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, underTop, width, K8.CONFIG.HEIGHT - underTop);
-    ctx.clip();
-    for (let row = 0; row < 6; row++) {
-      const y = underTop + row * 11;
-      const offset = row % 2 ? 13 : 0;
-      for (let x = -30 + offset - Math.round(world.cameraX * 0.42) % 28; x < width; x += 28) {
-        const seed = Math.abs((Math.floor((x + world.cameraX) / 7) * 13 + row * 19) % 9);
-        ctx.globalAlpha = 0.18 + seed * 0.018;
-        ctx.fillStyle = ['#211f29', '#4c3432', '#55404a'][seed % 3];
-        ctx.fillRect(x, y + seed % 3, 18 + seed % 9, 6 + seed % 4);
-        ctx.globalAlpha = 0.1;
-        ctx.fillStyle = '#d0a981';
-        ctx.fillRect(x + 2, y + 1 + seed % 2, 4 + seed % 5, 1);
-      }
-    }
-    ctx.globalAlpha = 1;
-    ctx.restore();
+    K8.Scenarios.Stage1Hideouts.draw({ ctx, world });
     for (const { x, name, height } of world.road.buildings) {
       const screenX = Math.round(x - world.cameraX);
       if (screenX < -85 || screenX > width + 85) continue;
@@ -350,22 +373,15 @@
         ctx.fillRect(r - 3, ground, 6, 2);
         continue;
       }
-      ctx.fillStyle = '#1c2937';
-      ctx.fillRect(l, ground, w, 5);
-      ctx.fillStyle = '#123654';
-      ctx.fillRect(l, ground + 5, w, 17);
-      if (assets.river.naturalWidth) {
-        ctx.drawImage(assets.river, 365, 55, 1325, 120, l, ground + 5, w, 17);
-      }
-      drawCreekWaterfall(ctx, assets.waterfall, l, ground, w);
-      if (!assets.bridge.naturalWidth) continue;
-      for (const [edge, direction] of [[l, 1], [r, -1]]) {
-        ctx.save();
-        ctx.translate(edge, ground);
-        ctx.scale(direction, 1);
-        ctx.drawImage(assets.bridge, -42, -8, planks + 42, 26);
-        ctx.restore();
-      }
+      const pool = ctx.createLinearGradient(0, ground, 0, ground + 22);
+      pool.addColorStop(0, '#1b3144');
+      pool.addColorStop(0.65, '#263e52');
+      pool.addColorStop(1, '#1c344b');
+      ctx.fillStyle = pool;
+      ctx.fillRect(l, ground, w, 22);
+      drawCreekRapids(ctx, assets.creek, l, ground, w);
+      drawCreekBridge(ctx, l, ground, 1, planks);
+      drawCreekBridge(ctx, r, ground, -1, planks);
     }
 
     const rubble = road.rubbleCrossing;
@@ -394,26 +410,7 @@
       const x = screen(coin.x);
       if (!coin.collected && visible(x)) K8.Sprites.drawCoin(ctx, x, ground - 28 + Math.sin(tick * 5 + coin.x) * 2, 9, tick * 5);
     }
-    if (road.dagger && visible(screen(road.dagger.x))) {
-      const x = screen(road.dagger.x);
-      const y = ground - 13 + Math.sin(tick * 5) * 2;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(-Math.PI / 4);
-      ctx.fillStyle = '#37252b';
-      ctx.fillRect(-2, -10, 4, 15);
-      ctx.fillStyle = '#bfc9cc';
-      ctx.fillRect(-1, -9, 2, 8);
-      ctx.fillStyle = '#f1e3ca';
-      ctx.fillRect(0, -8, 1, 6);
-      ctx.fillStyle = '#bd8c49';
-      ctx.fillRect(-3, -1, 6, 2);
-      ctx.fillStyle = '#774c3a';
-      ctx.fillRect(-1, 1, 2, 4);
-      ctx.restore();
-      ctx.fillStyle = '#ffe7a3';
-      ctx.fillRect(x + Math.round(Math.sin(tick * 4) * 8), ground - 25, 1, 1);
-    }
+    K8.Scenarios.Stage1FinalEncounter.drawDrop({ ctx, world, tick });
     const exit = screen(road.exitX);
     if (visible(exit)) {
       if (assets.sign.naturalWidth) ctx.drawImage(assets.sign, exit - 23, ground - 48, 46, 49);

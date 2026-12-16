@@ -34,6 +34,8 @@ cenário. O núcleo (`core/main.js`) chama os hooks disponíveis:
   pode retornar `true` para encerrar o quadro após um reinício controlado.
 - `renderForeground(context)`: desenha objetos do cenário sobre o fundo e sob o
   personagem.
+- `renderPlayer(context)`: pode desenhar uma pose própria do cenário. Ao
+  retornar `true`, substitui o desenho normal do herói naquele quadro.
 - `retryEntry(context)` e `nextRegion`: controlam o ponto de retorno ao perder e
   o próximo destino depois da vitória.
 
@@ -43,6 +45,10 @@ Opções de apresentação:
 - `showNarrative: false` oculta as caixas comuns de missão e diálogo.
 - `disableWaterReflection: true` desativa o reflexo aquático padrão em cenários
   com subsolo próprio sob o piso.
+- `waterReflectionEdge: false` usa a textura da margem na junção com a água e
+  dispensa as linhas horizontais do reflexo padrão.
+- `waterReflectionEdge: 'soft'` mistura o reflexo com as últimas linhas da
+  textura da margem.
 
 O contrato recebe objetos compartilhados por `context` para o personagem,
 mundo, entrada, áudio e interface. Evite adicionar condições específicas de um
