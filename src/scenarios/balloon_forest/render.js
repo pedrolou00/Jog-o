@@ -119,10 +119,6 @@ K8.Scenarios.BalloonForestRender = (function () {
   bloodRainImage.src = 'src/scenarios/balloon_forest/assets/blood-rain-sheet.png';
   const skeletonHandImage = new Image();
   skeletonHandImage.src = 'src/scenarios/balloon_forest/assets/skeleton-hand-sheet.png';
-  const undeadSkeletonSheet = new Image();
-  const undeadSkeletonFrames = [];
-  undeadSkeletonSheet.onload = prepareUndeadSkeletonFrames;
-  undeadSkeletonSheet.src = 'src/scenarios/balloon_forest/assets/skeleton-undead.png';
   const BLOOD_DROP_SPRITES = [
     [94, 78, 14, 31], [164, 30, 25, 90], [389, 73, 29, 64],
     [496, 29, 47, 248], [691, 30, 24, 120], [835, 43, 37, 140],
@@ -162,6 +158,14 @@ K8.Scenarios.BalloonForestRender = (function () {
   const priestSpiderWebFrames = [];
   priestSpiderWebSheet.onload = () => prepareSpiderFrames(priestSpiderWebSheet, priestSpiderWebFrames);
   priestSpiderWebSheet.src = 'src/scenarios/balloon_forest/assets/priest-spider-web.png';
+  const cryptSnakeSheet = new Image();
+  const cryptSnakeFrames = [];
+  cryptSnakeSheet.onload = () => prepareGridFrames2D(cryptSnakeSheet, 4, 4, cryptSnakeFrames);
+  cryptSnakeSheet.src = 'src/scenarios/balloon_forest/assets/crypt-snake-sheet.png';
+  const cryptSnakeEmergeSheet = new Image();
+  const cryptSnakeEmergeFrames = [];
+  cryptSnakeEmergeSheet.onload = () => prepareGridFrames2D(cryptSnakeEmergeSheet, 4, 3, cryptSnakeEmergeFrames);
+  cryptSnakeEmergeSheet.src = 'src/scenarios/balloon_forest/assets/crypt-snake-emerge-sheet.png';
 
   const images = [...exteriorScenes, ...interiorScenes].map(({ src }) => {
     const image = new Image();
@@ -748,56 +752,6 @@ K8.Scenarios.BalloonForestRender = (function () {
     }
   }
 
-  function prepareUndeadSkeletonFrames() {
-    undeadSkeletonFrames.length = 0;
-    const columns = 4;
-    const rows = 4;
-    const frameWidth = undeadSkeletonSheet.naturalWidth / columns;
-    const frameHeight = undeadSkeletonSheet.naturalHeight / rows;
-    for (let row = 0; row < rows; row++) {
-      for (let column = 0; column < columns; column++) {
-        const frame = document.createElement('canvas');
-        frame.width = Math.ceil(frameWidth);
-        frame.height = Math.ceil(frameHeight);
-        frame.getContext('2d').drawImage(undeadSkeletonSheet,
-          column * frameWidth, row * frameHeight, frameWidth, frameHeight,
-          0, 0, frame.width, frame.height);
-        undeadSkeletonFrames.push(frame);
-      }
-    }
-  }
-
-  function drawSkeletonEnemy(ctx, world, tick, enemy) {
-    if (!undeadSkeletonFrames.length) return;
-    const x = Math.round(enemy.x - world.cameraX);
-    const ground = Math.round(enemy.y);
-    const walkingFrames = [4, 5, 6, 7];
-    const attackFrames = [12, 13, 14, 15];
-    const sequence = enemy.attackAnimation > 0 ? attackFrames : enemy.walking ? walkingFrames : [0, 1, 0, 1];
-    const cadence = enemy.attackAnimation > 0 ? 9 : enemy.walking ? (enemy.running ? 11 : 7) : 2.5;
-    let frameIndex = sequence[Math.floor(tick * cadence + (enemy.id || 0)) % sequence.length];
-    if (enemy.attackAnimation > 0) {
-      frameIndex = attackFrames[Math.min(3, Math.floor((0.38 - enemy.attackAnimation) * 10))];
-    } else if (enemy.turnTimer > 0) {
-      frameIndex = [0, 1, 2, 3][Math.min(3, Math.floor((0.22 - enemy.turnTimer) * 18))];
-    }
-    const image = undeadSkeletonFrames[frameIndex];
-    const width = 62;
-    const height = 66;
-    const emerge = enemy.balloonSkeletonPhase === 'emerging'
-      ? Math.max(0, Math.min(1, enemy.balloonSkeletonProgress || 0))
-      : 1;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x - width / 2 - 2, ground - height - 2, width + 4, height + 4);
-    ctx.clip();
-    ctx.globalAlpha = 0.55 + emerge * 0.45;
-    ctx.translate(x, ground);
-    ctx.scale(enemy.dir || 1, 1);
-    ctx.drawImage(image, -width / 2, -height * emerge, width, height);
-    ctx.restore();
-  }
-
   function prepareDummyFallFrames() {
     const columns = 6;
     const frameWidth = dummyFallSheet.naturalWidth / columns;
@@ -1238,7 +1192,133 @@ K8.Scenarios.BalloonForestRender = (function () {
     }
   }
 
-  function render({ ctx, world, tick, inside = false, churchInside = false, livingTree = null, churchPriest = null, balloonElapsed = 0 }) {
+  function prepareGridFrames2D(sheet, cols, rows, target) {
+    target.length = 0;
+    const frameWidth = sheet.naturalWidth / cols;
+    const frameHeight = sheet.naturalHeight / rows;
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(frameWidth);
+        canvas.height = Math.ceil(frameHeight);
+        const frameCtx = canvas.getContext('2d');
+        frameCtx.imageSmoothingEnabled = true;
+        frameCtx.imageSmoothingQuality = 'high';
+        frameCtx.drawImage(
+          sheet,
+          col * frameWidth,
+          row * frameHeight,
+          frameWidth,
+          frameHeight,
+          0,
+          0,
+          canvas.width,
+          canvas.height,
+        );
+        target.push(canvas);
+      }
+    }
+  }
+
+  function drawCryptSnake(ctx, world, tick, snake) {
+    if (!snake || snake.phase === 'hidden') return;
+
+    // 1. Poças de veneno no chão
+    if (snake.acidPools && snake.acidPools.length) {
+      snake.acidPools.forEach((pool) => {
+        const px = Math.round(pool.x - world.cameraX);
+        const alpha = Math.min(1, pool.life / 0.6) * 0.78;
+        ctx.save();
+        const grad = ctx.createRadialGradient(px, K8.CONFIG.GROUND_Y + 1, 4, px, K8.CONFIG.GROUND_Y + 1, pool.radius);
+        grad.addColorStop(0, `rgba(132, 204, 22, ${alpha})`);
+        grad.addColorStop(0.65, `rgba(77, 124, 15, ${alpha * 0.8})`);
+        grad.addColorStop(1, 'rgba(20, 83, 45, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(px, K8.CONFIG.GROUND_Y + 2, pool.radius, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    // 2. Aviso de tremor subterrâneo antes da emboscada
+    if (snake.action === 'burrow_travel') {
+      const tx = Math.round(snake.burrowTargetX - world.cameraX);
+      const pulse = 0.45 + (Math.sin(tick * 22) + 1) * 0.25;
+      ctx.save();
+      ctx.strokeStyle = `rgba(163, 230, 53, ${pulse})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(tx, K8.CONFIG.GROUND_Y + 2, 38 + Math.sin(tick * 18) * 6, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(132, 204, 22, ${pulse * 0.35})`;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. Saída natural de dentro do túnel (12 quadros dedicados)
+    if (snake.phase === 'emerge' && cryptSnakeEmergeFrames.length) {
+      const idx = Math.max(0, Math.min(cryptSnakeEmergeFrames.length - 1, snake.emergeFrame || 0));
+      const image = cryptSnakeEmergeFrames[idx];
+      const height = 148;
+      const width = image.width * height / image.height;
+      const screenX = Math.round(CRYPT_TUNNEL_X - world.cameraX);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.translate(screenX, K8.CONFIG.GROUND_Y + 3);
+      if (snake.dir < 0) ctx.scale(-1, 1);
+      // Alinha o arco do túnel da folha ao centro do túnel do mapa
+      ctx.drawImage(image, -width * 0.34, -height, width, height);
+      ctx.restore();
+      return;
+    }
+
+    // 4. Corpo da serpente gigante posicionado firmemente no chão
+    const hiddenUnderground = snake.action === 'burrow_travel';
+    if (!hiddenUnderground && cryptSnakeFrames.length) {
+      const frameIndex = Math.max(0, Math.min(cryptSnakeFrames.length - 1, snake.frame || 0));
+      const image = cryptSnakeFrames[frameIndex];
+      const height = 132;
+      const width = image.width * height / image.height;
+      const screenX = Math.round(snake.x - world.cameraX);
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(screenX, K8.CONFIG.GROUND_Y + 2, Math.max(22, width * 0.36), 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (snake.hitFlash > 0) ctx.globalAlpha = 0.62;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.translate(screenX, K8.CONFIG.GROUND_Y + 8);
+      if (snake.dir < 0) ctx.scale(-1, 1);
+      ctx.drawImage(image, -width / 2, -height, width, height);
+      ctx.restore();
+    }
+
+    // 4. Projéteis de veneno ácido
+    if (snake.acidOrbs && snake.acidOrbs.length) {
+      snake.acidOrbs.forEach((orb) => {
+        const ox = Math.round(orb.x - world.cameraX);
+        const oy = Math.round(orb.y);
+        ctx.save();
+        const aura = ctx.createRadialGradient(ox, oy, 2, ox, oy, 14);
+        aura.addColorStop(0, 'rgba(217, 249, 157, 0.98)');
+        aura.addColorStop(0.5, 'rgba(132, 204, 22, 0.78)');
+        aura.addColorStop(1, 'rgba(21, 128, 61, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+  }
+
+  function render({ ctx, world, tick, inside = false, churchInside = false, livingTree = null, churchPriest = null, cryptSnake = null, balloonElapsed = 0 }) {
     const panorama = churchInside ? churchPanorama : inside ? interiorPanorama : exteriorPanorama;
     if (panorama) {
       ctx.save();
@@ -1252,8 +1332,9 @@ K8.Scenarios.BalloonForestRender = (function () {
         drawExteriorProps(ctx, world);
         drawFearSign(ctx, world);
         drawSaveTorch(ctx, world, world.balloonForestCheckpointActive);
-        drawCryptTunnel(ctx, world);
+        if (cryptSnake?.phase !== 'emerge') drawCryptTunnel(ctx, world);
         drawCryptSealStone(ctx, world, world.cryptStoneProgress);
+        drawCryptSnake(ctx, world, tick, cryptSnake);
         drawLivingTree(ctx, world, tick, livingTree);
       } else {
         ctx.drawImage(
@@ -1295,8 +1376,6 @@ K8.Scenarios.BalloonForestRender = (function () {
     getFearSignX,
     getMovingBalloons,
     getPlatformFloor,
-    getGravestonePlacements: () => GRAVESTONE_PLACEMENTS.map((grave) => ({ ...grave })),
-    drawSkeletonEnemy,
     worldWidth: EXTERIOR_WIDTH,
     churchExteriorX: CHURCH_EXTERIOR_X,
     churchEntranceX: CHURCH_ENTRANCE_X,
