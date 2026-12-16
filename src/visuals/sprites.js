@@ -329,7 +329,7 @@ K8.Sprites = (function () {
     brush.putImageData(pixels, 0, 0);
   }
 
-  function drawReadableFrame(ctx, key, art, source, x, y, width, height) {
+  function drawReadableFrame(ctx, key, art, source, x, y, width, height, sharpen = false) {
     const { a, b, c, d, e, f } = ctx.getTransform();
     const density = Math.hypot(a, b);
     const pixelWidth = Math.max(1, Math.round(width * density));
@@ -343,9 +343,11 @@ K8.Sprites = (function () {
       const brush = sprite.getContext('2d');
       const downsampling = pixelWidth < source[2] || pixelHeight < source[3];
       brush.imageSmoothingEnabled = downsampling;
-      brush.imageSmoothingQuality = 'medium';
+      brush.imageSmoothingQuality = sharpen ? 'high' : 'medium';
       brush.drawImage(art, ...source, 0, 0, pixelWidth, pixelHeight);
-      if (downsampling && art === animationAtlas) sharpenOpaqueDetails(brush, pixelWidth, pixelHeight);
+      if (downsampling && (art === animationAtlas || (sharpen && location.protocol !== 'file:'))) {
+        sharpenOpaqueDetails(brush, pixelWidth, pixelHeight);
+      }
       if (readableFrames.size >= 240) readableFrames.clear();
       readableFrames.set(cacheKey, sprite);
     }

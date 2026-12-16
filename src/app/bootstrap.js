@@ -7,6 +7,7 @@ import '../core/character_registry.js';
 import '../engine/audio.js';
 import '../visuals/nomad_animation_asset.js';
 import '../visuals/sprites.js';
+import '../visuals/pedro_motion.js';
 import '../visuals/player_renderer.js';
 import '../engine/world.js';
 import '../engine/entities.js';

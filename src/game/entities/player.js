@@ -4,6 +4,12 @@
 // ============================================================
 window.K8 = window.K8 || {};
 
+const pedroDaggerSteps = [
+  { beats: [0.11, 0.37, 0.50, 0.68, 0.83], impactFrame: 3, cooldownScale: 1 },
+  { beats: [0.20, 0.35, 0.54, 0.77], impactFrame: 2, cooldownScale: 1 },
+  { beats: [0.24, 0.43, 0.57, 0.79], impactFrame: 2, cooldownScale: 1.23 },
+];
+
 K8.Player = function (cls, charDef) {
   this.cls = cls;
   this.char = charDef;
@@ -29,6 +35,7 @@ K8.Player = function (cls, charDef) {
   this.coins = 8; // Moedas iniciais estilo Kingdom
   this.stamina = 100;
   this.maxStamina = 100;
+  this.sprintExhausted = false;
   this.mounted = false;
 
   this.atkCd = 0;
@@ -39,6 +46,9 @@ K8.Player = function (cls, charDef) {
   this.swingTimer = 0;
   this.swingDuration = 0;
   this.swingDir = 1;
+  this.daggerComboStep = -1;
+  this.daggerComboTime = 0;
+  this.daggerStrike = null;
   this.specialDir = 1;
   this.queuedArrows = [];
   this.walkDistance = 0;
@@ -57,11 +67,32 @@ K8.Player.prototype.equipClass = function (cls) {
   this.maxHp = this.char.hp;
   this.hp = Math.min(this.maxHp, Math.max(1, Math.round(this.maxHp * healthRatio)));
   this.swingTimer = 0;
+  this.resetDaggerCombo();
 };
 
 K8.Player.prototype.equipStarterDagger = function () {
   if (this.cls.id !== 'nomade' || this.char.weaponType !== 'unarmed') return;
   this.char = { ...this.char, weaponType: 'dagger', damage: 18, range: 32, attackCooldown: 0.30 };
+};
+
+K8.Player.prototype.usesPedroDaggerCombo = function () {
+  return this.char.id === 'kael' && this.cls.id === 'nomade' &&
+    this.char.weaponType === 'dagger' && !this.halved && !this.mounted;
+};
+
+K8.Player.prototype.resetDaggerCombo = function () {
+  this.daggerComboStep = -1;
+  this.daggerComboTime = 0;
+  this.daggerStrike = null;
+};
+
+K8.Player.prototype.getDaggerComboPose = function () {
+  const step = pedroDaggerSteps[this.daggerComboStep];
+  if (!step || this.swingTimer <= 0) return null;
+  const progress = 1 - this.swingTimer / this.swingDuration;
+  const frame = step.beats.reduce((index, beat) => index + Number(progress >= beat), 0);
+  const elapsed = this.swingDuration * (progress - step.beats[step.impactFrame - 1]);
+  return { step: this.daggerComboStep, frame, elapsed };
 };
 
 K8.Player.prototype.launchUp = function (vy, stunDur, pushX) {
@@ -74,6 +105,7 @@ K8.Player.prototype.launchUp = function (vy, stunDur, pushX) {
   this.dashTimer = 0;
   this.ultimateDash = null;
   this.swingTimer = 0;
+  this.resetDaggerCombo();
 };
 
 K8.Player.prototype.update = function (dt, input, world) {
@@ -88,6 +120,7 @@ K8.Player.prototype.update = function (dt, input, world) {
   if (this.ultFx > 0) this.ultFx -= dt;
   if (this.invuln > 0) this.invuln -= dt;
   if (this.swingTimer > 0) this.swingTimer -= dt;
+  if (this.daggerComboTime > 0) this.daggerComboTime -= dt;
   if (this.specialPoseTimer > 0) this.specialPoseTimer -= dt;
   if (this.shieldTimer > 0) this.shieldTimer -= dt;
   if (this.frenzyTimer > 0) this.frenzyTimer -= dt;
@@ -98,6 +131,7 @@ K8.Player.prototype.update = function (dt, input, world) {
     this.vx = 0;
     this.dashTimer = 0;
     this.swingTimer = 0;
+    this.resetDaggerCombo();
     return;
   }
 
@@ -109,6 +143,7 @@ K8.Player.prototype.update = function (dt, input, world) {
 
   // Atordoado / lancado para cima pelo golpe no chao do Comandante
   if (this.stunTimer > 0 || (this.y < startFloor && !this.jumping)) {
+    this.resetDaggerCombo();
     this.jumping = false;
     if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
     this.vy += 420 * dt;
@@ -127,6 +162,7 @@ K8.Player.prototype.update = function (dt, input, world) {
   }
 
   if (this.knockbackTimer > 0) {
+    this.resetDaggerCombo();
     this.knockbackTimer = Math.max(0, this.knockbackTimer - dt);
     this.x += this.vx * dt;
     this.vx *= Math.pow(0.06, dt);
@@ -148,9 +184,14 @@ K8.Player.prototype.update = function (dt, input, world) {
   if (input.right) move += 1;
   if (move !== 0) this.dir = move;
 
-  const isSprinting = Boolean(input.sprint) && move !== 0 && this.stamina > 2;
+  // Keep a held sprint from restarting every time walking restores a little stamina.
+  if (!input.sprint) this.sprintExhausted = false;
+  const wantsSprint = Boolean(input.sprint) && move !== 0 && !this.halved;
+  if (wantsSprint && this.stamina <= 2) this.sprintExhausted = true;
+  const isSprinting = wantsSprint && !this.sprintExhausted;
   if (isSprinting) {
     this.stamina = Math.max(0, this.stamina - dt * 28);
+    if (this.stamina <= 2) this.sprintExhausted = true;
   } else {
     this.stamina = Math.min(this.maxStamina, this.stamina + dt * 22);
   }
@@ -223,6 +264,18 @@ K8.Player.prototype.update = function (dt, input, world) {
     world.spawnParticles(this.x - this.dir * 5, GY - 1, '#a8a29e', 1, 22);
   }
 
+  if (this.daggerStrike) {
+    const strike = this.daggerStrike;
+    if (this.hp <= 0 || !this.usesPedroDaggerCombo()) {
+      this.resetDaggerCombo();
+    } else if (this.swingTimer <= strike.contact) {
+      this.daggerStrike = null;
+      K8.Audio.play('slash');
+      this.damageNearbyMelee(world, strike.damage, strike.reach, 75, true, null, this.x, false, strike.dir);
+      world.spawnParticles(this.x + strike.dir * 16, this.y - 10, this.char.palette.trim, 5, 50);
+    }
+  }
+
   if (input.ultimatePressed && !this.halved && this.performUltimate(world)) return;
   if (this.ultFx > 0.43 || this.ultimateDash) return;
 
@@ -245,9 +298,9 @@ K8.enemyHitbox = function (enemy) {
   return { halfWidth: 9, height: 17 };
 };
 
-K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, hitPortal, swingHits, originX = this.x, ultimate = false) {
-  const minX = Math.min(this.x, originX) - (this.dir > 0 ? 10 : reach);
-  const maxX = Math.max(this.x, originX) + (this.dir > 0 ? reach : 10);
+K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, hitPortal, swingHits, originX = this.x, ultimate = false, direction = this.dir) {
+  const minX = Math.min(this.x, originX) - (direction > 0 ? 10 : reach);
+  const maxX = Math.max(this.x, originX) + (direction > 0 ? reach : 10);
   const overlaps = (target, halfWidth) => target.x + halfWidth >= minX && target.x - halfWidth <= maxX;
   const canHit = (target) => !swingHits?.has(target);
   const damage = Math.round(dmg);
@@ -257,7 +310,7 @@ K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, 
     if (e.hp > 0 && overlaps(e, K8.enemyHitbox(e).halfWidth) && Math.abs(e.y - this.y) < 35 && canHit(e)) {
       if (ultimate || e.hitBySwing <= 0) {
         e.hp -= damage;
-        e.vx = this.dir * knockback;
+        e.vx = direction * knockback;
         e.hitBySwing = 0.14;
         swingHits?.add(e);
         world.spawnParticles(e.x, e.y - 8, '#fde047', 4, 70);
@@ -283,7 +336,7 @@ K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, 
     const b = world.boss;
     if (overlaps(b, b.tankMode ? 28 : 13) && (ultimate || !(b.hitCool > 0)) && canHit(b) && b.takeDamage(damage, world)) {
       swingHits?.add(b);
-      b.vx = this.dir * (knockback * 0.35);
+      b.vx = direction * (knockback * 0.35);
       b.hitCool = 0.16;
       b.hitFlash = 0.12;
       world.spawnParticles(b.x, b.y - 16, '#fde047', 6, 80);
@@ -298,7 +351,7 @@ K8.Player.prototype.damageNearbyMelee = function (world, dmg, reach, knockback, 
       const dmg = s.kind === 'shield' ? Math.max(1, Math.round(damage * 0.7)) : damage;
       s.hp -= dmg;
       s.hitFlash = 0.12;
-      s.vx = this.dir * (knockback * 0.45);
+      s.vx = direction * (knockback * 0.45);
       swingHits?.add(s);
       world.spawnParticles(s.x, s.y - 12, '#fde047', 4, 70);
       world.addText(s.x, s.y - 24, '-' + dmg, '#fca5a5');
@@ -325,6 +378,19 @@ K8.Player.prototype.performAttack = function (world) {
   this.swingDuration = Math.min(0.22, this.atkCd);
   this.swingTimer = this.swingDuration;
   this.swingDir = this.dir;
+
+  if (this.usesPedroDaggerCombo()) {
+    this.daggerComboStep = this.daggerComboTime > 0 ? (this.daggerComboStep + 1) % pedroDaggerSteps.length : 0;
+    const step = pedroDaggerSteps[this.daggerComboStep];
+    this.atkCd *= step.cooldownScale;
+    this.swingDuration = this.swingTimer = this.atkCd;
+    this.daggerComboTime = this.atkCd + 0.28;
+    this.daggerStrike = {
+      dir: this.swingDir, damage: dmg, reach: this.char.range,
+      contact: this.swingDuration * (1 - step.beats[step.impactFrame - 1]),
+    };
+    return;
+  }
 
   const w = this.char.weaponType;
   if (w === 'fireball' || w === 'arcane') {

@@ -78,13 +78,13 @@
       particle: config.accent,
     }]);
     const finalGate = arenaGates[arenaGates.length - 1];
-    const arenaLeft = Math.max(finalGate.x + 850, config.worldWidth + added);
+    const arenaLeft = finalGate.x + 390;
     const patriotaArena = {
-      gateX: finalGate.x, left: arenaLeft, trigger: arenaLeft + 65, bossX: arenaLeft + 467,
+      gateX: finalGate.x, left: arenaLeft, trigger: arenaLeft + 75, bossX: arenaLeft + 398,
     };
     const checkpoints = [...config.checkpoints.map(at), ...arenas.map(arena => ({
       x: arena.start + 24, banner: 'PONTO DE CONTROLE · ' + arena.name.toUpperCase(),
-    })), { x: arenaLeft + 30, banner: 'PONTO DE CONTROLE · ARENA DO PATRIOTA' }].sort((a, b) => a.x - b.x);
+    })), { x: arenaLeft + 45, banner: 'PONTO DE CONTROLE · ARENA DO PATRIOTA' }].sort((a, b) => a.x - b.x);
 
     return {
       ...config,
