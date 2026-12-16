@@ -3,10 +3,12 @@
   const actions = new Image();
   const dagger = new Image();
   const daggerCombo = new Image();
+  const daggerTuck = new Image();
   locomotion.src = 'src/visuals/art/pedro-locomotion.png';
   actions.src = 'src/visuals/art/pedro-actions.png';
   dagger.src = 'src/visuals/art/pedro-dagger.png';
   daggerCombo.src = 'src/visuals/art/pedro-dagger-combo.png';
+  daggerTuck.src = 'src/visuals/art/pedro-dagger-tuck.png';
 
   // Source rectangle, sole height and horizontal anchor, all in atlas pixels.
   const walking = [
@@ -57,6 +59,13 @@
     [1802, 399, 250, 321, 319, 128],
   ];
   const daggerSequences = ['daggerCut', 'daggerReturn', 'daggerThrust'];
+  const daggerTuckRun = [
+    [36, 13, 418, 403, 401, 203], [499, 13, 350, 407, 405, 188],
+    [948, 13, 372, 406, 404, 174], [1396, 13, 322, 407, 405, 174],
+  ];
+  const daggerTuckJump = [
+    [53, 459, 362, 394, 392, 187], [501, 459, 333, 363, 361, 181],
+  ];
   const sequences = {
     walk: { image: locomotion, frames: walking, referenceHeight: 276 },
     run: { image: locomotion, frames: running, referenceHeight: 276 },
@@ -67,14 +76,8 @@
     daggerCut: { image: dagger, frames: daggerCuts, referenceHeight: 319, holdsDagger: true },
     daggerReturn: { image: daggerCombo, frames: daggerReturn, referenceHeight: 309, holdsDagger: true },
     daggerThrust: { image: daggerCombo, frames: daggerThrust, referenceHeight: 309, holdsDagger: true },
-  };
-  const daggerGrips = {
-    run: [[69, 146, -2.2], [123, 155, 1.1], [89, 137, -2.1], [197, 104, -0.35],
-      [177, 93, -0.35], [106, 151, 0.95], [134, 153, 0.85], [91, 148, 1.55]],
-    jump: [[131, 107, 0.1], [127, 94, -0.22], [140, 78, -0.25], [145, 68, -0.05],
-      [122, 87, 0.1], [144, 99, 0.48]],
-    recover: [[138, 46, -0.6], [138, 83, 0.35], [132, 49, -0.45], [160, 123, 0.3],
-      [134, 81, -0.28], [127, 85, 0.3]],
+    daggerTuckRun: { image: daggerTuck, frames: daggerTuckRun, referenceHeight: 410, holdsDagger: true },
+    daggerTuckJump: { image: daggerTuck, frames: daggerTuckJump, referenceHeight: 410, holdsDagger: true },
   };
   const punchBeats = [0.12, 0.31, 0.47, 0.64, 0.82];
   const previous = new WeakMap();
@@ -84,6 +87,7 @@
     if (!track || tick < track.tick || tick - track.tick > 0.20) {
       track = { tick, x: player.x, dir: player.dir, hp: player.hp, airborne: player.jumping,
         moving: false, sprinting: false, attacking: false, gait: 2, landed: -Infinity, braked: -Infinity,
+        sprintBraked: false, daggerDrawn: false, tuckingSince: -Infinity, tuckDistance: 0,
         hurt: -Infinity, retracted: -Infinity };
       previous.set(player, track);
     }
@@ -91,10 +95,14 @@
 
     const delta = Math.abs(player.x - track.x);
     const moving = delta > 0.035 && delta < 32 && Math.abs(player.vx) > 5;
+    if (moving && Number.isFinite(track.tuckingSince)) track.tuckDistance += delta;
     const attacking = player.swingTimer > 0;
     if (track.airborne && !player.jumping) track.landed = tick;
     if (!player.jumping && track.moving &&
-        (!moving || track.dir !== player.dir || (track.sprinting && !sprinting))) track.braked = tick;
+        (!moving || track.dir !== player.dir || (track.sprinting && !sprinting))) {
+      track.braked = tick;
+      track.sprintBraked = track.sprinting;
+    }
     if (player.hp < track.hp) track.hurt = tick;
     if (track.attacking && !attacking) track.retracted = tick;
     if (moving && !player.jumping) {
@@ -128,7 +136,9 @@
     }
     if (tick - track.landed < (track.moving ? 0.07 : 0.11)) return ['jump', 5];
     const braking = tick - track.braked;
-    if (braking < (track.moving ? 0.055 : 0.12)) return ['recover', braking < 0.055 ? 0 : 1];
+    if ((!hasCombo || track.sprintBraked) && braking < (track.moving ? 0.055 : 0.12)) {
+      return ['recover', braking < 0.055 ? 0 : 1];
+    }
     if (track.moving) {
       if (!sprinting && hasCombo && dagger.naturalWidth) return ['daggerWalk', Math.floor(track.gait * 0.75)];
       return [sprinting ? 'run' : 'walk', Math.floor(track.gait)];
@@ -136,28 +146,6 @@
     if (unarmed && tick - track.retracted < 0.08) return ['punch', 5];
     if (hasCombo && dagger.naturalWidth) return ['daggerCut', 0];
     return null;
-  }
-
-  function drawDagger(ctx, motion, index, left, top, frameScale) {
-    const [gripX, gripY, angle] = daggerGrips[motion][index];
-    ctx.save();
-    ctx.translate(Math.round(left + gripX * frameScale), Math.round(top + gripY * frameScale));
-    ctx.rotate(angle);
-    ctx.fillStyle = '#292320';
-    ctx.beginPath();
-    ctx.moveTo(0, -1);
-    ctx.lineTo(9, -1.5);
-    ctx.lineTo(11, 0);
-    ctx.lineTo(5, 2);
-    ctx.lineTo(0, 2);
-    ctx.fill();
-    ctx.fillStyle = '#c9c8ba';
-    ctx.fillRect(2, -0.5, 5.5, 1.3);
-    ctx.fillStyle = '#eee8d3';
-    ctx.fillRect(3, -0.6, 5, 0.7);
-    ctx.fillStyle = '#846348';
-    ctx.fillRect(1, -1.4, 1, 3);
-    ctx.restore();
   }
 
   function drawCutTrail(ctx, step, elapsed, scale) {
@@ -185,20 +173,39 @@
   function draw(ctx, player, { x, y, facing, scale, tick, sprinting, stunned = false }) {
     if (player.char.id !== 'kael') return false;
     if (!locomotion.naturalWidth || !actions.naturalWidth) return false;
-    const pose = choosePose(player, updateTrack(player, tick, sprinting), tick, sprinting, stunned);
+    const track = updateTrack(player, tick, sprinting);
+    const pose = choosePose(player, track, tick, sprinting, stunned);
     if (!pose) return false;
-    const [motion, index, strike] = pose;
+    let [motion, index, strike] = pose;
+    const equipped = player.usesPedroDaggerCombo?.();
+    const tuckMotion = equipped && !stunned && (motion === 'run' || (motion === 'jump' && player.jumping));
+    if (tuckMotion && track.daggerDrawn) {
+      track.tuckingSince = tick;
+      track.tuckDistance = 0;
+    }
+    if (!tuckMotion) track.tuckingSince = -Infinity;
+    track.daggerDrawn = equipped && Boolean(sequences[motion].holdsDagger);
+    const tuckTime = tick - track.tuckingSince;
+    if (daggerTuck.naturalWidth && tuckTime < 0.25) {
+      const tuckPhase = player.jumping ? tuckTime / 0.19 : track.tuckDistance / 29;
+      // Continue with the regular airborne pose as soon as the blade enters the bag.
+      if (tuckPhase < (player.jumping ? 0.5 : 1)) {
+        motion = player.jumping ? 'daggerTuckJump' : 'daggerTuckRun';
+        index = Math.floor(tuckPhase * 4);
+        if (!player.jumping) track.gait = 3 + index;
+      }
+    }
     const { image, frames, referenceHeight, holdsDagger } = sequences[motion];
     if (!image.naturalWidth) return false;
     const [left, top, width, height, sole, anchor] = frames[index];
     const ratio = 28 * scale / referenceHeight;
-    const equipped = player.usesPedroDaggerCombo?.();
-    const held = equipped && Boolean(daggerGrips[motion]);
+    const stowed = equipped && (motion === 'run' || motion === 'jump' || motion === 'recover');
     const live = strike ? Math.max(0, 1 - Math.abs(strike.elapsed) / (strike.step === 2 ? 0.13 : 0.10)) : 0;
     const lean = Math.round(live * (strike?.step === 2 ? 3 : 1.4) * scale);
     const offsetX = -Math.round(anchor * ratio) + lean;
     const offsetY = -Math.round(sole * ratio);
-    const flight = motion === 'run' && (index === 3 || index === 7) ? 1 : 0;
+    const flight = (motion === 'run' && (index === 3 || index === 7)) ||
+      (motion === 'daggerTuckRun' && index % 2 === 0) ? 1 : 0;
 
     ctx.save();
     ctx.translate(x, y - flight);
@@ -207,9 +214,8 @@
     K8.Sprites.drawReadableFrame(ctx, 'pedro:' + motion + ':' + index, image,
       [left, top, width, height], offsetX, offsetY,
       Math.round(width * ratio), Math.round(height * ratio), true);
-    if (held) drawDagger(ctx, motion, index, offsetX, offsetY, ratio);
     ctx.restore();
-    return holdsDagger || held ? 'dagger' : true;
+    return holdsDagger || stowed ? 'dagger' : true;
   }
 
   K8.PedroMotion = { draw };

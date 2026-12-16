@@ -1595,7 +1595,9 @@ K8.Game = (function () {
     const density = zoom * playerCanvas.width / W;
     playerCtx.setTransform(density, 0, 0, density, (shakeX - x) * density, (shakeY - y) * density);
     world.scenario?.renderForeground?.({ ctx: playerCtx, world, player, tick });
-    player.render(playerCtx, world, tick);
+    if (world.scenario?.renderPlayer?.({ ctx: playerCtx, world, player, tick }) !== true) {
+      player.render(playerCtx, world, tick);
+    }
     world.scenario?.renderAfterPlayer?.({ ctx: playerCtx, world, player, tick });
     playerCanvas.style.transform = canvas.style.transform;
     playerCanvas.style.filter = canvas.style.filter;

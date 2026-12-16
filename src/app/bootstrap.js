@@ -33,6 +33,8 @@ import '../scenarios/forgotten_castle/render.js';
 import '../scenarios/forgotten_castle/index.js';
 import '../scenarios/balloon_forest/render.js';
 import '../scenarios/balloon_forest/index.js';
+import '../scenarios/stage1/hideouts.js';
+import '../scenarios/stage1/final_encounter.js';
 import '../scenarios/stage1/systems.js';
 import '../scenarios/stage1/render.js';
 import '../scenarios/stage1/index.js';
