@@ -1586,7 +1586,9 @@ K8.World.prototype.renderEntitiesAndEffects = function (ctx, tick) {
     if (sx < -30 || sx > W + 30) return;
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.fillRect(sx - 6, e.y - 1, 12, 2);
-    if (!drawRaider(ctx, e, sx, tick)) {
+    if (typeof e.renderCustom === 'function') {
+      e.renderCustom(ctx, this, tick);
+    } else if (!drawRaider(ctx, e, sx, tick)) {
       const cadence = e.frozenTimer > 0 ? 4 : e.kind === 'breeder' ? 8 : 12;
       const frame = e.walking ? K8.Sprites.walkFrame(tick, cadence, e.id) : 'idle';
       const key = 'greed_' + e.kind + (frame === 'idle' ? '' : '_' + frame);

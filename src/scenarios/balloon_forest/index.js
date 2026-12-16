@@ -38,6 +38,8 @@ K8.Scenarios.register('balloon_forest', {
   treeX: 0,
   treeStepTimer: 0,
   churchPriest: null,
+  cryptSnake: null,
+  cryptSnakeDefeated: false,
   companions: [],
   fallingDummies: [],
   dummyAmbushTriggered: false,
@@ -72,11 +74,20 @@ K8.Scenarios.register('balloon_forest', {
     const start = Math.max(pitRight + 120, startX + 75);
     const end = this.churchEntranceX(world) - 260;
     const spots = [];
-    for (let x = start + Math.random() * 45; x < end; x += 150 + Math.random() * 75) {
-      const candidateX = Math.round(x + (Math.random() - 0.5) * 60);
+    for (let x = start + Math.random() * 35; x < end; x += 80 + Math.random() * 50) {
+      const candidateX = Math.round(x + (Math.random() - 0.5) * 42);
       const onGround = render.getPlatformFloor({ x: candidateX, previousY: ground }) === ground;
       const nearLandmark = Math.abs(candidateX - cryptX) < 175 || Math.abs(candidateX - saveTorchX) < 85;
-      if (onGround && !nearLandmark) spots.push({ x: candidateX, used: false });
+      if (onGround && !nearLandmark) {
+        spots.push({
+          x: candidateX,
+          phase: 'waiting',
+          timer: 0,
+          spawnDelay: 0.2 + Math.random() * 4.2,
+          stayDuration: 2.7 + Math.random() * 0.6,
+          escapePresses: 0,
+        });
+      }
     }
     return spots;
   },
@@ -89,7 +100,8 @@ K8.Scenarios.register('balloon_forest', {
     const respawnAtCircus = entry?.respawnAtCircus === true;
     const respawnAtCheckpoint = entry?.respawnAtCheckpoint === true;
     const retrying = respawnAtChurch || respawnAtCircus || respawnAtCheckpoint;
-    this.cryptStoneProgress = retrying ? this.cryptStoneProgress : 0;
+    if (!retrying) this.cryptSnakeDefeated = false;
+    this.cryptStoneProgress = retrying && this.cryptSnakeDefeated ? 1 : 0;
     this.checkpointActive = respawnAtCheckpoint;
     this.checkpointPromptShown = false;
     this.updateMode = 'exclusive';
@@ -106,6 +118,12 @@ K8.Scenarios.register('balloon_forest', {
     this.priestReturnMusicTimer = respawnAtChurch ? 48 : 0;
     this.priestReturnMusicPending = respawnAtChurch;
     this.churchPriest = this.createChurchPriest();
+    this.cryptSnake = this.createCryptSnake(K8.Scenarios.BalloonForestRender.getCryptTunnelX());
+    if (this.cryptSnakeDefeated && retrying) {
+      this.cryptSnake.phase = 'defeated';
+    }
+    player.trappedBySnake = false;
+    player.knockdownTimer = 0;
     this.companions = [];
     this.fallingDummies = [];
     this.dummyAmbushTriggered = respawnAtCheckpoint;
@@ -243,7 +261,7 @@ K8.Scenarios.register('balloon_forest', {
       input.interactPressed = false;
       if (this.cryptStoneProgress >= 1) {
         audio?.play?.('build');
-        showBanner('A PASSAGEM DA CRIPTA FOI ABERTA', 3.5);
+        this.startCryptSnake(world, audio, showBanner);
       } else {
         audio?.play?.('select');
       }
@@ -332,6 +350,12 @@ K8.Scenarios.register('balloon_forest', {
       }
     } else if (this.churchPhase === 'inside' && this.churchPriest?.phase === 'intro') {
       player.vx = 0;
+    } else if (player.knockdownTimer > 0) {
+      player.knockdownTimer = Math.max(0, player.knockdownTimer - dt);
+      player.update(dt, {
+        left: false, right: false, sprint: false, jumpPressed: false,
+        attack: false, special: false, ultimatePressed: false, interactPressed: false,
+      }, world);
     } else if (!handGrabbed) {
       player.update(dt, input, world);
     }
@@ -353,6 +377,9 @@ K8.Scenarios.register('balloon_forest', {
     this.recoverPlayerFromLake(player, showBanner);
     this.updateSaveCheckpoint({ player, audio, showBanner, world });
 
+    if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
+      this.updateCryptSnake({ dt, world, player, companions: this.companions, audio, showBanner });
+    }
     if (this.churchPhase === 'inside') {
       player.x = Math.max(40, Math.min(world.width - 40, player.x));
       this.updateChurchPriest({ dt, world, player, companions: this.companions, audio, dialogues, showBanner });
@@ -475,7 +502,7 @@ K8.Scenarios.register('balloon_forest', {
     }
   },
 
-  updateGroundHand(dt, { world, player, input, audio }) {
+  updateGroundHand(dt, { world, player, audio }) {
     const outside = this.entrancePhase === 'outside' && this.churchPhase === 'outside';
     const ground = K8.CONFIG.GROUND_Y;
     if (!outside) {
@@ -483,14 +510,47 @@ K8.Scenarios.register('balloon_forest', {
       return false;
     }
 
+    const viewLeft = world.cameraX - 60;
+    const viewRight = world.cameraX + K8.CONFIG.WIDTH + 60;
+    this.handTrapSpots.forEach((trap) => {
+      if (trap.x < viewLeft || trap.x > viewRight) return;
+      if (trap.phase === 'waiting') {
+        trap.timer += dt;
+        if (trap.timer >= trap.spawnDelay) {
+          trap.phase = 'emerging';
+          trap.timer = 0;
+        }
+      } else if (trap.phase === 'emerging') {
+        trap.timer += dt;
+        if (trap.timer >= 0.82) {
+          trap.phase = 'idle';
+          trap.timer = 0;
+        }
+      } else if (trap.phase === 'idle') {
+        trap.timer += dt;
+        if (trap.timer >= trap.stayDuration) {
+          trap.phase = 'retreating';
+          trap.timer = 0;
+        }
+      } else if (trap.phase === 'retreating') {
+        trap.timer += dt;
+        if (trap.timer >= 0.82) {
+          trap.phase = 'gone';
+          trap.timer = 0;
+        }
+      }
+    });
+
     if (this.handGrab?.phase === 'holding') {
-      player.x = this.handGrab.x - 10;
+      player.x = this.handGrab.caughtX;
       player.y = ground;
       player.vx = 0;
       player.vy = 0;
       player.jumping = false;
       player.pushingCart = false;
       if (this.handGrab.escapePresses >= 10) {
+        this.handGrab.phase = 'retreating';
+        this.handGrab.timer = 0;
         this.handGrab = null;
         audio?.play?.('select');
         return false;
@@ -499,34 +559,20 @@ K8.Scenarios.register('balloon_forest', {
     }
 
     const grounded = !player.jumping && Math.abs(player.y - ground) < 5;
-    if (this.handGrab?.phase === 'emerging') {
-      this.handGrab.timer += dt;
-      if (grounded && this.handGrab.timer >= 0.52 && Math.abs(player.x - this.handGrab.x) < 120) {
-        this.handGrab.phase = 'holding';
-        this.handGrab.timer = 0;
-        this.handGrab.escapePresses = 0;
-        this.handGrab.trap.used = true;
-        player.x = this.handGrab.x - 10;
+    if (grounded) {
+      const trap = this.handTrapSpots.find((spot) =>
+        spot.phase === 'idle' && Math.abs(player.x - spot.x) <= 8);
+      if (trap) {
+        trap.phase = 'holding';
+        trap.escapePresses = 0;
+        trap.caughtX = player.x;
+        this.handGrab = trap;
         player.vx = 0;
         player.vy = 0;
-        player.jumping = false;
+        player.pushingCart = false;
         return true;
       }
-      if (this.handGrab.timer >= 2.8) {
-        this.handGrab.trap.used = true;
-        this.handGrab = null;
-      }
-      return false;
     }
-
-    if (!grounded || Math.abs(player.vx) < 18 || player.x >= this.churchEntranceX(world) - 250) return false;
-    let nextTrap = this.handTrapSpots.find((trap) => !trap.used);
-    while (nextTrap && player.x > nextTrap.x + 100) {
-      nextTrap.used = true;
-      nextTrap = this.handTrapSpots.find((trap) => !trap.used);
-    }
-    if (!nextTrap || player.x < nextTrap.x - 105 || player.x > nextTrap.x + 75) return false;
-    this.handGrab = { x: nextTrap.x, phase: 'emerging', timer: 0, trap: nextTrap };
     return false;
   },
 
@@ -573,6 +619,14 @@ K8.Scenarios.register('balloon_forest', {
     }
     const boss = world.boss?.hp > 0 && world.boss.phase !== 'spider_death' ? world.boss : null;
     this.companions.forEach((companion) => {
+      if (companion.knockdownTimer > 0) {
+        companion.knockdownTimer = Math.max(0, companion.knockdownTimer - dt);
+        companion.update(dt, {
+          left: false, right: false, sprint: false, jumpPressed: false,
+          attack: false, special: false, ultimatePressed: false,
+        }, world);
+        return;
+      }
       if (companion.hp <= 0) {
         companion.vx = 0;
         return;
@@ -685,8 +739,8 @@ K8.Scenarios.register('balloon_forest', {
       projectile.x += projectile.vx * dt;
       projectile.y += projectile.vy * dt;
       const boss = world.boss?.phase === 'spider_death' ? null : world.boss;
-      const bossHeight = boss?.tankMode ? 52 : 42;
-      const hitBoss = boss?.hp > 0 && Math.abs(projectile.x - boss.x) < (boss.tankMode ? 32 : 18) &&
+      const bossHeight = boss?.isCryptSnake ? 132 : (boss?.tankMode ? 52 : 42);
+      const hitBoss = boss?.hp > 0 && Math.abs(projectile.x - boss.x) < (boss?.isCryptSnake ? 68 : (boss.tankMode ? 32 : 18)) &&
         projectile.y >= boss.y - bossHeight && projectile.y <= boss.y + 4;
       const enemy = world.enemies.find((candidate) => candidate.hp > 0 &&
         Math.abs(projectile.x - candidate.x) < 20 && projectile.y >= candidate.y - 32 && projectile.y <= candidate.y + 4);
@@ -737,8 +791,9 @@ K8.Scenarios.register('balloon_forest', {
       const boss = world.boss?.hp > 0 ? world.boss : null;
       const impact = projectile.y >= K8.CONFIG.GROUND_Y - 2 || projectile.life <= 0;
       const spiderBoss = boss && ['spider', 'spider_death'].includes(boss.phase);
-      const bossHeight = spiderBoss ? 128 : (boss?.giant ? 215 : 58);
-      const halfWidth = projectile.aoe ? projectile.aoe + 30 : (spiderBoss ? 64 : 34);
+      const snakeBoss = Boolean(boss?.isCryptSnake);
+      const bossHeight = snakeBoss ? 132 : (spiderBoss ? 128 : (boss?.giant ? 215 : 58));
+      const halfWidth = projectile.aoe ? projectile.aoe + 30 : (snakeBoss ? 68 : (spiderBoss ? 64 : 34));
       const bossMinY = boss ? boss.y - bossHeight : 0;
       const crossedBoss = boss && !projectile.hitTargets?.has(boss) &&
         Math.max(startX, projectile.x) >= boss.x - halfWidth && Math.min(startX, projectile.x) <= boss.x + halfWidth &&
@@ -746,7 +801,6 @@ K8.Scenarios.register('balloon_forest', {
       const crossedDummy = this.fallingDummies.find((dummy) => dummy.hp > 0 && dummy.landed &&
         Math.max(startX, projectile.x) >= dummy.x - 18 && Math.min(startX, projectile.x) <= dummy.x + 18 &&
         Math.max(startY, projectile.y) >= dummy.y - 68 && Math.min(startY, projectile.y) <= dummy.y + 4);
-
       if (crossedBoss) {
         if (boss.takeDamage(projectile.damage, world)) {
           world.spawnParticles(projectile.x, projectile.y, projectile.aoe ? '#fb923c' : '#fde047', projectile.aoe ? 12 : 5, projectile.aoe ? 95 : 55);
@@ -779,9 +833,6 @@ K8.Scenarios.register('balloon_forest', {
 
   renderForeground({ ctx, world, tick, player }) {
     if (this.entrancePhase === 'outside' && this.churchPhase === 'outside') {
-      K8.Scenarios.BalloonForestRender.drawGroundHand(
-        ctx, world, this.handGrab, this.balloonElapsed,
-      );
       K8.Scenarios.BalloonForestRender.drawFallingDummies(ctx, world, tick, this.fallingDummies);
       K8.Scenarios.BalloonForestRender.drawCryptStonePrompt(
         ctx, world, this.cryptStoneProgress,
@@ -826,6 +877,7 @@ K8.Scenarios.register('balloon_forest', {
         companion.render(ctx, world, tick);
         const showHealth = this.fallingDummies.some((dummy) => dummy.landed && dummy.hp > 0) ||
           (this.churchPhase === 'inside' && ['combat', 'spider_transform', 'spider'].includes(this.churchPriest?.phase)) ||
+          (this.cryptSnake?.phase === 'combat' && this.cryptSnake.hp > 0) ||
           (world.boss?.isPennywise && world.boss.hp > 0);
         if (!showHealth) return;
         const x = Math.round(companion.x - world.cameraX);
@@ -839,6 +891,15 @@ K8.Scenarios.register('balloon_forest', {
         ctx.lineWidth = 1;
         ctx.strokeRect(x - 16, y, 32, 5);
       });
+  },
+
+  renderAfterPlayer({ ctx, world, player }) {
+    if (this.entrancePhase !== 'outside' || this.churchPhase !== 'outside') return;
+    this.handTrapSpots
+      .filter((hand) => ['emerging', 'idle', 'holding', 'retreating'].includes(hand.phase))
+      .forEach((hand) => K8.Scenarios.BalloonForestRender.drawGroundHand(
+        ctx, world, hand, this.balloonElapsed,
+      ));
   },
 
   updateSaveCheckpoint({ player, audio, showBanner, world }) {
@@ -1098,6 +1159,7 @@ K8.Scenarios.register('balloon_forest', {
       inside: this.entrancePhase === 'fadeIn' || this.entrancePhase === 'inside',
       churchInside: ['enterFadeIn', 'inside', 'exitFadeOut'].includes(this.churchPhase),
       churchPriest: this.churchPriest,
+      cryptSnake: this.cryptSnake,
       livingTree: {
         x: this.livingTreeX(),
         phase: this.treePhase,
@@ -1656,6 +1718,340 @@ K8.Scenarios.register('balloon_forest', {
 
     if (priest.hp <= 0) {
       showBanner('O PADRE DEVORADOR FOI DERROTADO!', 3.5);
+    }
+  },
+
+  createCryptSnake(tunnelX) {
+    return {
+      isCryptSnake: true,
+      name: 'Serpente da Cripta',
+      x: tunnelX,
+      y: K8.CONFIG.GROUND_Y,
+      vx: 0,
+      dir: -1,
+      phase: 'hidden',
+      timer: 0,
+      emergeProgress: 0,
+      frame: 0,
+      hp: 2600,
+      maxHp: 2600,
+      invulnTimer: 0,
+      tankMode: true,
+      hitCool: 0,
+      hitFlash: 0,
+      frozenTimer: 0,
+      action: 'slither',
+      actionTimer: 0,
+      stepTimer: 0,
+      spitDone: false,
+      lungeHitTargets: new Set(),
+      constrictTarget: null,
+      constrictTick: 0,
+      constrictHits: 0,
+      burrowTargetX: tunnelX,
+      burrowErupted: false,
+      acidOrbs: [],
+      acidPools: [],
+      update() {},
+      render() {},
+      takeDamage(amount, world) {
+        if (this.phase !== 'combat' || this.invulnTimer > 0 || this.hp <= 0) return false;
+        this.hp = Math.max(0, this.hp - amount);
+        this.hitFlash = 0.14;
+        if (this.action === 'constrict') {
+          this.constrictHits += 1;
+          if (this.constrictHits >= 3) {
+            if (this.constrictTarget) this.constrictTarget.trappedBySnake = false;
+            this.constrictTarget = null;
+            this.action = 'recover';
+            this.actionTimer = 0;
+            world?.addText?.(this.x, K8.CONFIG.GROUND_Y - 110, 'SOLTO!', '#86efac');
+          }
+        }
+        world?.spawnParticles?.(this.x, K8.CONFIG.GROUND_Y - 62, '#a3e635', 8, 85);
+        if (this.hp <= 0) {
+          if (this.constrictTarget) this.constrictTarget.trappedBySnake = false;
+          this.constrictTarget = null;
+          this.phase = 'dying';
+          this.timer = 0;
+          this.acidOrbs.length = 0;
+          K8.Scenarios.get('balloon_forest').cryptSnakeDefeated = true;
+          if (world) {
+            world.boss = null;
+            world.bossArena = null;
+            world.shake = 0.6;
+            world.spawnParticles(this.x, K8.CONFIG.GROUND_Y - 58, '#84cc16', 36, 130);
+            world.spawnParticles(this.x, K8.CONFIG.GROUND_Y - 35, '#991b1b', 24, 95);
+          }
+        }
+        return true;
+      },
+    };
+  },
+
+  startCryptSnake(world, audio, showBanner) {
+    const snake = this.cryptSnake;
+    if (!snake || snake.phase !== 'hidden') return;
+    snake.phase = 'emerge';
+    snake.timer = 0;
+    snake.emergeProgress = 0;
+    snake.frame = 0;
+    snake.dir = -1;
+    audio?.play?.('pennywiseRoar');
+    world.shake = 0.55;
+    world.spawnParticles(snake.x, K8.CONFIG.GROUND_Y - 34, '#84cc16', 28, 115);
+    world.spawnParticles(snake.x, K8.CONFIG.GROUND_Y - 18, '#57534e', 20, 95);
+    showBanner('ALGO ENORME SAIU DA CRIPTA!', 3.2);
+  },
+
+  updateCryptSnake({ dt, world, player, companions = [], audio, showBanner }) {
+    const snake = this.cryptSnake;
+    if (!snake || snake.phase === 'hidden' || snake.phase === 'defeated') return;
+
+    if (snake.hitCool > 0) snake.hitCool = Math.max(0, snake.hitCool - dt);
+    if (snake.hitFlash > 0) snake.hitFlash = Math.max(0, snake.hitFlash - dt);
+    if (snake.invulnTimer > 0) snake.invulnTimer = Math.max(0, snake.invulnTimer - dt);
+
+    const targets = [player, ...companions].filter((m) => m && m.hp > 0);
+
+    // Atualiza poças de veneno ácido (pressiona os 4 jogadores a se moverem)
+    for (let i = snake.acidPools.length - 1; i >= 0; i--) {
+      const pool = snake.acidPools[i];
+      pool.life -= dt;
+      pool.tickTimer = (pool.tickTimer || 0) - dt;
+      if (pool.tickTimer <= 0) {
+        pool.tickTimer = 0.6;
+        targets.forEach((hero) => {
+          if (Math.abs(hero.x - pool.x) <= pool.radius && hero.y >= K8.CONFIG.GROUND_Y - 16) {
+            hero.hp = Math.max(0, hero.hp - 6);
+            world.addText(hero.x, hero.y - 28, '-6', '#a3e635');
+            world.spawnParticles(hero.x, K8.CONFIG.GROUND_Y - 4, '#84cc16', 4, 45);
+          }
+        });
+      }
+      if (pool.life <= 0) snake.acidPools.splice(i, 1);
+    }
+
+    // Atualiza projéteis parabólicos de ácido
+    for (let i = snake.acidOrbs.length - 1; i >= 0; i--) {
+      const orb = snake.acidOrbs[i];
+      orb.vy += 420 * dt;
+      orb.x += orb.vx * dt;
+      orb.y += orb.vy * dt;
+      let hitHero = false;
+      targets.forEach((hero) => {
+        if (!hitHero && Math.abs(orb.x - hero.x) < 20 && Math.abs(orb.y - (hero.y - 16)) < 24) {
+          hitHero = true;
+          hero.hp = Math.max(0, hero.hp - 12);
+          world.addText(hero.x, hero.y - 28, '-12', '#a3e635');
+        }
+      });
+      if (hitHero || orb.y >= K8.CONFIG.GROUND_Y - 2) {
+        snake.acidPools.push({ x: orb.x, radius: 34, life: 3.2, tickTimer: 0.25 });
+        world.spawnParticles(orb.x, K8.CONFIG.GROUND_Y - 4, '#84cc16', 10, 75);
+        snake.acidOrbs.splice(i, 1);
+      }
+    }
+
+    if (snake.phase === 'emerge') {
+      snake.timer += dt;
+      snake.emergeFrame = Math.min(11, Math.floor((snake.timer / 3.0) * 12));
+      if (snake.timer < 2.2 && Math.random() < dt * 8) {
+        world.spawnParticles(snake.x + (Math.random() - 0.5) * 30, K8.CONFIG.GROUND_Y - 8, '#57534e', 2, 42);
+      }
+      if (snake.timer >= 3.0) {
+        snake.phase = 'combat';
+        snake.invulnTimer = 0.8;
+        snake.x = K8.Scenarios.BalloonForestRender.getCryptTunnelX() - 28;
+        snake.frame = 3;
+        snake.action = 'slither';
+        snake.actionTimer = 0;
+        const tunnelX = K8.Scenarios.BalloonForestRender.getCryptTunnelX();
+        const { right: pitRight } = K8.Scenarios.BalloonForestRender.getPitGapBounds();
+        const churchX = this.churchEntranceX(world);
+        world.bossArena = {
+          id: 'balloon_forest_crypt',
+          center: tunnelX,
+          minX: Math.max(pitRight + 70, tunnelX - 430),
+          maxX: Math.min(churchX - 180, tunnelX + 430),
+          title: 'Cripta da Serpente',
+        };
+        world.boss = snake;
+        showBanner('SERPENTE DA CRIPTA DESPERTOU!', 2.8);
+      }
+      return;
+    }
+
+    if (snake.phase === 'dying') {
+      snake.timer += dt;
+      snake.frame = 12 + Math.min(3, Math.floor(snake.timer / 0.3));
+      if (snake.timer >= 1.2) {
+        snake.phase = 'defeated';
+        showBanner('A SERPENTE DA CRIPTA FOI DERROTADA!', 3.5);
+      }
+      return;
+    }
+
+    if (snake.phase !== 'combat' || !targets.length) return;
+
+    if (snake.frozenTimer > 0) {
+      snake.frozenTimer = Math.max(0, snake.frozenTimer - dt);
+      snake.frame = 0;
+      return;
+    }
+
+    const arenaMin = world.bossArena?.minX ?? 1200;
+    const arenaMax = world.bossArena?.maxX ?? 2600;
+    const sortedByDist = targets.slice().sort((a, b) => Math.abs(a.x - snake.x) - Math.abs(b.x - snake.x));
+    const nearest = sortedByDist[0];
+    const farthest = sortedByDist[sortedByDist.length - 1];
+    const distNearest = Math.abs(nearest.x - snake.x);
+
+    snake.actionTimer += dt;
+    if (snake.action === 'slither') {
+      snake.dir = Math.sign(nearest.x - snake.x) || snake.dir;
+      snake.frame = 4 + (Math.floor(snake.actionTimer * 8) % 4);
+      snake.x = Math.max(arenaMin + 55, Math.min(arenaMax - 55, snake.x + snake.dir * 155 * dt));
+      snake.stepTimer += dt;
+      if (snake.stepTimer >= 0.32) {
+        snake.stepTimer = 0;
+        world.spawnParticles(snake.x, K8.CONFIG.GROUND_Y - 3, '#4d7c0f', 4, 28);
+      }
+      if (distNearest < 115 && snake.actionTimer >= 0.65) {
+        snake.action = Math.random() < 0.35 && snake.hp < snake.maxHp * 0.85 ? 'constrict' : 'lunge_windup';
+        snake.actionTimer = 0;
+        snake.lungeHitTargets.clear();
+        if (snake.action === 'constrict') {
+          snake.constrictTarget = nearest;
+          snake.constrictTick = 0;
+          snake.constrictHits = 0;
+          nearest.trappedBySnake = true;
+          audio?.play?.('pennywiseGrab');
+        }
+      } else if (snake.actionTimer >= 1.75) {
+        const useBurrow = snake.hp < snake.maxHp * 0.7 && Math.random() < 0.45;
+        snake.action = useBurrow ? 'burrow_down' : 'acid_spit';
+        snake.actionTimer = 0;
+        snake.spitDone = false;
+        snake.burrowErupted = false;
+        snake.burrowTargetX = Math.max(arenaMin + 60, Math.min(arenaMax - 60, farthest.x));
+      }
+    } else if (snake.action === 'lunge_windup') {
+      snake.dir = Math.sign(nearest.x - snake.x) || snake.dir;
+      snake.frame = snake.actionTimer < 0.21 ? 8 : 9;
+      if (snake.actionTimer >= 0.42) {
+        snake.action = 'lunge_strike';
+        snake.actionTimer = 0;
+        audio?.play?.('pennywiseRoar');
+      }
+    } else if (snake.action === 'lunge_strike') {
+      snake.frame = snake.actionTimer < 0.2 ? 10 : 11;
+      snake.x = Math.max(arenaMin + 55, Math.min(arenaMax - 55, snake.x + snake.dir * 365 * dt));
+      targets.forEach((hero) => {
+        if (snake.lungeHitTargets.has(hero) || hero.y < K8.CONFIG.GROUND_Y - 34) return;
+        if (Math.abs(hero.x - snake.x) < 68) {
+          snake.lungeHitTargets.add(hero);
+          hero.hp = Math.max(0, hero.hp - 18);
+          hero.vx = snake.dir * 260;
+          hero.vy = -170;
+          hero.knockdownTimer = 2.0;
+          world.addText(hero.x, hero.y - 30, '-18 DERRUBADO!', '#ef4444');
+          world.shake = Math.max(world.shake || 0, 0.35);
+        }
+      });
+      if (snake.actionTimer >= 0.42) {
+        snake.action = 'recover';
+        snake.actionTimer = 0;
+      }
+    } else if (snake.action === 'acid_spit') {
+      snake.dir = Math.sign(nearest.x - snake.x) || snake.dir;
+      snake.frame = snake.actionTimer < 0.35 ? 2 : (snake.actionTimer < 0.7 ? 10 : 3);
+      if (!snake.spitDone && snake.actionTimer >= 0.42) {
+        snake.spitDone = true;
+        audio?.play?.('portalHit');
+        const spreadTargets = targets.length >= 2 ? targets : [
+          { x: player.x - 90 },
+          { x: player.x },
+          { x: player.x + 90 },
+          { x: player.x + 170 },
+        ];
+        spreadTargets.slice(0, 4).forEach((t, idx) => {
+          const destX = Math.max(arenaMin + 40, Math.min(arenaMax - 40, t.x + (idx - 1.5) * 18));
+          const flightTime = 0.65 + idx * 0.08;
+          const startY = K8.CONFIG.GROUND_Y - 92;
+          const vx = (destX - snake.x) / flightTime;
+          const vy = ((K8.CONFIG.GROUND_Y - 4 - startY) - 0.5 * 420 * flightTime * flightTime) / flightTime;
+          snake.acidOrbs.push({ x: snake.x + snake.dir * 32, y: startY, vx, vy });
+        });
+      }
+      if (snake.actionTimer >= 0.95) {
+        snake.action = 'recover';
+        snake.actionTimer = 0;
+      }
+    } else if (snake.action === 'constrict') {
+      const victim = snake.constrictTarget;
+      snake.frame = Math.floor(snake.actionTimer * 4) % 2 === 0 ? 3 : 11;
+      if (!victim || victim.hp <= 0 || snake.actionTimer >= 2.2) {
+        if (victim) victim.trappedBySnake = false;
+        snake.constrictTarget = null;
+        snake.action = 'recover';
+        snake.actionTimer = 0;
+      } else {
+        victim.x += (snake.x - victim.x) * Math.min(1, dt * 10);
+        victim.vx = 0;
+        snake.constrictTick += dt;
+        if (snake.constrictTick >= 0.5) {
+          snake.constrictTick = 0;
+          victim.hp = Math.max(0, victim.hp - 5);
+          world.addText(victim.x, victim.y - 30, '-5', '#a3e635');
+        }
+      }
+    } else if (snake.action === 'burrow_down') {
+      snake.frame = 12 + Math.min(2, Math.floor(snake.actionTimer / 0.15));
+      if (snake.actionTimer >= 0.45) {
+        snake.action = 'burrow_travel';
+        snake.actionTimer = 0;
+        world.spawnParticles(snake.x, K8.CONFIG.GROUND_Y - 4, '#57534e', 16, 85);
+      }
+    } else if (snake.action === 'burrow_travel') {
+      snake.burrowTargetX += (farthest.x - snake.burrowTargetX) * Math.min(1, dt * 3.5);
+      if (Math.random() < dt * 14) {
+        world.spawnParticles(snake.burrowTargetX + (Math.random() - 0.5) * 32, K8.CONFIG.GROUND_Y - 2, '#78716c', 2, 35);
+      }
+      if (snake.actionTimer >= 0.85) {
+        snake.x = Math.max(arenaMin + 55, Math.min(arenaMax - 55, snake.burrowTargetX));
+        snake.dir = Math.sign(nearest.x - snake.x) || snake.dir;
+        snake.action = 'burrow_erupt';
+        snake.actionTimer = 0;
+        snake.burrowErupted = false;
+      }
+    } else if (snake.action === 'burrow_erupt') {
+      snake.frame = 11;
+      if (!snake.burrowErupted) {
+        snake.burrowErupted = true;
+        audio?.play?.('pennywiseRoar');
+        world.shake = 0.55;
+        world.spawnParticles(snake.x, K8.CONFIG.GROUND_Y - 12, '#84cc16', 28, 125);
+        world.spawnParticles(snake.x, K8.CONFIG.GROUND_Y - 6, '#57534e', 20, 105);
+        targets.forEach((hero) => {
+          if (Math.abs(hero.x - snake.x) < 76 && hero.y >= K8.CONFIG.GROUND_Y - 34) {
+            hero.hp = Math.max(0, hero.hp - 20);
+            hero.vy = -230;
+            hero.vx = (Math.sign(hero.x - snake.x) || 1) * 190;
+            world.addText(hero.x, hero.y - 32, '-20', '#ef4444');
+          }
+        });
+      }
+      if (snake.actionTimer >= 0.45) {
+        snake.action = 'recover';
+        snake.actionTimer = 0;
+      }
+    } else if (snake.action === 'recover') {
+      snake.frame = 0;
+      if (snake.actionTimer >= 0.45) {
+        snake.action = 'slither';
+        snake.actionTimer = 0;
+      }
     }
   },
 

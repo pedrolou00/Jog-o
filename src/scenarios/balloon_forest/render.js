@@ -55,6 +55,14 @@ K8.Scenarios.BalloonForestRender = (function () {
     { x: 4360, variant: 2, height: 182, flip: true },
   ];
   const CRYPT_TUNNEL_X = (CRIMSON_GROVES[0].x + CRIMSON_GROVES[1].x) / 2;
+  const GRAVESTONE_PLACEMENTS = CRIMSON_GROVES.slice(0, -1).flatMap((tree, index) => {
+    if (Math.random() > 0.76) return [];
+    const nextTree = CRIMSON_GROVES[index + 1];
+    const x = Math.round((tree.x + nextTree.x) / 2 + (Math.random() - 0.5) * 72);
+    if (Math.abs(x - CRYPT_TUNNEL_X) < 145) return [];
+    const height = 48 + Math.random() * 15;
+    return [{ x, height, width: height * 764 / 700 }];
+  });
   const CRYPT_STONE_SHIFT = 82;
   const BACKGROUND_SOURCE_WIDTH = 0.6;
   const BACKGROUND_SOURCE_Y = 0.23;
@@ -95,6 +103,8 @@ K8.Scenarios.BalloonForestRender = (function () {
   redBalloonImage.src = 'src/scenarios/balloon_forest/assets/red-balloon-platform.png';
   const dryGrassImage = new Image();
   dryGrassImage.src = 'src/scenarios/balloon_forest/assets/dry-grass.png';
+  const gravestoneImage = new Image();
+  gravestoneImage.src = 'src/scenarios/balloon_forest/assets/gothic-gravestone.png';
   const crimsonGrovesImage = new Image();
   crimsonGrovesImage.src = 'src/scenarios/balloon_forest/assets/crimson-groves.png';
   const saveTorchImage = new Image();
@@ -148,6 +158,14 @@ K8.Scenarios.BalloonForestRender = (function () {
   const priestSpiderWebFrames = [];
   priestSpiderWebSheet.onload = () => prepareSpiderFrames(priestSpiderWebSheet, priestSpiderWebFrames);
   priestSpiderWebSheet.src = 'src/scenarios/balloon_forest/assets/priest-spider-web.png';
+  const cryptSnakeSheet = new Image();
+  const cryptSnakeFrames = [];
+  cryptSnakeSheet.onload = () => prepareGridFrames2D(cryptSnakeSheet, 4, 4, cryptSnakeFrames);
+  cryptSnakeSheet.src = 'src/scenarios/balloon_forest/assets/crypt-snake-sheet.png';
+  const cryptSnakeEmergeSheet = new Image();
+  const cryptSnakeEmergeFrames = [];
+  cryptSnakeEmergeSheet.onload = () => prepareGridFrames2D(cryptSnakeEmergeSheet, 4, 3, cryptSnakeEmergeFrames);
+  cryptSnakeEmergeSheet.src = 'src/scenarios/balloon_forest/assets/crypt-snake-emerge-sheet.png';
 
   const images = [...exteriorScenes, ...interiorScenes].map(({ src }) => {
     const image = new Image();
@@ -536,20 +554,24 @@ K8.Scenarios.BalloonForestRender = (function () {
     if (!hand || !skeletonHandImage.complete || !skeletonHandImage.naturalWidth) return;
     const frameSize = 508;
     const frameCount = Math.floor(skeletonHandImage.naturalWidth / frameSize);
-    const progress = hand.phase === 'holding' ? 1 : Math.min(1, hand.timer / 0.62);
+    const progress = hand.phase === 'emerging'
+      ? Math.min(1, hand.timer / 0.82)
+      : hand.phase === 'retreating'
+        ? 1 - Math.min(1, hand.timer / 0.82)
+        : 1;
     const frame = Math.min(frameCount - 1, Math.floor(progress * frameCount));
-    const drawWidth = 42;
-    const drawHeight = 42;
+    const drawWidth = 28;
+    const drawHeight = 28;
     const x = Math.round(hand.x - world.cameraX);
     const ground = K8.CONFIG.GROUND_Y;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(skeletonHandImage,
       frame * frameSize, 0, frameSize, frameSize,
-      x - drawWidth / 2, ground - drawHeight + 9, drawWidth, drawHeight);
+      x - drawWidth / 2, ground - drawHeight + 1, drawWidth, drawHeight);
     if (hand.phase === 'holding') {
       const pulse = 1 + Math.sin(elapsed * 7) * 0.035;
-      const promptY = ground - 78;
+      const promptY = ground - 66;
       ctx.translate(x, promptY);
       ctx.scale(pulse, pulse);
       ctx.fillStyle = 'rgba(8, 10, 14, 0.92)';
@@ -691,6 +713,13 @@ K8.Scenarios.BalloonForestRender = (function () {
       ctx.restore();
     }
     ctx.restore();
+  }
+
+  function drawGravestones(ctx, world) {
+    if (!gravestoneImage.complete || !gravestoneImage.naturalWidth) return;
+    for (const grave of GRAVESTONE_PLACEMENTS) {
+      drawGroundedDecoration(ctx, world, gravestoneImage, grave.x, grave.width, grave.height);
+    }
   }
 
   function drawExteriorProps(ctx, world) {
@@ -1163,7 +1192,133 @@ K8.Scenarios.BalloonForestRender = (function () {
     }
   }
 
-  function render({ ctx, world, tick, inside = false, churchInside = false, livingTree = null, churchPriest = null, balloonElapsed = 0 }) {
+  function prepareGridFrames2D(sheet, cols, rows, target) {
+    target.length = 0;
+    const frameWidth = sheet.naturalWidth / cols;
+    const frameHeight = sheet.naturalHeight / rows;
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(frameWidth);
+        canvas.height = Math.ceil(frameHeight);
+        const frameCtx = canvas.getContext('2d');
+        frameCtx.imageSmoothingEnabled = true;
+        frameCtx.imageSmoothingQuality = 'high';
+        frameCtx.drawImage(
+          sheet,
+          col * frameWidth,
+          row * frameHeight,
+          frameWidth,
+          frameHeight,
+          0,
+          0,
+          canvas.width,
+          canvas.height,
+        );
+        target.push(canvas);
+      }
+    }
+  }
+
+  function drawCryptSnake(ctx, world, tick, snake) {
+    if (!snake || snake.phase === 'hidden') return;
+
+    // 1. Poças de veneno no chão
+    if (snake.acidPools && snake.acidPools.length) {
+      snake.acidPools.forEach((pool) => {
+        const px = Math.round(pool.x - world.cameraX);
+        const alpha = Math.min(1, pool.life / 0.6) * 0.78;
+        ctx.save();
+        const grad = ctx.createRadialGradient(px, K8.CONFIG.GROUND_Y + 1, 4, px, K8.CONFIG.GROUND_Y + 1, pool.radius);
+        grad.addColorStop(0, `rgba(132, 204, 22, ${alpha})`);
+        grad.addColorStop(0.65, `rgba(77, 124, 15, ${alpha * 0.8})`);
+        grad.addColorStop(1, 'rgba(20, 83, 45, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(px, K8.CONFIG.GROUND_Y + 2, pool.radius, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    // 2. Aviso de tremor subterrâneo antes da emboscada
+    if (snake.action === 'burrow_travel') {
+      const tx = Math.round(snake.burrowTargetX - world.cameraX);
+      const pulse = 0.45 + (Math.sin(tick * 22) + 1) * 0.25;
+      ctx.save();
+      ctx.strokeStyle = `rgba(163, 230, 53, ${pulse})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(tx, K8.CONFIG.GROUND_Y + 2, 38 + Math.sin(tick * 18) * 6, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(132, 204, 22, ${pulse * 0.35})`;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. Saída natural de dentro do túnel (12 quadros dedicados)
+    if (snake.phase === 'emerge' && cryptSnakeEmergeFrames.length) {
+      const idx = Math.max(0, Math.min(cryptSnakeEmergeFrames.length - 1, snake.emergeFrame || 0));
+      const image = cryptSnakeEmergeFrames[idx];
+      const height = 148;
+      const width = image.width * height / image.height;
+      const screenX = Math.round(CRYPT_TUNNEL_X - world.cameraX);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.translate(screenX, K8.CONFIG.GROUND_Y + 3);
+      if (snake.dir < 0) ctx.scale(-1, 1);
+      // Alinha o arco do túnel da folha ao centro do túnel do mapa
+      ctx.drawImage(image, -width * 0.34, -height, width, height);
+      ctx.restore();
+      return;
+    }
+
+    // 4. Corpo da serpente gigante posicionado firmemente no chão
+    const hiddenUnderground = snake.action === 'burrow_travel';
+    if (!hiddenUnderground && cryptSnakeFrames.length) {
+      const frameIndex = Math.max(0, Math.min(cryptSnakeFrames.length - 1, snake.frame || 0));
+      const image = cryptSnakeFrames[frameIndex];
+      const height = 132;
+      const width = image.width * height / image.height;
+      const screenX = Math.round(snake.x - world.cameraX);
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(screenX, K8.CONFIG.GROUND_Y + 2, Math.max(22, width * 0.36), 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (snake.hitFlash > 0) ctx.globalAlpha = 0.62;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.translate(screenX, K8.CONFIG.GROUND_Y + 8);
+      if (snake.dir < 0) ctx.scale(-1, 1);
+      ctx.drawImage(image, -width / 2, -height, width, height);
+      ctx.restore();
+    }
+
+    // 4. Projéteis de veneno ácido
+    if (snake.acidOrbs && snake.acidOrbs.length) {
+      snake.acidOrbs.forEach((orb) => {
+        const ox = Math.round(orb.x - world.cameraX);
+        const oy = Math.round(orb.y);
+        ctx.save();
+        const aura = ctx.createRadialGradient(ox, oy, 2, ox, oy, 14);
+        aura.addColorStop(0, 'rgba(217, 249, 157, 0.98)');
+        aura.addColorStop(0.5, 'rgba(132, 204, 22, 0.78)');
+        aura.addColorStop(1, 'rgba(21, 128, 61, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+  }
+
+  function render({ ctx, world, tick, inside = false, churchInside = false, livingTree = null, churchPriest = null, cryptSnake = null, balloonElapsed = 0 }) {
     const panorama = churchInside ? churchPanorama : inside ? interiorPanorama : exteriorPanorama;
     if (panorama) {
       ctx.save();
@@ -1171,13 +1326,15 @@ K8.Scenarios.BalloonForestRender = (function () {
       if (!inside && !churchInside) {
         drawExteriorBackground(ctx, world);
         drawCrimsonGroves(ctx, world);
+        drawGravestones(ctx, world);
         drawDryGrass(ctx, world);
         drawMovingBalloons(ctx, world, balloonElapsed);
         drawExteriorProps(ctx, world);
         drawFearSign(ctx, world);
         drawSaveTorch(ctx, world, world.balloonForestCheckpointActive);
-        drawCryptTunnel(ctx, world);
+        if (cryptSnake?.phase !== 'emerge') drawCryptTunnel(ctx, world);
         drawCryptSealStone(ctx, world, world.cryptStoneProgress);
+        drawCryptSnake(ctx, world, tick, cryptSnake);
         drawLivingTree(ctx, world, tick, livingTree);
       } else {
         ctx.drawImage(
