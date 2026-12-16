@@ -130,6 +130,7 @@ K8.PlayerRenderer = (function () {
     const sx = Math.round(player.x - cam);
     const sy = Math.round(player.y);
     const groundY = world.scenario?.getPlatformFloor?.({ world, x: player.x, previousY: player.y }) ?? K8.CONFIG.GROUND_Y;
+    const pedroDagger = player.usesPedroDaggerCombo?.();
     const stunned = player.stunTimer > 0 || (!player.jumping && player.y < groundY - 1) || player.grabbedByBoss || player.trappedInMouth;
 
     // Sombra em duas camadas no chao
@@ -183,7 +184,7 @@ K8.PlayerRenderer = (function () {
     }
 
     // Rastro espectral durante a Investida
-    if (player.dashTimer > 0) {
+    if (player.dashTimer > 0 && !pedroDagger) {
       ctx.save();
       ctx.globalAlpha = 0.35;
       K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_walk1', sx - player.dir * 8, sy, player.dir, 1, 0);
@@ -206,6 +207,7 @@ K8.PlayerRenderer = (function () {
 
     ctx.save();
     if (hitFlash) ctx.globalAlpha *= 0.86;
+    let daggerInSprite = false;
     if (player.halved) {
       // Sem metade do corpo, deitado se arrastando no chao!
       const crawlBob = moving ? Math.round(Math.sin(tick * 10) * 1) : 0;
@@ -221,7 +223,7 @@ K8.PlayerRenderer = (function () {
       ctx.fillRect(-5, -6, 10, 3);
       ctx.fillStyle = '#7f1d1d';
       ctx.fillRect(-4, -5, 8, 2);
-    } else if (stunned) {
+    } else if (stunned && !pedroDagger) {
       // Personagem deitado voando para cima / caindo atordoado
       ctx.translate(sx, sy - 10);
       ctx.rotate((-Math.PI / 2) * facing);
@@ -238,7 +240,14 @@ K8.PlayerRenderer = (function () {
       ctx.fillRect(sx - 5, sy + saddleOffset + 1 + bob, 10, 1);
       K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + (illustrated ? 'mounted' : 'idle'), sx - facing * 2, sy + saddleOffset, facing, playerScale, bob, true);
     } else {
-      K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + heroFrame, sx, sy, facing, playerScale, attacking ? 0 : bob, true);
+      const customPose = K8.PedroMotion?.draw(ctx, player, {
+        x: sx, y: sy, facing, scale: playerScale, tick, sprinting, stunned,
+      });
+      daggerInSprite = customPose === 'dagger';
+      if (!customPose) {
+        K8.Sprites.draw(ctx, 'nomad_' + player.char.id + '_' + heroFrame,
+          sx, sy, facing, playerScale, attacking ? 0 : bob, true);
+      }
     }
     ctx.restore();
 
@@ -254,7 +263,7 @@ K8.PlayerRenderer = (function () {
 
     const yOff = (player.mounted ? saddleOffset : 0) + bob - 2;
     const kitId = player.cls.characters?.[0].id ?? (player.char.weaponType === 'dagger' ? 'assassino' : null);
-    if (kitId && !stunned && !player.halved && !player.pushingCart) {
+    if (kitId && !daggerInSprite && !stunned && !player.halved && !player.pushingCart) {
       renderHeldEquipment(ctx, kitId, sx, sy + yOff, facing, attacking ? attackProgress : null);
     }
 
@@ -301,7 +310,7 @@ K8.PlayerRenderer = (function () {
       ctx.fillRect(spX, sy - 26, 2, 2);
     }
 
-    if (kitId && attacking) {
+    if (kitId && attacking && !daggerInSprite) {
       renderWeapon(ctx, kitId, sx, sy + yOff, facing, attackProgress, player.mounted, player.char.range);
     }
   }

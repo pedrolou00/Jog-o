@@ -9,6 +9,7 @@
     'src/engine/audio.js',
     'src/visuals/nomad_animation_asset.js',
     'src/visuals/sprites.js',
+    'src/visuals/pedro_motion.js',
     'src/visuals/player_renderer.js',
     'src/game/world/model.js',
     'src/game/world/render.js',
